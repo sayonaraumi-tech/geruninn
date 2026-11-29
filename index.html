@@ -3662,7 +3662,7 @@ const BIZ_GOOGLE_IMPORT_MAX_MONTHS=36;
 function bizAddMonths(month,n){const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1+n,1));return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0');}
 function bizCalendarImportDefaults(){
   const from=document.getElementById('calendarImportFrom'),to=document.getElementById('calendarImportTo'),now=bizNowMonth();
-  if(from&&!from.value)from.value=bizAddMonths(now,-24);if(to&&!to.value)to.value=bizAddMonths(now,12);
+  if(from&&!from.value)from.value=bizAddMonths(now,-24);if(to&&!to.value)to.value=bizAddMonths(now,11); // 36 months = BIZ_GOOGLE_IMPORT_MAX_MONTHS
 }
 async function bizGoogleImportRange(){
   if(bizGoogleSyncing||!bizGoogleEnabled())return;

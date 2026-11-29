@@ -1,0 +1,50 @@
+// Shared interaction walkthrough used by ui-walkthrough-browser.cjs (local) and ui-walkthrough-cloud-browser.cjs (emulator).
+const QUIET={};
+function track(page){
+ const st={errors:[],msgs:[],native:0,chooser:0,download:0,popup:0};
+ page.on('pageerror',e=>st.errors.push(e.message));
+ page.on('dialog',d=>{st.native++;st.msgs.push(d.type()+': '+d.message().replace(/\s+/g,' ').slice(0,90));(d.type()==='alert'||d.type()==='beforeunload'?d.accept():d.dismiss()).catch(()=>{});});
+ page.on('filechooser',()=>st.chooser++);page.on('download',()=>st.download++);page.on('popup',p=>{st.popup++;p.close().catch(()=>{});});
+ return st;
+}
+async function observe(page){await page.evaluate(()=>{if(window.__mutObs)return;window.__mut=0;window.__mutObs=new MutationObserver(m=>{window.__mut+=m.length;});window.__mutObs.observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true});});}
+const SEL='button,summary,select,input[type=checkbox],a.biz-btn';
+// list visible controls in scope (excluding navigation, theme switches and the dialog close buttons)
+const list=(page,scope)=>page.evaluate(([scope,SEL])=>{document.querySelectorAll('[data-wk^="'+scope+'"]').forEach(e=>{delete e.dataset.wk;});const s=scope==='page'?document.querySelector('.app-page.active'):document.querySelector('dialog[open]');if(!s)return [];
+ return [...s.querySelectorAll(SEL)].filter(e=>e.getClientRects().length&&e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&(()=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1;})()&&!e.disabled&&!e.closest('#appNav,#ddThemes,.dd-theme,[data-park-close]')&&!(e.matches('[data-park-close]'))&&getComputedStyle(e).visibility!=='hidden').map((e,i)=>{e.dataset.wk=scope+i;return {k:scope+i,tag:e.tagName,label:(e.innerText||e.getAttribute('aria-label')||e.title||e.id||e.name||'').replace(/\s+/g,' ').trim().slice(0,40),id:e.id}});},[scope,SEL]);
+async function fire(page,st,c){
+ const before={mut:await page.evaluate(()=>window.__mut),native:st.native,chooser:st.chooser,download:st.download,popup:st.popup,active:await page.evaluate(()=>document.querySelector('.app-page.active')?.id),dlg:await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join())};
+ const loc=page.locator(`[data-wk="${c.k}"]`);
+ const val=()=>loc.evaluate(e=>e.type==='checkbox'?String(e.checked):e.value).catch(()=>null);const v0=await val();
+ try{
+  if(c.tag==='SELECT'){const opts=await loc.evaluate(s=>[...s.options].map(o=>o.value));const cur=await loc.inputValue();const next=opts.find(v=>v!==cur&&v!=='')??opts.find(v=>v!==cur);if(next===undefined)return 'single-option';await loc.selectOption(next);}
+  else await loc.click({timeout:3000});
+ }catch(e){return 'CLICK-FAILED '+e.message.split('\n')[0].slice(0,80);}
+ await page.waitForTimeout(120);
+ const after={mut:await page.evaluate(()=>window.__mut),active:await page.evaluate(()=>document.querySelector('.app-page.active')?.id),dlg:await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join())};
+ const fx=[];if(after.dlg!==before.dlg&&after.dlg)fx.push('dialog:'+after.dlg);if(st.native>before.native)fx.push('native-dialog「'+st.msgs.slice(before.native).join(' / ')+'」');if(st.chooser>before.chooser)fx.push('file-chooser');if(st.download>before.download)fx.push('download');if(st.popup>before.popup)fx.push('new-window');if(after.active!==before.active)fx.push('page:'+after.active);if(!fx.length&&after.mut>before.mut)fx.push('dom');
+ // a form field (select / checkbox) whose only job is to hold a value counts when the value changed
+ if(!fx.length&&(c.tag==='SELECT'||c.tag==='INPUT')&&(await val())!==v0)fx.push('field-value');
+ return fx.join(',')||'NO-EFFECT';
+}
+async function reset(page,target,pageId){
+ await page.evaluate(([t,id])=>{for(const d of document.querySelectorAll('dialog[open]')){const c=d.querySelector('[data-park-close]');if(c)c.click();else d.close();}document.querySelectorAll('details[open]').forEach(d=>d.open=false);if(document.querySelector('.app-page.active')?.id!==id)bizSwitchPage(t);},[target,pageId]).catch(()=>{});
+ await page.waitForTimeout(60);
+}
+async function walk(page,st,target,width,dead){
+ await observe(page);
+    const rows=[];const pageId=await page.evaluate(()=>document.querySelector('.app-page.active').id);const total=(await list(page,'page')).length;
+ for(let i=0;i<total;i++){
+  await reset(page,target,pageId);const fresh=await list(page,'page');if(i>=fresh.length){rows.push(['(list shrank)','—']);break;}const c=fresh[i];
+  const fx=await fire(page,st,c);rows.push([c.label||c.tag,fx]);
+  if(/^dialog:/.test(fx)&&!fx.includes('ddLocalEvent')||/^dialog:ddLocalEvent/.test(fx)){
+   // one level into the dialog
+   const inner=await list(page,'dlg');
+   for(const d of inner.slice(0,25)){if(!(await page.locator(`[data-wk="${d.k}"]`).count())||!(await page.locator(`[data-wk="${d.k}"]`).isVisible()))continue;const f2=await fire(page,st,d);rows.push(['  ↳ '+(d.label||d.tag),f2]);if(f2==='NO-EFFECT'&&!QUIET[d.label])dead.push(`${width} ${target} [${c.label}] › ${d.label}`);if(!(await page.locator('dialog[open]').count()))break;}
+  }
+  if(fx==='NO-EFFECT'&&!QUIET[c.label])dead.push(`${width} ${target} ${c.label||c.tag}`);
+  if(/CLICK-FAILED/.test(fx))dead.push(`${width} ${target} ${c.label} ${fx}`);
+ }
+ return rows;
+}
+module.exports={track,observe,walk};
