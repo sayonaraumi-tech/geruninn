@@ -5,7 +5,7 @@ const files=group==='emulator'?["business-browser","outstanding-browser","histor
 if(!files)throw Error('Expected local or emulator');
 for(const file of files){
  console.log('RUN '+file);
- const r=spawnSync(process.execPath,['tests/'+file+'.cjs'],{stdio:'inherit',env:{...process.env,FIREBASE_SDK_DIR:process.env.FIREBASE_SDK_DIR||'node_modules/firebase'},timeout:180000});
+ const r=spawnSync(process.execPath,['tests/'+file+'.cjs'],{stdio:'inherit',env:{...process.env,FIREBASE_SDK_DIR:process.env.FIREBASE_SDK_DIR||'node_modules/firebase'},timeout:file==='ui-walkthrough-cloud-browser'?480000:180000});// the cloud walkthrough clicks every control at three widths
  if(r.error)console.error(r.error);
  if(r.status!==0)process.exit(r.status||1);
 }
