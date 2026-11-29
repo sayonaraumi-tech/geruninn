@@ -1401,7 +1401,7 @@ body.dd[data-dd-theme="dark"] :is(.dd-tag.green,.register-status.paid,.biz-badge
 body.dd .dd-btns{display:flex;gap:6px;flex-wrap:wrap}
 body.dd .dd-btns .biz-btn{font-size:11px;padding:5px 8px}
 body.dd .dd-btns .biz-btn.primary{padding:6px 9px}
-body.dd .dd-toolbar-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+body.dd div.dd-toolbar-row.dd-only,body.dd .dd-toolbar-row{display:flex!important;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
 body.dd .dd-toolbar-row .biz-btn{font-size:11px;padding:5px 9px}
 body.dd .dd-toolbar-row :is(select,input){font-size:var(--dd-control-font);padding:6px 8px;background:var(--dd-panel);color:var(--dd-fg);border:1px solid var(--dd-line);border-radius:6px}
 body.dd .dd-subline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1430,6 +1430,15 @@ body.dd .balance-stats small i{font-style:normal;color:var(--dd-fg)}
 body.dd .compare-note b{color:var(--dd-fg)}
 }
 /*==== end page:home ====*/
+/*==== page:sales ====*/
+@media screen and (min-width:801px){
+/*== 売上・入金 ==*/
+body.dd #pageSales .biz-title>.biz-actions>button.dd-only:not(.primary){display:none!important}
+body.dd #ddSalesMetrics{margin-bottom:12px}
+body.dd #ddSalesMetrics .biz-kpi::after,body.dd #ddExpenseMetrics .biz-kpi::after{content:" 円"}
+body.dd #ddSalesList{margin-top:0}
+}
+/*==== end page:sales ====*/
 /*==== end pages ====*/
 </style>
 </head>
@@ -4224,7 +4233,7 @@ function renderRecentSales(){
 }
 // ---------- 売上・入金: metric cards from the rendered register ----------
 function renderSalesMetrics(){
- const box=$('ddSalesMetrics');if(!box||!desktop())return;
+ const box=$('ddSalesMetrics');if(!box||!desktop())return;renderSalesList();
  const v=U_()?.salesRegisterView?.()||{sales:[]},sum=k=>(v.sales||[]).reduce((n,s)=>n+(Number(s[k])||0),0);
  box.innerHTML=metricCards([['売上',bizMoney(sum('amount')),'sales'],['入金済',bizMoney(sum('paid')),'paid'],['未入金',bizMoney(sum('outstanding')),'outstanding']]);
 }
@@ -4341,9 +4350,10 @@ function parkDialog(key,title,resolve,opts={}){
  d.innerHTML='<div class="dd-park-head"><h3 id="'+d.id+'_t">'+esc(title)+'</h3><span class="dd-park-extra"></span><button type="button" class="biz-btn" data-park-close>閉じる</button></div><div class="dd-park-body"></div>';
  for(const b of opts.extra||[])d.querySelector('.dd-park-extra').append(b);
  let held=[];
- p={dialog:d,open(){if(d.open)return;const body=d.querySelector('.dd-park-body');held=resolve().filter(Boolean).map(el=>{const ph=document.createComment('dd-park');el.replaceWith(ph);el.classList.add('dd-unparked');body.append(el);return [el,ph];});d.showModal();opts.onOpen?.();},close(){if(d.open)d.close();}};
- d.addEventListener('close',()=>{for(const [el,ph] of held){el.classList.remove('dd-unparked');ph.replaceWith(el);}held=[];});
- d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-park-close]'))d.close();});
+ p={dialog:d,open(){if(d.open)return;const body=d.querySelector('.dd-park-body');held=resolve().filter(Boolean).map(el=>{const ph=document.createComment('dd-park');el.replaceWith(ph);el.classList.add('dd-unparked');body.append(el);return [el,ph];});d.showModal();opts.onOpen?.();},close(){if(d.open)d.close();restore();}};
+ const restore=()=>{for(const [el,ph] of held){el.classList.remove('dd-unparked');ph.replaceWith(el);}held=[];};
+ d.addEventListener('close',restore);
+ d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-park-close]')){d.close();restore();}});
  document.body.append(d);parks.set(key,p);return p;
 }
 const plainBtn=(label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.className='biz-btn'+(cls?' '+cls:'');b.textContent=label;b.addEventListener('click',fn);return b;};
@@ -4405,6 +4415,29 @@ function setupHome(){
 function renderHomeDetailButton(){const t=$('ddHomeDetail'),n=Number($('kpiAttention')?.textContent)||0;if(t)t.textContent='期間・収支台帳・要確認'+(n>0?'（要確認 '+n+' 件）':'');}
 SETUPS.push(setupHome);HOOKS.push(['renderDashboard',renderHomeDetailButton]);
 // ==== end page:home ====
+// ==== page:sales ====
+// ---------- 売上・入金: header (＋ 売上登録), 3 KPIs, filter, 売上一覧 (7 columns, 編集 / 入金確認); 台帳・期間・CSV出力 and 入金登録 open in dialogs ----------
+const salesUi={filter:'all'};
+function setupSales(){
+ const page=$('pageSales'),reg=page?.querySelector(':scope>.sales-register');if(!reg)return;
+ tagPark(reg);
+ const regPark=parkDialog('salesRegister','売上・入金台帳（期間・入金基準日・CSV出力）',()=>[reg]);
+ const bar=ensure('ddSalesToolbar','dd-toolbar-row',n=>$('ddSalesMetrics').after(n));
+ bar.innerHTML='<select id="ddSaleFilter" aria-label="入金状態"><option value="all">すべて</option><option value="paid">入金済</option><option value="open">未入金</option></select><button type="button" class="biz-btn" id="ddSalesRegisterOpen">台帳・期間・CSV出力</button><span class="biz-muted" id="ddSalesPeriod"></span>';
+ bar.querySelector('#ddSaleFilter').addEventListener('change',e=>{salesUi.filter=e.target.value;renderSalesList();});
+ bar.querySelector('#ddSalesRegisterOpen').addEventListener('click',regPark.open);
+ const list=ensure('ddSalesList','',n=>bar.after(n));
+}
+function renderSalesList(){
+ const box=$('ddSalesList');if(!box||!desktop())return;
+ const v=U_()?.salesRegisterView?.()||{sales:[]};
+ const sales=(v.sales||[]).filter(s=>salesUi.filter==='all'||(salesUi.filter==='paid'?s.outstanding<=0:s.outstanding>0));
+ box.innerHTML='<section class="dd-panel"><h3>売上一覧</h3>'+dataTable(['日付','取引先','工事内容','金額','支払方法','状態','操作'],sales.map(s=>dataRow([[esc(s.salesDate)],[esc(s.customer)],[esc(s.content)],[esc(yenS(s.amount)),'dd-right'],[esc(s.paymentMethod||'—')],[tag(s.status||(s.outstanding>0?'未入金':'入金済'),s.outstanding<=0?'green':'')]],saleActionsHtml(s.id,s.outstanding).replace('data-dd-sale-edit=','data-dd-date="'+esc(s.salesDate)+'" data-dd-sale-edit='))).join(''),'該当するデータがありません')+'</section>';
+ const st=$('ddSalesPeriod'),src=$('salesViewStatus');if(st&&src)st.textContent=src.textContent;
+ const sel=$('ddSaleFilter');if(sel)sel.value=salesUi.filter;
+}
+SETUPS.push(setupSales);
+// ==== end page:sales ====
 // ---------- build ----------
  function build(){
   if(!$('bizNav')||document.body.classList.contains('dd'))return;
@@ -4434,7 +4467,7 @@ SETUPS.push(setupHome);HOOKS.push(['renderDashboard',renderHomeDetailButton]);
   wireList('estimates');wireList('saved');
   // ＋売上登録 is the desktop entry point for the existing manual sale; the old 手動売上 button stays for mobile only.
   document.querySelector('#pageSales>.biz-title>.biz-actions>button[onclick="openManualSale()"]')?.classList.add('dd-hide');
-  addHeaderActions('pageSales',[button('＋ 売上登録','primary',()=>{if(typeof openManualSale==='function')openManualSale();}),button('入金登録','',scrollToEl('paymentRegistrationForm'))]);
+  addHeaderActions('pageSales',[button('＋ 売上登録','primary',()=>{if(typeof openManualSale==='function')openManualSale();})]);
   const salesRegister=document.querySelector('#pageSales>.sales-register');if(salesRegister)ensure('ddSalesMetrics','biz-grid dd-metrics3',n=>salesRegister.before(n));
   addHeaderActions('pageExpenses',[button('＋ 支出登録','primary',scrollToEl('expDate')),button('CSVインポート','',()=>openFile('expenses','expenseFile'))]);
   const expFirst=document.querySelector('#pageExpenses>.biz-section');if(expFirst)ensure('ddExpenseMetrics','biz-grid dd-metrics3',n=>expFirst.before(n));
