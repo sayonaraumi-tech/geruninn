@@ -1460,6 +1460,15 @@ body.dd #ddBankList td,body.dd #ddBankList th{text-align:left}
 body.dd #ddBankList td.dd-right{text-align:right}
 body.dd .dd-note{margin:0 0 10px;font-size:11px;line-height:1.6}
 }
+/* 銀行明細 出入金 (t82u): the legacy rule #pageBank td:nth-child(3){color:green} / (4){color:red} was written for the old table
+   with separate 入金/出金 columns; in the design table column 3 is 出入金 (both signs) and 4 is 状態, so it is reset here and the sign
+   decides the colour (.dd-amt-in / .dd-amt-out). */
+@media screen and (min-width:801px){
+body.dd #ddBankList td:nth-child(3),body.dd #ddBankList td:nth-child(4){color:var(--dd-fg)}
+}
+/* Signed amounts (t82u): 入金 / プラス = green, 出金 / マイナス = red, per theme (--dd-amt-in / --dd-amt-out). Display only. */
+.dd-amt-in{color:var(--dd-amt-in,#187258);font-weight:600}
+.dd-amt-out{color:var(--dd-amt-out,#b83939);font-weight:600}
 /*==== end page:bank ====*/
 /*==== page:settings ====*/
 @media screen and (min-width:801px){
@@ -4142,14 +4151,14 @@ function bizClearDocLink(){bizCurrentCalendarId='';bizCurrentEstimateId='';bizCu
  'use strict';
  const THEME_KEY='tsukinowa_ui_theme';// UI preference only; no business data.
  const PALETTES={
-  blue:['#2869ad','#f4f6f9','#ffffff','#243348','#647386','#dfe5ed','#ffffff','#e8f0fa','#648d9d','#26384c','#647386','#e8f0fa'],
-  gold:['#a77b36','#f5f5f2','#ffffff','#292b2d','#6e7378','#e2e4e1','#22272c','#f2ece1','#837d72','#f5f4f0','#b9c1c5','#393d40'],
-  green:['#247b69','#f5f7f6','#ffffff','#273632','#6c7975','#e0e7e3','#ffffff','#e6f1ed','#71898a','#273632','#6c7975','#e6f1ed'],
-  purple:['#6d6197','#f6f6f8','#ffffff','#302f3c','#787685','#e5e5ed','#ffffff','#eeeaf5','#8a95aa','#302f3c','#787685','#eeeaf5'],
-  dark:['#8baee4','#171b22','#222832','#f0f3f8','#a4b0c0','#37414e','#1c222b','#303b4a','#8eb1ac','#f0f3f8','#a4b0c0','#303b4a']
+  blue:['#2869ad','#f4f6f9','#ffffff','#243348','#647386','#dfe5ed','#ffffff','#e8f0fa','#648d9d','#26384c','#647386','#e8f0fa','#187258','#b83939'],
+  gold:['#a77b36','#f5f5f2','#ffffff','#292b2d','#6e7378','#e2e4e1','#22272c','#f2ece1','#837d72','#f5f4f0','#b9c1c5','#393d40','#2f7d5b','#b4413a'],
+  green:['#247b69','#f5f7f6','#ffffff','#273632','#6c7975','#e0e7e3','#ffffff','#e6f1ed','#71898a','#273632','#6c7975','#e6f1ed','#1d7a4f','#b83939'],
+  purple:['#6d6197','#f6f6f8','#ffffff','#302f3c','#787685','#e5e5ed','#ffffff','#eeeaf5','#8a95aa','#302f3c','#787685','#eeeaf5','#2c7a5e','#b23d4f'],
+  dark:['#8baee4','#171b22','#222832','#f0f3f8','#a4b0c0','#37414e','#1c222b','#303b4a','#8eb1ac','#f0f3f8','#a4b0c0','#303b4a','#7fd1a8','#f19a9a']
  };
  const THEME_NAMES=[['blue','雾蓝'],['gold','曜石金'],['green','松绿'],['purple','烟紫'],['dark','深夜']];
- const VARS=['acc','bg','panel','fg','mut','line','side','selected','expense','side-fg','side-mut','side-active'];
+ const VARS=['acc','bg','panel','fg','mut','line','side','selected','expense','side-fg','side-mut','side-active','amt-in','amt-out'];
  const LABELS={dashboard:'ホーム',calendar:'日程',estimates:'見積履歴',chohyo:'帳票',savedDocs:'保存帳票',sales:'売上・入金',expenses:'支出・現金',bank:'銀行照合',settings:'設定'};
  const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const yen=n=>Math.round(Number(n)||0).toLocaleString('ja-JP')+' 円';
@@ -4313,7 +4322,7 @@ function renderBankViews(){
  m.innerHTML=metricCards([['銀行明細',rows.length+' 件','all'],['照合済・除外',(rows.length-open.length)+' 件','done'],['未照合',open.length+' 件','open']]);
  const groups=new Map();for(const b of open){const k=String(b.date||b.bankTransactionDate||'').slice(0,7)||'日付未設定';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
  const amt=(b,k)=>Number(b[k])||0;
- g.innerHTML='<section class="dd-panel"><h3>月別未照合明細</h3><div class="dd-pad">'+([...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,list])=>'<div class="dd-bank-month"><b>'+esc(k)+'　'+list.length+' 件</b><div class="biz-muted">入金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'incoming'),0)))+' / 出金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'outgoing'),0)))+'</div>'+list.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(b=>'<div class="dd-bank-item"><span>'+esc(b.date||'')+'　'+esc(b.desc||b.description||'')+'　'+(amt(b,'incoming')?'＋'+esc(bizMoney(amt(b,'incoming'))):'−'+esc(bizMoney(amt(b,'outgoing'))))+'</span><button type="button" class="biz-btn small" data-dd-bank="'+esc(b.id)+'">確認</button></div>').join('')+'</div>').join('')||'<span class="biz-muted">未照合明細はありません。</span>')+'</div></section>';
+ g.innerHTML='<section class="dd-panel"><h3>月別未照合明細</h3><div class="dd-pad">'+([...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,list])=>'<div class="dd-bank-month"><b>'+esc(k)+'　'+list.length+' 件</b><div class="biz-muted">入金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'incoming'),0)))+' / 出金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'outgoing'),0)))+'</div>'+list.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(b=>'<div class="dd-bank-item"><span>'+esc(b.date||'')+'　'+esc(b.desc||b.description||'')+'　'+(amt(b,'incoming')?'<b class="dd-amt-in">＋'+esc(bizMoney(amt(b,'incoming')))+'</b>':'<b class="dd-amt-out">−'+esc(bizMoney(amt(b,'outgoing')))+'</b>')+'</span><button type="button" class="biz-btn small" data-dd-bank="'+esc(b.id)+'">確認</button></div>').join('')+'</div>').join('')||'<span class="biz-muted">未照合明細はありません。</span>')+'</div></section>';
 }
 function focusBank(id){ACT['bank-work'](id);}
 // ---------- 見積履歴 / 保存帳票: desktop list presenter (called by renderEstimates / renderAllSavedDocs / cloud renderDocuments) ----------
@@ -4584,7 +4593,7 @@ function renderBankList(){
  rows=rows.filter(b=>bankUi.filter==='all'||(bankUi.filter==='done'?bankDone(b):!bankDone(b)));
  const amt=(b,k)=>Number(b[k])||0;
  box.innerHTML='<section class="dd-panel"><h3>銀行明細</h3><div class="dd-pad dd-toolbar-row"><select id="ddBankFilter" aria-label="照合状態"><option value="all">すべて</option><option value="open">未照合</option><option value="done">照合済</option></select><button type="button" class="biz-btn" id="ddBankWorkOpen">銀行取引の処理画面</button><button type="button" class="biz-btn" id="ddBankManageOpen">前渡金・ルール・重複確認</button></div>'
- +dataTable(['日付','摘要','出入金','状態','操作'],rows.map(b=>{const done=bankDone(b);return dataRow([[esc(b.date||'')],[esc(b.desc||b.description||'')],[(amt(b,'incoming')?'＋'+esc(yenS(amt(b,'incoming'))):'−'+esc(yenS(amt(b,'outgoing')))),'dd-right'],[tag(b.status==='除外'?'除外':done?'照合済':'未照合',b.status==='除外'?'gray':done?'green':'')]],done?'—':'<button type="button" class="biz-btn" data-dd-bank-work="'+esc(b.id)+'">照合・補録</button>');}).join(''),'該当する明細はありません')+'</section>';
+ +dataTable(['日付','摘要','出入金','状態','操作'],rows.map(b=>{const done=bankDone(b);return dataRow([[esc(b.date||'')],[esc(b.desc||b.description||'')],[(amt(b,'incoming')?'<span class="dd-amt-in">＋'+esc(yenS(amt(b,'incoming')))+'</span>':'<span class="dd-amt-out">−'+esc(yenS(amt(b,'outgoing')))+'</span>'),'dd-right dd-amt'],[tag(b.status==='除外'?'除外':done?'照合済':'未照合',b.status==='除外'?'gray':done?'green':'')]],done?'—':'<button type="button" class="biz-btn" data-dd-bank-work="'+esc(b.id)+'">照合・補録</button>');}).join(''),'該当する明細はありません')+'</section>';
  const sel=$('ddBankFilter');if(sel)sel.value=bankUi.filter;
 }
 SETUPS.push(setupBank);
