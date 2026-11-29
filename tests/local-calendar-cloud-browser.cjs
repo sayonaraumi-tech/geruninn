@@ -18,7 +18,7 @@ const root=path.resolve(__dirname,'..');const server=http.createServer((req,res)
  assert.equal(await page.evaluate(()=>[...window.testRecords].filter(([k])=>/\/(sales|payments)\//.test(k)).length),0);
  const id=rec[0].id;await page.locator('#ddCalendar [data-dd-edit="'+id+'"]').click();await page.fill('#ddLeTitle','クラウド本地予定（変更）');await page.locator('#ddLeSave').click();
  await page.waitForFunction(id=>bizState.calendar.find(e=>e.id===id)?.title==='クラウド本地予定（変更）',id,{timeout:5000});
- await page.locator('#ddCalendar [data-dd-edit="'+id+'"]').click();await page.locator('#ddLeDelete').click();
+ await page.locator('#ddCalendar [data-dd-edit="'+id+'"]').click();await page.locator('#ddLeDelete').click();await page.locator('#ddCalDelete[open] [data-dd-del-ok]').click();
  await page.waitForFunction(id=>window.testRecords.get('companies/tsukinowa/calendarLinks/'+id)?.payload.deletedAt,id,{timeout:5000});
  await page.waitForFunction(id=>!document.querySelector('#ddCalendar [data-dd-event="'+id+'"]')&&!bizState.calendar.some(e=>e.id===id),id,{timeout:5000});
  const after=await page.evaluate(id=>window.testRecords.get('companies/tsukinowa/calendarLinks/'+id)?.payload,id);assert.ok(after?.deletedAt);assert.equal(after.title,'クラウド本地予定（変更）');

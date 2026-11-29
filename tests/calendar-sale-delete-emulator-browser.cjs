@@ -61,7 +61,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  {const r=await p.evaluate(async()=>{const c=TsukinowaBusinessUI.getClient();const sales=(await c.listRecords('sales')).filter(x=>!x.payload.deletedAt&&x.payload.amount===70000);const pays=(await c.listRecords('payments')).filter(x=>!x.payload.deletedAt&&x.payload.saleId===sales[0]?.id);return {n:sales.length,date:sales[0]?.payload.saleDate||sales[0]?.payload.salesDate,method:sales[0]?.payload.paymentMethod,pays:pays.length};});
   assert.deepEqual(r,{n:1,date:'2026-11-27',method:'銀行振込',pays:0});}
  // Deleting the event with the refused command names that command instead of a bare 未同期.
- await p.locator('#ddCalendar [data-dd-day="2026-11-28"]').click();await edit.click();await p.locator('#ddLeDelete').click();
+ await p.locator('#ddCalendar [data-dd-day="2026-11-28"]').click();await edit.click();await p.locator('#ddLeDelete').click();await p.locator('#ddCalDelete[open] [data-dd-del-ok]').click();
  await p.waitForFunction(()=>document.getElementById('ddLeError').textContent,null,{timeout:15000});
  const held=await p.locator('#ddLeError').textContent();
  assert.match(held,/先に送信した別の操作（日程売上の修正・取消）が同期に失敗/,held);assert.match(held,/見つかりません/,held);assert.match(held,/競合を保管して次の同期へ/,held);
@@ -79,7 +79,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  await p.locator('#ddCalendar [data-dd-edit="'+id2+'"]').click();answers.push('取消試験');await p.locator('#ddLsVoid').click();
  await p.waitForFunction(()=>/取消済み/.test(document.getElementById('ddLeSaleStatus').textContent)||document.getElementById('ddLeError').textContent,null,{timeout:15000});
  assert.equal(await p.locator('#ddLeError').textContent(),'');
- await p.locator('#ddLeDelete').click();
+ await p.locator('#ddLeDelete').click();await p.locator('#ddCalDelete[open] [data-dd-del-ok]').click();
  await p.waitForFunction(()=>!document.getElementById('ddLocalEvent').open||document.getElementById('ddLeError').textContent,null,{timeout:15000});
  assert.equal(await p.locator('#ddLeError').textContent(),'','delete error: '+JSON.stringify(await queue()));
  assert.deepEqual(await queue(),[]);

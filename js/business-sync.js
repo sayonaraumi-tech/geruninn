@@ -15,7 +15,7 @@ function purgeConfirmedSnapshots(storage, identity){
 // it is kept on the device (backup) and dropped, and the user is told.
 const SUPERSEDED=/削除済みの日程です/;
 // A refused 日程 dismissal (a live sale is still linked, the row is gone, not an admin) never succeeds on retry either: it is backed up and dropped.
-const DISMISS_REFUSED=/有効な売上|日程が見つかりません|管理者のみ|日程IDが不正/;
+const DISMISS_REFUSED=/有効な売上|日程が見つかりません|管理者のみ|日程IDが不正|請求書・領収書の日程は削除できません/;
 const supersededEdit=(command,message)=>command?.type==='calendarLocal'&&command.action!=='delete'&&SUPERSEDED.test(message||'')||command?.type==='calendarDismiss'&&DISMISS_REFUSED.test(message||'');
 function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},onSuperseded=()=>{},online=()=>true}){
  const who=client.getState(),collections=domain.COLLECTIONS.filter(n=>who.role==='admin'||core.STAFF_READ.includes(n)),service=domain.createService(client),prefix=`tsukinowa_cloud_v2_${who.projectId}_${who.companyId}_${who.user.uid}_`,queueKey=prefix+'outbox';

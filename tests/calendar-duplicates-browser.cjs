@@ -30,10 +30,10 @@ const pick=(page,sel)=>page.locator(sel).evaluateAll(els=>els.map(e=>{const c=ge
   }
   // 3) 開く and 本地にコピー are the same small button
   await go('2026-11-12');
-  const acts=await pick(page,'#ddCalendar .dd-day-actions button');assert.deepEqual(acts.map(a=>a.text),['本地にコピー','開く']);
-  assert.equal(acts[0].fs,'11px');assert.equal(acts[0].fs,acts[1].fs);assert.ok(Math.abs(acts[0].h-acts[1].h)<=1&&acts[0].h<=30,'same small height '+JSON.stringify(acts));
-  // 4) 非表示・要確認: the duplicates are kept there with the reason; 削除 only appears there
-  assert.equal(await page.locator('#ddCalendar [data-dd-dismiss]').count(),0,'no 削除 outside 非表示・要確認');
+  const acts=await pick(page,'#ddCalendar .dd-day-actions button');assert.deepEqual(acts.map(a=>a.text),['削除','本地にコピー','開く']);
+  assert.equal(acts[1].fs,'11px');assert.ok(acts.every(a=>a.fs===acts[1].fs&&Math.abs(a.h-acts[1].h)<=1&&a.h<=30),'same small size '+JSON.stringify(acts));
+  // 4) 非表示・要確認: the duplicates are kept there with the reason. 請求書/領収書 events never get 削除 (t85u)
+  await go('2026-11-17');assert.equal(await page.locator('#ddCalendar [data-dd-dismiss]').count(),0,'no 削除 on 請求書/領収書 events');
   await page.locator('#calendarReview').check();await go('2026-11-17');
   rows=await rowsOf();assert.deepEqual(rows.map(r=>r.id),['x2','x4']);
   assert.match(await page.locator('#ddCalendar .dd-day-list').innerText(),/非表示の理由：帳票の日程と重複（Google）/);
@@ -48,9 +48,10 @@ const pick=(page,sel)=>page.locator(sel).evaluateAll(els=>els.map(e=>{const c=ge
   // 6) 削除: confirm → the calendar entry is dismissed for good; 帳票/売上 untouched; it never returns
   const before=await page.evaluate(()=>JSON.stringify({h:localStorage.getItem('tsukinowa_chohyo_confirmed_history_v1'),b:(({calendar,audit,...rest})=>Object.fromEntries(Object.entries(rest).sort()))(JSON.parse(localStorage.getItem('tsukinowa_business_v1')))}));
   await page.locator('#calendarReview').check();await go('2026-11-17');
-  dialogs.length=0;await page.locator('#ddCalendar [data-dd-dismiss="x4"]').click();
+  await page.locator('#ddCalendar [data-dd-dismiss="x4"]').click();
+  assert.match(await page.locator('#ddCalDelete[open]').innerText(),/帳票・見積・売上・入金は削除されません/);assert.match(await page.locator('#ddCalDelete').innerText(),/再取込しても再表示されません/);
+  await page.locator('#ddCalDelete [data-dd-del-ok]').click();
   await page.waitForFunction(()=>!document.querySelector('#ddCalendar [data-dd-event="x4"]'));
-  assert.match(dialogs[0],/帳票・見積・売上・入金は削除されず/);assert.match(dialogs[0],/再表示されることはありません/);
   const after=await page.evaluate(()=>JSON.stringify({h:localStorage.getItem('tsukinowa_chohyo_confirmed_history_v1'),b:(({calendar,audit,...rest})=>Object.fromEntries(Object.entries(rest).sort()))(JSON.parse(localStorage.getItem('tsukinowa_business_v1')))}));
   assert.equal(after,before,'保存帳票, 売上, 入金 are unchanged');
   const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsukinowa_business_v1')).calendar.find(e=>e.id==='x4'));assert.ok(stored.dismissedAt&&stored.title,'a flag, the row itself is kept');

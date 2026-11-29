@@ -75,6 +75,13 @@ function parseCalendar(title){
  customer=(words.find(t=>t!==work&&!/^¥/.test(t))||'').replace(/\s+/g,'');
  return {amount,payment,area,customer,work,projectCategory:projectCategory({content:work})};
 }
+// ---- 日程の削除 (t85u) ----
+// 請求書/領収書 events (a row linked to a 請求書 or 領収書, including a 受注 schedule that has been invoiced) are never deleted.
+function isDocumentCalendarRow(e){return !!(e&&(e.linkedInvoiceId||e.linkedReceiptId||e.receiptSaleId));}
+const ORDER_DISMISS=/^日程から削除（帳票・受注）/;
+// dismissedAt hides a row for good; the one exception is a 受注 schedule deleted from 日程 that later became a 請求書/領収書 event
+// (a 請求書 made from that 見積 updates the same row): 請求書/領収書 events cannot be deleted, so that row is shown again.
+function calendarDismissed(e){return !!(e&&e.dismissedAt)&&!(isDocumentCalendarRow(e)&&ORDER_DISMISS.test(e.dismissReason||''));}
 // ---- 日程の重複表示 (display only) ----
 // A Google event and a 帳票/見積-generated event can describe the same job when the user entered the job in Google first and
 // registered the 帳票 later without linking it. This only decides which row the 日程 page shows; it never links records, never
@@ -118,7 +125,7 @@ const taxIncluded=(registered,google)=>[Math.floor,Math.round,Math.ceil].some(r=
 // rows: calendarLinks payloads with id. isAnchor(row): the registered row is currently valid (not void/cancelled/duplicate...).
 // Returns Map(candidateRowId -> registeredRowId).
 function calendarDuplicates(rows,isAnchor=()=>true){
- const live=rows.filter(e=>e&&!e.deletedAt&&!e.dismissedAt);
+ const live=rows.filter(e=>e&&!e.deletedAt&&!calendarDismissed(e));
  const copied=new Set(live.filter(e=>e.source==='local'&&e.copyOf).map(e=>e.copyOf));
  const anchors=live.filter(e=>e.source!=='local'&&isRegisteredCalendarRow(e)&&isAnchor(e)).map(e=>({e,f:calendarFacts(e)})).filter(x=>x.f.date&&x.f.amount>0);
  const candidates=live.filter(e=>!isRegisteredCalendarRow(e)&&e.googleStatus!=='cancelled'&&(e.source==='local'?!!e.copyOf:(e.googleEventId||e.source==='ics')&&!copied.has(e.id))).map(e=>({e,f:calendarFacts(e)})).filter(x=>x.f.date&&x.f.amount>0);
@@ -279,11 +286,12 @@ function createService(client,{now=()=>new Date()}={}){
     const revision=await write('calendarLinks',id,next);return {id,revision,event:next};
   }
   if(cmd.type==='calendarDismiss'){
-    // 非表示・要確認 → 削除 (admin): dismisses the calendar entry only. Sets dismissedAt on the calendarLinks row; documents, estimates,
+    // 削除 (admin; from the day list, the event detail or 非表示・要確認): dismisses the calendar entry only. 請求書/領収書 events are refused. Sets dismissedAt on the calendarLinks row; documents, estimates,
     // sales and payments are not read for change or written. Google import and 帳票 auto-generation update the row in place, so the flag stays.
     if(who.role!=='admin')throw Error('日程の削除は管理者のみです。');
     const id=String(cmd.id||'');if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error('日程IDが不正です。');
     const row=await read('calendarLinks',id);if(!row)throw Error('日程が見つかりません。');const old=row.payload;
+    if(isDocumentCalendarRow(old))throw Error('請求書・領収書の日程は削除できません。保存帳票で管理してください。');
     if(old.dismissedAt)return {id,revision:row.revision,dismissed:true,unchanged:true};
     if(old.source==='local')throw Error('本地日程は日程画面の「削除」で削除してください。');
     // An entry that still carries a live sale is not dismissed: the sale must be reviewed in 売上・保存帳票 first.
@@ -752,5 +760,5 @@ function formalDocumentNeedsRepair(row,rows){
  if(!A.live(p)||!formalType(p.docType)||!p.saleId||!s.customerName?.trim()||!(p.amount>0)||!formalDate(s))return false;
  return !current||!current.googleEventId||current.linkedInvoiceId!==row.id;
 }
-return {estimateInvoices,formalDocumentNeedsRepair,formalCalendarTitle,receiptAccountingNeedsRepair,calendarTime,canDeleteMisregistration,CATEGORY_RULES,rawContent,projectCategory,filenameProject,onodaFilename,documentFilename,estimateFilename,parseCalendar,calendarDuplicates,schedule,numberingMinute,createService,COLLECTIONS,total,onodaTotals,cleanSnapshot,summary};
+return {isDocumentCalendarRow,calendarDismissed,estimateInvoices,formalDocumentNeedsRepair,formalCalendarTitle,receiptAccountingNeedsRepair,calendarTime,canDeleteMisregistration,CATEGORY_RULES,rawContent,projectCategory,filenameProject,onodaFilename,documentFilename,estimateFilename,parseCalendar,calendarDuplicates,schedule,numberingMinute,createService,COLLECTIONS,total,onodaTotals,cleanSnapshot,summary};
 });

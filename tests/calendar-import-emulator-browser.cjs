@@ -44,7 +44,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  await p.waitForFunction(()=>!document.getElementById('ddLocalEvent').open,null,{timeout:15000});
  const id=await p.evaluate(()=>bizState.calendar.find(e=>e.title==='試験 削除済み').id);
  await p.locator('#calendarMonth').fill('2026-10');await p.locator('#calendarMonth').dispatchEvent('change');await p.locator('#ddCalendar [data-dd-day="2026-10-01"]').click();
- await p.locator('#ddCalendar [data-dd-edit="'+id+'"]').click();await p.locator('#ddLeDelete').click();
+ await p.locator('#ddCalendar [data-dd-edit="'+id+'"]').click();await p.locator('#ddLeDelete').click();await p.locator('#ddCalDelete[open] [data-dd-del-ok]').click();
  await p.waitForFunction(()=>!document.getElementById('ddLocalEvent').open,null,{timeout:15000});await drained(15000);
  // two more deletes and an edit of the deleted event (what the user's outbox held: 未同期 3件)
  await p.evaluate(id=>{const q=TsukinowaBusinessUI.enqueue;q({type:'calendarLocal',action:'delete',event:{id}});q({type:'calendarLocal',action:'save',event:{id,title:'削除後の編集',date:'2026-10-01'}});q({type:'calendarLocal',action:'delete',event:{id}});},id);
