@@ -127,6 +127,51 @@ pages.settings=async(page)=>{
  await page.locator('[data-dd-import="bank"]').click();assert(await page.locator('#ddPark_bankCsv #bankFile').count()===1,'bank CSV button opens the CSV取込 dialog');assert.equal(await page.locator('.app-page.active').getAttribute('id'),'pageBank');await closeDialogs(page);
  await page.evaluate(()=>bizSwitchPage('settings'));await page.locator('[data-dd-import="expense"]').click();assert(await page.locator('#ddPark_expenseCsv #expenseFile').count()===1);await closeDialogs(page);
 };
+// ---- 見積履歴 ----
+pages.history=async(page)=>{
+ await page.evaluate(()=>bizSwitchPage('estimates'));
+ assert.deepEqual(await headerButtons(page),['＋ 見積書作成']);
+ assert.deepEqual(await visible(page,'#pageEstimates .biz-title .biz-muted'),[],'design has no subtitle');
+ assert.deepEqual((await visible(page,'#ddEstimateFilters label')).map(x=>x.split('\n')[0]),['会計年度','発行月','状態','請求書発行済みの履歴も表示','検索']);
+ assert.deepEqual(await visible(page,'#ddEstimateFilters button'),['クリア']);
+ assert.deepEqual((await visible(page,'#estimateGroups>section>h3')).map(x=>x.replace(/\s+/g,' ')),['2026年11月 2件']);
+ assert.deepEqual((await cols(page,'#estimateGroups')).map(x=>x.replace(/\s*[▲▼]/,'')),['見積日','顧客','項目分類 / 内容摘要','金額','状態','日程','操作']);
+ assert.equal(await page.locator('#estimateGroups tbody tr').count(),2);
+ assert.deepEqual(await page.locator('#estimateGroups tbody tr:first-child td:last-child button').allInnerTexts(),['開く','受注','請求書へ']);
+ await page.locator('#ddEstimateFilters [data-ddf="state"]').selectOption('受注');assert.equal(await page.locator('#estimateGroups tbody tr').count(),1);
+ await page.locator('#ddEstimateFilters [data-ddf-reset]').click();assert.equal(await page.locator('#estimateGroups tbody tr').count(),2);
+};
+// ---- 保存帳票 ----
+pages.saved=async(page)=>{
+ await page.evaluate(()=>bizSwitchPage('savedDocs'));
+ assert.deepEqual(await headerButtons(page),['＋ 帳票作成']);
+ assert.deepEqual(await visible(page,'#pageSavedDocs .biz-title .biz-muted'),[]);
+ assert.deepEqual((await visible(page,'#ddSavedFilters label')).map(x=>x.split('\n')[0]),['会計年度','発行月','書類','状態','検索']);
+ assert.deepEqual(await visible(page,'#allSavedDocsList>section>h3'),['2026年11月　4件']);
+ assert.deepEqual(await cols(page,'#allSavedDocsList'),['発行日','書類','取引先','番号','状態','操作']);
+ assert.equal(await page.locator('#allSavedDocsList tbody tr').count(),4);
+ await page.locator('#allSavedDocsList tbody tr:first-child summary').click();
+ assert.match(await page.locator('#allSavedDocsList tbody tr:first-child .action-info').innerText(),/金額 [\d,]+ 円/,'amount moved into the 操作 menu');
+ assert((await page.locator('#allSavedDocsList tbody tr:first-child .action-options button').allInnerTexts()).includes('開く'));
+ await page.locator('#ddSavedFilters [data-ddf="kind"]').selectOption('receipt');assert.equal(await page.locator('#allSavedDocsList tbody tr').count(),1);
+};
+// ---- 帳票 ----
+pages.docs=async(page)=>{
+ await page.evaluate(()=>bizSwitchPage('chohyo'));
+ assert.deepEqual(await visible(page,'#ddChohyoHead h1, #ddChohyoHead button'),['帳票','保存帳票へ']);
+ assert.deepEqual(await visible(page,'#pageChohyo .tabs .tab'),['請求書','見積書','領収書','小野田請求']);
+ assert.deepEqual(await visible(page,'#pageChohyo>button'),[],'no loose buttons above the form');
+ assert.deepEqual(await visible(page,'#ddDocActions button'),['正式保存','下書きを破棄'],'正式保存 / 下書きを破棄 sit under the PDF button');
+ assert(await page.evaluate(()=>{const a=document.querySelector('.btn-print').getBoundingClientRect(),b=document.querySelector('#ddDocActions').getBoundingClientRect();return b.top>=a.bottom;}));
+ assert.equal(await page.locator('#ddInvoiceRegNo').inputValue(),'T7040003023888');assert.equal(await page.locator('#ddInvoiceRegNo').evaluate(e=>e.readOnly),true);
+ await page.locator('#ddDiscountCheck').check();assert.equal(await page.locator('#discountAmount').isVisible(),true,'checkbox opens the existing 値引き row');
+ await page.locator('#ddDiscountCheck').uncheck();assert.equal(await page.locator('#discountAmount').isVisible(),false);
+ await page.locator('#pageChohyo .tab',{hasText:'見積書'}).click();assert.equal(await page.locator('#ddInvoiceReg').isVisible(),false,'no registration number on an 見積書');
+ // the existing formal-save and discard handlers still run from their new place
+ await page.locator('#pageChohyo .tab',{hasText:'請求書'}).click();await page.locator('#customerName').fill('構造テスト');
+ await page.locator('#ddDocActions button',{hasText:'下書きを破棄'}).click();assert.equal(await page.locator('#customerName').inputValue(),'','下書きを破棄 clears the draft');
+ assert.equal(await page.locator('#previewArea .invoice').evaluate(e=>e.offsetWidth),Math.round(210*96/25.4),'invoice layout width stays 210mm (PDF template untouched)');
+};
 (async()=>{
  const server=F.serve(root);await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await F.chromium.launch({headless:true});
  try{

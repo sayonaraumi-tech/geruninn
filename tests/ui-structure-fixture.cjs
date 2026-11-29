@@ -7,7 +7,8 @@ const business={
  payments:[{id:'p1',saleId:'s1',amount:54800,paymentDate:'2026-11-12',date:'2026-11-12',method:'銀行振込',confirmation:'bank-confirmed'},{id:'p2',saleId:'s2',amount:14300,paymentDate:'2026-11-10',date:'2026-11-10',method:'現金',confirmation:'cash-received'}],
  expenses:[{id:'x1',expenseDate:'2026-11-10',date:'2026-11-10',amount:24200,vendor:'材料商店',category:'材料仕入',paymentMethod:'法人カード決済'},{id:'x2',expenseDate:'2026-11-07',date:'2026-11-07',amount:1600,vendor:'駐車場',category:'旅費交通費',paymentMethod:'現金'},{id:'x3',expenseDate:'2026-11-05',date:'2026-11-05',amount:3300,vendor:'事務用品',category:'消耗品費',paymentMethod:'代表者立替'}],
  bank:[{id:'b1',key:'b1',date:'2026-11-05',desc:'ヤマダ サマ',incoming:54800,outgoing:0,matched:false},{id:'b2',key:'b2',date:'2026-10-30',desc:'カード引落',incoming:0,outgoing:24200,matched:true}],
- audit:[],estimates:[],projects:[]};
+ audit:[],projects:[],
+ estimates:[{id:'e1',historyId:'h3',date:'2026-11-08',customer:'田中様',amount:77000,status:'見積済',content:'クロス張替'},{id:'e2',historyId:'h4',date:'2026-11-04',customer:'株式会社サンプル',amount:132000,status:'受注',content:'原状回復'}]};
 const history=[
  {historyId:'h1',docType:'invoice',customerName:'山田様',invoiceNo:'20261112-001',invoiceDate:'2026-11-12',items:[{content:'クロス張替',qty:1,price:49818}],travelFee:0,savedAt:'2026-11-12T03:00:00.000Z'},
  {historyId:'h2',docType:'receipt',customerName:'佐藤様',invoiceNo:'R-1',invoiceDate:'2026-11-10',receiptTotal:14300,savedAt:'2026-11-10T03:00:00.000Z'},

@@ -1470,6 +1470,20 @@ body.dd #ddCompanyInfo details.dd-more>summary{cursor:pointer;font-size:12px;col
 body.dd #ddCompanyInfo details.dd-more>.dd-formgrid{padding:10px 0 0}
 }
 /*==== end page:settings ====*/
+/*==== page:docs ====*/
+@media screen and (min-width:801px){
+/*== 帳票 ==*/
+body.dd #pageChohyo #bizDocMeta{background:none;border:0;padding:0;margin:0 0 14px;box-shadow:none}
+body.dd #pageChohyo #bizDocMeta .biz-form-grid{display:block}
+body.dd #pageChohyo #bizDocMeta .biz-field label{display:block;margin-bottom:6px;font-size:12px}
+body.dd #pageChohyo #bizDocMeta .biz-muted{font-size:11px;margin-top:6px}
+body.dd #ddInvoiceReg[hidden]{display:none!important}
+body.dd #ddInvoiceReg input{width:100%;box-sizing:border-box}
+body.dd .dd-check{display:flex!important;align-items:center;gap:8px;margin:8px 0;font-size:12px;color:var(--dd-mut)}
+body.dd #ddDocActions{display:flex!important;gap:8px;margin-top:10px}
+body.dd #ddDocActions .biz-btn{font-size:12px;padding:7px 12px}
+}
+/*==== end page:docs ====*/
 /*==== end pages ====*/
 </style>
 </head>
@@ -4565,6 +4579,30 @@ function setupSettings(){
 }
 SETUPS.push(setupSettings);
 // ==== end page:settings ====
+// ==== page:docs ====
+// ---------- 帳票: header (保存帳票へ), form cards and PDF card as in the design; 正式保存 / 下書きを破棄 sit under the PDF button, 値引き is a checkbox, インボイス登録番号 is shown ----------
+function setupDocs(){
+ const page=$('pageChohyo');if(!page)return;
+ // インボイス登録番号 (read-only: the registration number is printed from the company configuration)
+ const meta=$('bizDocMeta');
+ if(meta&&!$('ddInvoiceReg')){const row=document.createElement('div');row.className='form-row dd-only';row.id='ddInvoiceReg';row.innerHTML='<div class="form-group full"><label>インボイス登録番号（発行日が2026年10月1日以降に自動表示）</label><input readonly tabindex="-1" id="ddInvoiceRegNo" value="'+esc(typeof COMPANY_INVOICE_REG_NO!=='undefined'?COMPANY_INVOICE_REG_NO:'')+'"></div>';meta.before(row);}
+ // 値引き: checkbox in front of the existing toggle (same handler, same row)
+ const toggle=$('discountToggle'),row=$('discountInputRow');
+ if(toggle&&row&&!$('ddDiscountCheck')){toggle.classList.add('dd-hide');const label=document.createElement('label');label.className='dd-check dd-only';label.innerHTML='<input type="checkbox" id="ddDiscountCheck"> 値引きを適用（必要な場合のみ）';toggle.before(label);
+  const box=label.querySelector('input'),sync=()=>{box.checked=row.style.display!=='none';};
+  box.addEventListener('change',()=>{if(box.checked!==(row.style.display!=='none'))toggle.click();});
+  new MutationObserver(sync).observe(row,{attributes:true,attributeFilter:['style']});sync();}
+ // 正式保存 / 下書きを破棄 under the PDF button on desktop, back at the top for mobile
+ const save=[...page.querySelectorAll(':scope>button[data-formal-edit]')];
+ const print=page.querySelector('.btn-print');
+ if(save.length&&print&&!$('ddDocActions')){const box=document.createElement('div');box.id='ddDocActions';box.className='dd-only';print.after(box);
+  const place=()=>{if(desktop()){box.append(...save);}else{page.prepend(...save);}};
+  window.matchMedia('(min-width: 801px)').addEventListener?.('change',place);place();}
+ const setType=window.setDocType;
+ if(typeof setType==='function')window.setDocType=function(t){const r=setType.apply(this,arguments);const f=$('ddInvoiceReg');if(f)f.hidden=(t==='estimate');return r;};
+}
+SETUPS.push(setupDocs);
+// ==== end page:docs ====
 // ---------- build ----------
  function build(){
   if(!$('bizNav')||document.body.classList.contains('dd'))return;
