@@ -1382,7 +1382,7 @@ body.dd .biz-sync{bottom:84px}
 body.dd .biz-user{bottom:64px}
 body.dd #bizCloudAccountButton{position:fixed;left:11px;bottom:14px;width:calc(var(--dd-side-w) - 22px);box-sizing:border-box;margin:0;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 8px;font-size:12px;line-height:1.25}
 /*== shared: dialog host for sections the design keeps off the page ==*/
-body.dd .dd-parked:not(.dd-unparked){display:none!important}
+html:not(.dd-show-parked) body.dd .dd-parked:not(.dd-unparked){display:none!important}
 body.dd dialog.dd-park{width:min(1120px,94vw);max-height:88vh;padding:0;border:1px solid var(--dd-line);border-radius:10px;background:var(--dd-bg);color:var(--dd-fg);box-shadow:0 18px 50px #0d172233;overflow:auto}
 body.dd dialog.dd-park::backdrop{background:#0d172266}
 body.dd dialog.dd-park.narrow{width:min(720px,94vw)}
@@ -1484,6 +1484,12 @@ body.dd #ddDocActions{display:flex!important;gap:8px;margin-top:10px}
 body.dd #ddDocActions .biz-btn{font-size:12px;padding:7px 12px}
 }
 /*==== end page:docs ====*/
+/*==== page:history ====*/
+@media screen and (min-width:801px){
+/*== 見積履歴 / 保存帳票: amounts left-aligned like the design ==*/
+body.dd #estimateGroups .biz-money{text-align:left}
+}
+/*==== end page:history ====*/
 /*==== end pages ====*/
 </style>
 </head>
@@ -4298,7 +4304,7 @@ function renderBankViews(){
  m.innerHTML=metricCards([['銀行明細',rows.length+' 件','all'],['照合済・除外',(rows.length-open.length)+' 件','done'],['未照合',open.length+' 件','open']]);
  const groups=new Map();for(const b of open){const k=String(b.date||b.bankTransactionDate||'').slice(0,7)||'日付未設定';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
  const amt=(b,k)=>Number(b[k])||0;
- g.innerHTML='<section class="dd-panel"><h3>月別未照合明細</h3><div class="dd-pad">'+([...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,list])=>'<div class="dd-bank-month"><b>'+esc(k)+'　'+list.length+' 件</b><div class="biz-muted">入金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'incoming'),0)))+' / 出金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'outgoing'),0)))+'</div>'+list.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(b=>'<div class="dd-bank-item"><span>'+esc(b.date||'')+'　'+esc(b.desc||b.description||'')+'　'+(amt(b,'incoming')?'＋'+esc(bizMoney(amt(b,'incoming'))):'−'+esc(bizMoney(amt(b,'outgoing'))))+'</span><button type="button" class="biz-btn" data-dd-bank="'+esc(b.id)+'">確認</button></div>').join('')+'</div>').join('')||'<span class="biz-muted">未照合明細はありません。</span>')+'</div></section>';
+ g.innerHTML='<section class="dd-panel"><h3>月別未照合明細</h3><div class="dd-pad">'+([...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,list])=>'<div class="dd-bank-month"><b>'+esc(k)+'　'+list.length+' 件</b><div class="biz-muted">入金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'incoming'),0)))+' / 出金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'outgoing'),0)))+'</div>'+list.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(b=>'<div class="dd-bank-item"><span>'+esc(b.date||'')+'　'+esc(b.desc||b.description||'')+'　'+(amt(b,'incoming')?'＋'+esc(bizMoney(amt(b,'incoming'))):'−'+esc(bizMoney(amt(b,'outgoing'))))+'</span><button type="button" class="biz-btn small" data-dd-bank="'+esc(b.id)+'">確認</button></div>').join('')+'</div>').join('')||'<span class="biz-muted">未照合明細はありません。</span>')+'</div></section>';
 }
 function focusBank(id){ACT['bank-work'](id);}
 // ---------- 見積履歴 / 保存帳票: desktop list presenter (called by renderEstimates / renderAllSavedDocs / cloud renderDocuments) ----------

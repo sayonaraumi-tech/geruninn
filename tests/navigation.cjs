@@ -24,6 +24,7 @@ async function checkPage(page,route){
   for(const width of [1280,390])for(const role of ['admin','staff']){
    const context=await browser.newContext({viewport:{width,height:900},isMobile:width===390,hasTouch:width===390,serviceWorkers:'block'});
    const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+await require("./legacy-ui.cjs").showParked(page);
    await context.route('https://**/*',r=>r.fulfill({body:''}));
    await context.route('**/js/firebase-driver.js',r=>r.fulfill({contentType:'text/javascript',body:fakeDriver}));
    await context.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:true,companyId:'tsukinowa',firebase:{apiKey:'test',authDomain:'test.firebaseapp.com',projectId:'test',appId:'test'}}}));
@@ -77,6 +78,7 @@ async function checkPage(page,route){
    await context.route('https://accounts.google.com/gsi/client',async r=>{await gate;await r.fulfill({body:''});});
    await context.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
    const page=await context.newPage();await page.goto(base+query,{waitUntil:'domcontentloaded'});
+await require("./legacy-ui.cjs").showParked(page);
    if(query){await page.locator('#pageEstimates').waitFor({state:'visible'});}else{
     await page.locator('#bizNav [data-page="estimates"]').click();
    }
@@ -92,6 +94,7 @@ async function checkPage(page,route){
   await context.route('https://**/*',r=>r.fulfill({body:''}));
   await context.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
   const page=await context.newPage();await page.goto(base);
+await require("./legacy-ui.cjs").showParked(page);
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   assert((await page.evaluate(()=>caches.keys())).includes(oldCache));
   await page.evaluate(()=>localStorage.setItem('tsukinowa_navigation_preserved','keep'));

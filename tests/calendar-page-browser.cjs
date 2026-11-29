@@ -16,6 +16,7 @@ const business={estimates:[],projects:[],audit:[],expenses:[],bank:[],payments:[
  ev('a5','2026-11-13','取消された予定',{googleStatus:'cancelled'})]};
 async function open(browser,width,dialogs){
  const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+await require("./legacy-ui.cjs").showParked(page);
  page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
  const requests=[];await page.route('https://**/*',r=>{requests.push(r.request().url());r.fulfill({body:''});});await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
  await page.clock.setFixedTime(new Date('2026-11-28T03:00:00Z'));
