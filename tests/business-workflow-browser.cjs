@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=path.resolve(__dirname,'..');const server=http.createServer((req,res)=>{try{const f=path.join(root,new URL(req.url,'http://x').pathname.replace(/^\/$/,'/index.html'));res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(f));}catch{res.statusCode=404;res.end();}});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true});try{for(const width of [390,1280]){
  const page=await browser.newPage({viewport:{width,height:900},hasTouch:width===390,serviceWorkers:'block'}),errors=[],remote=new Map(),posts=[],patches=[];page.on('pageerror',e=>errors.push(e.message));
+await require("./legacy-ui.cjs").showParked(page);
  await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false,companyId:'tsukinowa',firebase:{}}}));await page.route('https://cdnjs.cloudflare.com/**',r=>r.fulfill({body:''}));await page.route('https://accounts.google.com/**',r=>r.fulfill({body:''}));
  await page.route('https://www.googleapis.com/**',async r=>{const req=r.request(),url=new URL(req.url()),id=url.pathname.split('/').at(-1);if(req.method()==='POST'){const body=req.postDataJSON();posts.push(body);if(remote.has(body.id))return r.fulfill({status:409,json:{error:{message:'duplicate'}}});remote.set(body.id,{...body,etag:'"1"'});return r.fulfill({json:remote.get(body.id)});}if(req.method()==='PATCH'){const body=req.postDataJSON();patches.push(body);remote.set(id,{...remote.get(id),...body});return r.fulfill({json:remote.get(id)});}return r.fulfill({json:remote.get(id)||{error:{message:'missing'}}});});
  // Keep the October fixture in its intended dashboard month, independent of today's date.
@@ -181,8 +182,9 @@ const root=path.resolve(__dirname,'..');const server=http.createServer((req,res)
  assert.equal(await page.locator(`#ddCalendar [data-dd-event="${formalEventId}"]`).count(),0,'要確認 event hidden by default');
  await page.locator('#calendarReview').check();
  const calendarRow=await dayItem(page,formalEventId);
- assert.equal(await calendarRow.count(),1,'要確認 event reachable from the day list');
- await calendarRow.locator('[data-dd-open]').click();
+ assert.equal(await calendarRow.count(),0,'event of a voided 帳票 is auto-hidden even with 非表示・要確認 on (display only)');
+ assert.equal(await page.evaluate(id=>bizState.calendar.some(e=>e.id===id),formalEventId),true,'auto-hidden event row kept');
+ await page.evaluate(id=>openEventModal(id),formalEventId);
  assert.match(await page.locator('#eventModalBody').innerText(),/無効/);
  assert.equal(await page.locator('[data-calendar-document]').first().isDisabled(),true);
  assert.equal(await page.locator('#eventSaleButton').isVisible(),false);

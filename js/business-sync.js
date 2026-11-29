@@ -14,7 +14,9 @@ function purgeConfirmedSnapshots(storage, identity){
 // A 本地予定 edit aimed at an event that was deleted meanwhile can never succeed. It must not stay in the outbox as a permanent error:
 // it is kept on the device (backup) and dropped, and the user is told.
 const SUPERSEDED=/削除済みの日程です/;
-const supersededEdit=(command,message)=>command?.type==='calendarLocal'&&command.action!=='delete'&&SUPERSEDED.test(message||'');
+// A refused 日程 dismissal (a live sale is still linked, the row is gone, not an admin) never succeeds on retry either: it is backed up and dropped.
+const DISMISS_REFUSED=/有効な売上|日程が見つかりません|管理者のみ|日程IDが不正/;
+const supersededEdit=(command,message)=>command?.type==='calendarLocal'&&command.action!=='delete'&&SUPERSEDED.test(message||'')||command?.type==='calendarDismiss'&&DISMISS_REFUSED.test(message||'');
 function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},onSuperseded=()=>{},online=()=>true}){
  const who=client.getState(),collections=domain.COLLECTIONS.filter(n=>who.role==='admin'||core.STAFF_READ.includes(n)),service=domain.createService(client),prefix=`tsukinowa_cloud_v2_${who.projectId}_${who.companyId}_${who.user.uid}_`,queueKey=prefix+'outbox';
  let stopped=false,running=null,error=null,reloading=false;const stops=[],rows={},serverSeen=new Set();let queue=[];
@@ -69,7 +71,7 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  //   which never create sales or payments.
  const isolated=x=>x.blocked&&x.command.type==='expenseFromBank'&&/既存の支出候補/.test(x.error||'');
  const resolved=x=>isolated(x)&&!/参照を確認/.test(x.error||'')&&(rows.bankTransactions||[]).some(b=>b.id===x.command.bankTxnId&&b.payload.status==='照合済'&&b.payload.matchType==='expense');
- const EVENT_COMMANDS=['calendarLocal','registerCalendarSale','calendarSaleChange'];
+ const EVENT_COMMANDS=['calendarLocal','calendarDismiss','registerCalendarSale','calendarSaleChange'];
  const eventKey=c=>EVENT_COMMANDS.includes(c?.type)?String((c.type==='calendarLocal'?c.event?.id:c.id)||''):'';
  function holderOf(x,i){
   if(x.blocked&&!resolved(x))return x;

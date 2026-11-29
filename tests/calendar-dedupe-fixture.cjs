@@ -1,0 +1,32 @@
+// Synthetic 2026-11 日程 that reproduces the reported panel (no real customers): 2026-11-17 has three registered rows
+// (請求書, 請求書, 領収書) and two Google events that are the same jobs as two of them, plus one unrelated Google event on
+// another day and two 非表示・要確認 rows on 2026-11-05 / 2026-11-28.
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{chromium}=require('playwright');
+const ev=(id,date,title,extra={})=>({id,date,start:date,end:date,title,originalTitle:title,source:'google',googleEventId:'g'+id,googleCalendarId:'primary',...extra});
+const doc=(id,type,customer,date,content,price,status='active')=>({historyId:id,documentId:id,docType:type,customerName:customer,invoiceNo:date.replace(/-/g,'')+'-0900-01',invoiceDate:date,documentStatus:status,items:[{content,qty:1,price}],...(type==='receipt'?{receiptTotal:price}:{})});
+const history=[
+ doc('h_m1','invoice','有限会社マンカワ','2026-11-17','クロス張替(量産品)',141317),
+ doc('h_w1','invoice','株式会社WOOC','2026-11-17','カーペット張替',61600),
+ doc('h_r5','receipt','上','2026-11-17','クロス補修',23000),
+ doc('h_v1','invoice','武藤 隆之','2026-11-05','クロス張替(一階)',48000,'void')];
+const calendar=[
+ ev('m1','2026-11-17','有限会社マンカワ｜クロス張替(量産品)｜¥141,317｜請求済',{linkedInvoiceId:'h_m1',documentId:'h_m1',status:'請求済',customerName:'有限会社マンカワ',officialAmount:141317}),
+ ev('x2','2026-11-17','上様, クロス補修, 23000, 領収済、港区、紹介'),
+ ev('w1','2026-11-17','株式会社WOOC｜カーペット張替｜¥61,600｜請求済',{linkedInvoiceId:'h_w1',documentId:'h_w1',status:'請求済',customerName:'株式会社WOOC',officialAmount:61600}),
+ ev('x4','2026-11-17','株式会社WOOC、カーペット張り替え, 61600, 日本橋、請求済,line'),
+ ev('r5','2026-11-17','上｜クロス補修｜¥23,000｜領収済',{linkedReceiptId:'h_r5',documentId:'h_r5',status:'領収済',customerName:'上',officialAmount:23000}),
+ ev('o1','2026-11-12','Google 打合せ'),
+ ev('v1','2026-11-05','武藤 隆之｜クロス張替(一階) / 石膏ボード張替(一階)｜無効',{linkedInvoiceId:'h_v1',documentId:'h_v1',status:'無効',customerName:'武藤 隆之',officialAmount:48000}),
+ ev('t1','2026-11-28','test｜クロス張替',{googleStatus:'cancelled'})];
+const business={estimates:[],projects:[],audit:[],expenses:[],bank:[],payments:[],sales:[],calendar};
+function serve(root){return http.createServer((req,res)=>{try{const f=path.join(root,new URL(req.url,'http://x').pathname.replace(/^\/$/,'/index.html'));res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(f));}catch{res.statusCode=404;res.end();}});}
+async function open(browser,port,{width=1440,height=900,theme='blue',page:target='calendar'}={}){
+ const page=await browser.newPage({viewport:{width,height},serviceWorkers:'block'}),errors=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
+ await page.route('https://**/*',r=>r.fulfill({body:''}));await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
+ await page.clock.setFixedTime(new Date('2026-11-28T03:00:00Z'));
+ await page.addInitScript(([b,h,t])=>{if(!localStorage.getItem('tsukinowa_business_v1')){localStorage.setItem('tsukinowa_business_v1',b);localStorage.setItem('tsukinowa_chohyo_confirmed_history_v1',h);}localStorage.setItem('tsukinowa_ui_theme',t);},[JSON.stringify(business),JSON.stringify(history),theme]);
+ await page.goto('http://127.0.0.1:'+port);await page.evaluate(()=>bizSwitchPage('calendar'));
+ return {page,errors,dialogs};
+}
+module.exports={ev,history,business,serve,open,chromium};

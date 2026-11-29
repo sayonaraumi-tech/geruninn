@@ -7,13 +7,14 @@ const fakeDriver=`window.createTsukinowaFirebaseDriver=async()=>{let cb;return {
  try{
  for(const width of [1280,390]){
   const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'}),page=await context.newPage(),errors=[];let sdkCalls=0;
+await require("./legacy-ui.cjs").showParked(page);
   page.on('pageerror',e=>errors.push(e.message));await page.route('https://**/*',r=>{sdkCalls++;return r.fulfill({body:''});});
   await page.addInitScript(()=>{localStorage.setItem('tsukinowa_business_v1',JSON.stringify({sales:[{id:'old',amount:100}],payments:[],expenses:[],bank:[],calendar:[],audit:[],estimates:[],projects:[]}));});
   await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false,companyId:'tsukinowa',firebase:{}}}));
   await page.goto(base);await page.locator('#cloudStatus').filter({hasText:'クラウド未設定'}).waitFor({state:'attached'});
   const backup=await page.evaluate(()=>localStorage.getItem('tsukinowa_business_v1'));
   await page.locator('#bizCloudAccountButton').click();assert(await page.locator('#cloudDialog').isVisible());assert(await page.locator('#cloudLogin').isDisabled());
-  const bounds=await page.locator('#bizCloudAccountButton').boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=width&&bounds.y>=0&&bounds.y+bounds.height<=104);
+  const bounds=await page.locator('#bizCloudAccountButton').boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=width&&bounds.y>=0&&bounds.y+bounds.height<=(width>800?844:104),'cloud button stays inside the viewport (desktop: sidebar footer; mobile: title bar)');
   const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'端末内データをバックアップ（JSON）'}).click();const download=await downloadPromise;const json=JSON.parse(fs.readFileSync(await download.path(),'utf8'));assert.equal(json.business.sales[0].id,'old');
   await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:true,companyId:'tsukinowa',firebase:{apiKey:'public-test',authDomain:'test.firebaseapp.com',projectId:'test',appId:'test'}}}));
   await page.route('**/js/firebase-driver.js',r=>r.fulfill({contentType:'text/javascript',body:fakeDriver}));

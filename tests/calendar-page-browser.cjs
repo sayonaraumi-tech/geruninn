@@ -16,6 +16,7 @@ const business={estimates:[],projects:[],audit:[],expenses:[],bank:[],payments:[
  ev('a5','2026-11-13','取消された予定',{googleStatus:'cancelled'})]};
 async function open(browser,width,dialogs){
  const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+await require("./legacy-ui.cjs").showParked(page);
  page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
  const requests=[];await page.route('https://**/*',r=>{requests.push(r.request().url());r.fulfill({body:''});});await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
  await page.clock.setFixedTime(new Date('2026-11-28T03:00:00Z'));
@@ -32,9 +33,9 @@ async function open(browser,width,dialogs){
   // labels by origin
   const label=async d=>{await page.locator(`#ddCalendar [data-dd-day="${d}"]`).click();return page.locator('#ddCalendar .dd-day-list .dd-src').first().innerText();};
   assert.equal(await label('2026-11-17'),'領収書');assert.equal(await label('2026-11-20'),'請求書');assert.equal(await label('2026-11-24'),'帳票・受注');assert.equal(await label('2026-11-12'),'Google');
-  // 要確認 (cancelled in Google) is reachable through the toggle
+  // cancelled in Google: auto-hidden, also with the 非表示・要確認 toggle on (display only; row kept)
   assert.equal(await page.locator('#ddCalendar [data-dd-event="a5"]').count(),0);
-  await page.locator('#calendarReview').check();await page.locator('#ddCalendar [data-dd-day="2026-11-13"]').click();assert.equal(await page.locator('#ddCalendar [data-dd-event="a5"]').count(),1);await page.locator('#calendarReview').uncheck();
+  await page.locator('#calendarReview').check();await page.locator('#ddCalendar [data-dd-day="2026-11-13"]').click();assert.equal(await page.locator('#ddCalendar [data-dd-event="a5"]').count(),0);assert.equal(await page.evaluate(()=>bizState.calendar.some(e=>e.id==='a5')),true);await page.evaluate(()=>{const d=document.getElementById('ddLocalEvent');if(d?.open)d.close();});await page.locator('#calendarReview').uncheck();
   // issued 領収書: only 開く; issued 請求書: 開く + 領収書作成; 開く opens the saved document
   const detail=async d=>{await page.locator(`#ddCalendar [data-dd-day="${d}"]`).click();await page.locator('#ddCalendar .dd-day-list [data-dd-open]').first().click();
    return page.$$eval('#bizEventModal .biz-actions button',b=>b.filter(x=>!x.hidden&&x.offsetParent).map(x=>x.textContent.trim()));};

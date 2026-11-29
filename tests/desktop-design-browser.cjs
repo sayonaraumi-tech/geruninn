@@ -52,7 +52,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     // 月次収支比較: the primary figure is the existing 収支差額 KPI; 売上 − 支出 is a labelled reference.
     await page.evaluate(()=>{homePeriodMode.value='month';homeMonth.value='2026-11';renderDashboard();});
     assert.equal(await page.locator('#ddHomeAnalytics [data-dd-balance="difference"]').innerText(),(await page.locator('#kpiDifference').innerText())+' 円','primary = 確認済み入金 − 支出');
-    assert.equal(await page.locator('#ddHomeAnalytics [data-dd-balance="reference"]').innerText(),'30,600 円');assert.match(await page.locator('#ddHomeAnalytics .balance-primary').innerText(),/参考：売上 − 支出（未回収を含む）/);
+    assert.equal(await page.locator('#ddHomeAnalytics [data-dd-balance="reference"]').innerText(),'30,600 円');assert.match(await page.locator('#ddHomeAnalytics .compare-note').last().innerText(),/参考：売上 − 支出（未回収を含む）/);
     assert.match(await page.locator('#ddRecentSales').innerText(),/山田様[\s\S]*54,800/,'recent sales from the existing register');
     assert.deepEqual(await page.locator('#ddRecentSales thead th').allTextContents(),['日付','取引先','工事内容','金額','支払方法','状態','操作'],'design 最近の売上 columns');
     assert.equal(await page.locator('#ddRecentSales tbody tr').first().locator('td').count(),7);
@@ -100,7 +100,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     // 霧藍 design: month panels, 状態 badge, row actions in the 操作▾ menu (closed until clicked, one open at a time).
     assert.equal(await page.locator('#ddSavedFilters #savedDocSearch').isVisible(),true);
     assert.match(await page.locator('#allSavedDocsList .dd-month-group>h3').first().textContent(),/^\d{4}年\d{1,2}月　\d+件$/);
-    assert.deepEqual(await page.locator('#allSavedDocsList thead').first().locator('th').allInnerTexts(),['発行日','書類','取引先','番号','金額','状態','操作']);
+    assert.deepEqual(await page.locator('#allSavedDocsList thead').first().locator('th').allInnerTexts(),['発行日','書類','取引先','番号','状態','操作']);
     assert.deepEqual(await page.locator('#allSavedDocsList [data-saved-row] .biz-badge').allInnerTexts(),['発行済・ロック','発行済・ロック']);
     assert.equal(await page.locator('#allSavedDocsList').getByRole('button',{name:'開く',exact:true}).count(),0);
     const menus=page.locator('#allSavedDocsList details.action-menu>summary');assert.deepEqual(await menus.allInnerTexts(),['操作 ▾','操作 ▾']);
@@ -113,16 +113,17 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     assert.deepEqual(await page.locator('#ddSalesMetrics [data-dd-metric]').allInnerTexts(),['54,800','0','54,800']);
     // 支出・現金: metric cards and the CSV button opens the existing 支出CSV取込 file input.
     // panel title bar: 46px, 13px padding, border-bottom (design .panel h3)
-    const titleBar=await page.locator('#paymentRegistrationForm>.biz-section-head').evaluate(h=>{const c=getComputedStyle(h);return [Math.round(h.getBoundingClientRect().height),c.paddingLeft,c.borderBottomWidth,c.fontSize];});
+    await page.evaluate(()=>bizSwitchPage('dashboard'));
+    const titleBar=await page.locator('#ddRecentSales .dd-panel>h3').evaluate(h=>{const c=getComputedStyle(h);return [Math.round(h.getBoundingClientRect().height),c.paddingLeft,c.borderBottomWidth,c.fontSize];});
     assert.deepEqual(titleBar,[46,'13px','1px','13px']);
     await page.evaluate(()=>bizSwitchPage('expenses'));assert.deepEqual(await page.locator('#ddExpenseMetrics [data-dd-metric]').evaluateAll(xs=>xs.map(x=>x.dataset.ddMetric+'='+x.innerText)),['cash=0','card=24,200','advance=0']);
-    assert(await page.evaluate(()=>{const top=e=>e.getBoundingClientRect().top;return top(document.querySelector('#pageExpenses .expense-ledger'))<top(document.getElementById('expDate'));}),'支出一覧 comes right after the KPI cards');
-    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#pageExpenses .biz-title button',{hasText:'CSVインポート'}).click()]);assert.equal(await chooser.element().evaluate(e=>e.id),'expenseFile');
+    assert(await page.evaluate(()=>{const top=e=>e.getBoundingClientRect().top;return top(document.getElementById('ddExpenseList'))>=document.getElementById('ddExpenseMetrics').getBoundingClientRect().bottom&&!document.getElementById('expDate').getClientRects().length;}),'支出一覧 comes right after the KPI cards; the 支出登録 form is not on the page');
+    await page.locator('#pageExpenses .biz-title button',{hasText:'CSVインポート'}).click();assert.equal(await page.locator('dialog.dd-park[open] #expenseFile').count(),1,'CSVインポート opens the existing 支出CSV取込 (file input expenseFile) in a dialog');await page.keyboard.press('Escape');
     // 銀行照合: counts and 月別未照合明細 from the existing bank rows.
     await page.evaluate(()=>bizSwitchPage('bank'));assert.deepEqual(await page.locator('#ddBankMetrics [data-dd-metric]').allInnerTexts(),['2 件','1 件','1 件']);
     assert.match(await page.locator('#ddBankMonthly').innerText(),/2026-11　1 件[\s\S]*ヤマダ サマ/);assert.doesNotMatch(await page.locator('#ddBankMonthly').innerText(),/カード引落/);
-    assert(await page.evaluate(()=>{const a=document.querySelector('#pageBank .bank-transactions').getBoundingClientRect(),b=document.getElementById('ddBankMonthly').getBoundingClientRect();return Math.abs(a.top-b.top)<1&&a.right<b.left;}),'銀行取引 | 月別未照合明細 side by side');
-    await page.locator('#ddBankMonthly [data-dd-bank="b1"]').click();
+    assert(await page.evaluate(()=>{const a=document.getElementById('ddBankList').getBoundingClientRect(),b=document.getElementById('ddBankMonthly').getBoundingClientRect();return Math.abs(a.top-b.top)<1&&a.right<b.left;}),'銀行取引 | 月別未照合明細 side by side');
+    await page.locator('#ddBankMonthly [data-dd-bank="b1"]').click();await page.keyboard.press('Escape');
     // 設定: design heading and read-only company info from the 帳票 template.
     await page.evaluate(()=>bizSwitchPage('settings'));assert.deepEqual(await page.getByRole('heading',{level:1}).evaluateAll(xs=>xs.filter(x=>x.getClientRects().length).map(x=>x.innerText)),['設定']);
     const info=await page.locator('#ddCompanyInfo').evaluate(e=>e.innerText+' '+[...e.querySelectorAll('input')].map(i=>i.value).join(' '));for(const v of ['月輪合同会社','T7040003023888','10月1日〜翌年9月30日','読み取り専用'])assert(info.includes(v),v);assert(await page.locator('#ddCompanyInfo input').count()>=7);assert(await page.locator('#ddCompanyInfo input').evaluateAll(xs=>xs.every(x=>x.readOnly)),'company info is not editable');

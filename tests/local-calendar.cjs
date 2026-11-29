@@ -96,3 +96,36 @@ test('legacy commands without existingId keep listing the collection (old persis
  await exec({type:'calendar',event:gev(1)});await exec({type:'calendar',event:gev(1,{title:'変更'})});
  assert.ok(listCalls()>=2);assert.equal(list('calendarLinks').length,1);assert.equal(list('calendarLinks')[0].title,'変更');
 });
+
+// 非表示・要確認 → 削除: dismisses the calendar entry only (dismissedAt); documents, sales and payments are untouched; never comes back.
+test('dismiss: admin sets dismissedAt on the calendar row only; idempotent; a Google re-import and a 帳票 schedule keep it dismissed',async()=>{
+ const {exec,list,rows}=await harness('admin');
+ const g=await exec({type:'calendar',event:{googleEventId:'gdis1',googleCalendarId:'shared',date:'2026-11-28',start:'2026-11-28',end:'2026-11-29',title:'test｜クロス張替',googleStatus:'cancelled'}});
+ const snapshot=()=>JSON.stringify([...rows].filter(([p])=>!p.includes('/calendarLinks/')&&!p.includes('/auditLogs/')&&!p.includes('/operations/')));
+ const others=snapshot();
+ const r1=await exec({type:'calendarDismiss',id:g.id,reason:'非表示・要確認から削除（Google日程取消）'});assert.equal(r1.dismissed,true);
+ let row=list('calendarLinks').find(r=>r.id===g.id);assert.ok(row.dismissedAt);assert.match(row.dismissReason,/Google日程取消/);assert.equal(row.title,'test｜クロス張替','title and data are kept');assert.equal(row.deletedAt,undefined,'a flag, not a delete');
+ assert.equal(snapshot(),others,'nothing else changed (no documents, sales, payments, estimates)');
+ const again=await exec({type:'calendarDismiss',id:g.id});assert.equal(again.unchanged,true);
+ // the same Google event arrives again (range import): the same row is updated in place, so it stays dismissed and is not duplicated
+ await exec({type:'calendar',existingId:g.id,event:{googleEventId:'gdis1',googleCalendarId:'shared',date:'2026-11-28',start:'2026-11-28',end:'2026-11-29',title:'test｜クロス張替（更新）',googleStatus:'confirmed'}});
+ await exec({type:'calendar',event:{googleEventId:'gdis1',googleCalendarId:'shared',date:'2026-11-28',start:'2026-11-28',end:'2026-11-29',title:'test｜クロス張替',googleStatus:'confirmed'}});
+ const all=list('calendarLinks').filter(r=>r.googleEventId==='gdis1');assert.equal(all.length,1,'no second row');assert.ok(all[0].dismissedAt,'still dismissed');
+ // 帳票 auto-generation copies the existing link, so the flag survives
+ const link={...all[0]},ev=B.schedule({id:'est1',customer:'武藤',amount:48000,content:'クロス張替'},{id:'project_est1'},link,{calendarEventId:link.id,googleEventId:'gdis1'},'2026-11-28');
+ assert.equal(ev.dismissedAt,link.dismissedAt);
+});
+test('dismiss: staff cannot; local events are deleted the normal way; an entry with a live sale is refused and stays visible',async()=>{
+ const staff=await harness('staff');const g=await staff.exec({type:'calendar',event:{googleEventId:'gdis2',googleCalendarId:'shared',date:'2026-11-05',start:'2026-11-05',end:'2026-11-06',title:'A',googleStatus:'cancelled'}});
+ await assert.rejects(staff.exec({type:'calendarDismiss',id:g.id}),/管理者のみ/);assert.equal(staff.list('calendarLinks')[0].dismissedAt,undefined);
+ const {exec,list,rows}=await harness('admin');
+ await exec({type:'calendarLocal',action:'save',event});await assert.rejects(exec({type:'calendarDismiss',id:'cal_local_a'}),/本地日程/);
+ await assert.rejects(exec({type:'calendarDismiss',id:'missing'}),/見つかりません/);
+ await assert.rejects(exec({type:'calendarDismiss',id:'bad id!'}),/不正/);
+ const g2=await exec({type:'calendar',event:{googleEventId:'gdis3',googleCalendarId:'shared',date:'2026-11-06',start:'2026-11-06',end:'2026-11-07',title:'B',googleStatus:'confirmed'}});
+ const key=[...rows.keys()].find(k=>k.endsWith('/calendarLinks/'+g2.id));rows.set(key,{...rows.get(key),payload:{...rows.get(key).payload,saleId:'sale_live'}});
+ rows.set(key.replace('/calendarLinks/'+g2.id,'/sales/sale_live'),{revision:1,payload:{id:'sale_live',amount:1000,documentStatus:'active'}});
+ await assert.rejects(exec({type:'calendarDismiss',id:g2.id}),/有効な売上/);assert.equal(list('calendarLinks').find(r=>r.id===g2.id).dismissedAt,undefined);
+ rows.set(key.replace('/calendarLinks/'+g2.id,'/sales/sale_live'),{revision:2,payload:{id:'sale_live',amount:1000,documentStatus:'void'}});
+ await exec({type:'calendarDismiss',id:g2.id});assert.ok(list('calendarLinks').find(r=>r.id===g2.id).dismissedAt,'a voided sale no longer blocks');
+});

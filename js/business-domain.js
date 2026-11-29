@@ -75,6 +75,53 @@ function parseCalendar(title){
  customer=(words.find(t=>t!==work&&!/^¥/.test(t))||'').replace(/\s+/g,'');
  return {amount,payment,area,customer,work,projectCategory:projectCategory({content:work})};
 }
+// ---- 日程の重複表示 (display only) ----
+// A Google event and a 帳票/見積-generated event can describe the same job when the user entered the job in Google first and
+// registered the 帳票 later without linking it. This only decides which row the 日程 page shows; it never links records, never
+// writes or deletes anything, and accounting identity is still never inferred from it (see AGENTS.md rule 1).
+// The Google row is hidden (it stays in 非表示・要確認) only when exactly one registered row matches it and it is the only Google
+// row that matches that registered row: same day, same amount, a compatible customer, and — when the name is just 「上様」 or
+// empty — the same work category. Anything ambiguous keeps both rows.
+const GENERIC_CUSTOMERS=new Set(['','上','現金客']);
+function customerKey(name){
+ let t=String(name||'').normalize('NFKC').toLowerCase().replace(/[\s、,，.。・･\-ー_]/g,'');
+ t=t.replace(/株式会社|有限会社|合同会社|\(株\)|\(有\)|\(合\)/g,'').replace(/(様|殿|御中)$/,'');
+ return t;
+}
+function customersCompatible(a,b){
+ if(a===b)return true;
+ return a.length>=2&&b.length>=2&&(a.includes(b)||b.includes(a));
+}
+function calendarFacts(e){
+ const parsed=parseCalendar(e.googleLatestTitle||e.title||'');
+ const formal=!!(e.linkedEstimateId||e.linkedInvoiceId||e.linkedReceiptId||e.projectId||e.documentId);
+ const amount=formal?Number(e.officialAmount??e.amount??parsed.amount):Number(parsed.amount||e.amount);
+ const customer=customerKey(formal?(e.customerName||parsed.customer):(parsed.customer||e.customerName));
+ // Both sides are categorised from their own work text with the same rules, so 補修/張替 wording is compared like for like.
+ const category=String(parsed.work?projectCategory({content:parsed.work}):e.projectCategory||'');
+ return {date:String((formal&&e.workDate)||e.date||'').slice(0,10),amount:Number.isFinite(amount)?amount:0,customer,category,formal};
+}
+// rows: calendarLinks payloads with id. isAnchor(row): the registered row is currently valid (not void/cancelled/duplicate...).
+// Returns Map(googleRowId -> registeredRowId).
+function calendarDuplicates(rows,isAnchor=()=>true){
+ const live=rows.filter(e=>e&&!e.deletedAt&&!e.dismissedAt&&e.source!=='local');
+ const anchors=live.filter(e=>(e.linkedEstimateId||e.linkedInvoiceId||e.linkedReceiptId||e.projectId||e.documentId)&&isAnchor(e)).map(e=>({e,f:calendarFacts(e)})).filter(x=>x.f.date&&x.f.amount>0);
+ const googles=live.filter(e=>!(e.linkedEstimateId||e.linkedInvoiceId||e.linkedReceiptId||e.projectId||e.documentId)&&e.googleStatus!=='cancelled'&&(e.googleEventId||e.source==='ics')).map(e=>({e,f:calendarFacts(e)})).filter(x=>x.f.date&&x.f.amount>0);
+ const match=(a,g)=>{
+  if(a.f.date!==g.f.date||a.f.amount!==g.f.amount)return false;
+  if(!customersCompatible(a.f.customer,g.f.customer)&&!(GENERIC_CUSTOMERS.has(a.f.customer)||GENERIC_CUSTOMERS.has(g.f.customer)))return false;
+  if(GENERIC_CUSTOMERS.has(a.f.customer)||GENERIC_CUSTOMERS.has(g.f.customer))return !!a.f.category&&a.f.category===g.f.category;
+  return true;
+ };
+ const byGoogle=new Map(),byAnchor=new Map();
+ for(const g of googles)for(const a of anchors)if(a.e.id!==g.e.id&&match(a,g)){
+  (byGoogle.get(g.e.id)||byGoogle.set(g.e.id,[]).get(g.e.id)).push(a.e.id);
+  (byAnchor.get(a.e.id)||byAnchor.set(a.e.id,[]).get(a.e.id)).push(g.e.id);
+ }
+ const result=new Map();
+ for(const [gid,aids] of byGoogle)if(aids.length===1&&byAnchor.get(aids[0]).length===1)result.set(gid,aids[0]);
+ return result;
+}
 function schedule(e,p,link,ids,date){date=A.date(date);const end=new Date(date+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+1);return {...link,id:ids.calendarEventId,documentId:link.documentId||e.documentId||'',estimateId:e.id,linkedEstimateId:e.id,projectId:p.id,customerName:e.customer,projectCategory:projectCategory(e),officialAmount:e.amount,status:'施工予定',workDate:date,date,start:date,end:end.toISOString().slice(0,10),title:[e.customer,projectCategory(e),'¥'+Number(e.amount||0).toLocaleString('ja-JP'),'施工予定'].join('｜'),source:'google',googleEventId:link.googleEventId||e.googleEventId||ids.googleEventId,googleCalendarId:link.googleCalendarId||link.calendarId||e.calendarId||'',calendarId:link.calendarId||link.googleCalendarId||e.calendarId||'',googleCreatePending:link.googleEventId||e.googleEventId?!!link.googleCreatePending:true,googlePatchPending:true};}
 function canDeleteMisregistration(p){return p.sourceType==='system-error'&&p.confirmed!==true&&!p.invoiceNo&&!p.snapshot?.invoiceNo&&!['saleId','receivableId','paymentId','calendarEventId','googleEventId','projectId','estimateId','revisedFromDocumentId','revisedToDocumentId','duplicateOfDocumentId'].some(k=>p[k]||p.snapshot?.[k]);}
 function calendarTime(value){if(!value||String(value).length<=10)return '終日';const text=String(value),d=new Date(/[Zz]$|[+-]\d{2}:?\d{2}$/.test(text)?text:text+'+09:00');return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d):'未定';}
@@ -204,6 +251,18 @@ function createService(client,{now=()=>new Date()}={}){
     if(next.pushToGoogle&&!next.googleEventId&&/^[a-v0-9]{5,1024}$/.test(cmd.googleEventId||'')){next.googleEventId=cmd.googleEventId;next.googleCreatePending=true;}
     else if(old?.googleEventId&&!old.googleCreatePending)next.googlePatchPending=true;
     const revision=await write('calendarLinks',id,next);return {id,revision,event:next};
+  }
+  if(cmd.type==='calendarDismiss'){
+    // 非表示・要確認 → 削除 (admin): dismisses the calendar entry only. Sets dismissedAt on the calendarLinks row; documents, estimates,
+    // sales and payments are not read for change or written. Google import and 帳票 auto-generation update the row in place, so the flag stays.
+    if(who.role!=='admin')throw Error('日程の削除は管理者のみです。');
+    const id=String(cmd.id||'');if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error('日程IDが不正です。');
+    const row=await read('calendarLinks',id);if(!row)throw Error('日程が見つかりません。');const old=row.payload;
+    if(old.dismissedAt)return {id,revision:row.revision,dismissed:true,unchanged:true};
+    if(old.source==='local')throw Error('本地日程は日程画面の「削除」で削除してください。');
+    // An entry that still carries a live sale is not dismissed: the sale must be reviewed in 売上・保存帳票 first.
+    for(const saleId of new Set([old.saleId,old.receiptSaleId,old.cashSaleId].filter(Boolean))){const sale=await read(anchorCollection(saleId),saleId);if(sale&&A.live(sale.payload))throw Error('この日程には有効な売上が紐づいています。売上・保存帳票で確認してください。');}
+    const revision=await write('calendarLinks',id,{...old,dismissedAt:now().toISOString(),dismissReason:String(cmd.reason||'非表示・要確認から削除').slice(0,200)});return {id,revision,dismissed:true};
   }
   if(cmd.type==='calendar'){
     const e=clone(cmd.event),existing=typeof cmd.existingId==='string'?(cmd.existingId?{id:cmd.existingId}:null):e.googleEventId?calendarSeed.find(r=>r.payload.googleEventId===e.googleEventId):null;let id=existing?.id||await eventId(e),row=await read('calendarLinks',id);
@@ -667,5 +726,5 @@ function formalDocumentNeedsRepair(row,rows){
  if(!A.live(p)||!formalType(p.docType)||!p.saleId||!s.customerName?.trim()||!(p.amount>0)||!formalDate(s))return false;
  return !current||!current.googleEventId||current.linkedInvoiceId!==row.id;
 }
-return {estimateInvoices,formalDocumentNeedsRepair,formalCalendarTitle,receiptAccountingNeedsRepair,calendarTime,canDeleteMisregistration,CATEGORY_RULES,rawContent,projectCategory,filenameProject,onodaFilename,documentFilename,estimateFilename,parseCalendar,schedule,numberingMinute,createService,COLLECTIONS,total,onodaTotals,cleanSnapshot,summary};
+return {estimateInvoices,formalDocumentNeedsRepair,formalCalendarTitle,receiptAccountingNeedsRepair,calendarTime,canDeleteMisregistration,CATEGORY_RULES,rawContent,projectCategory,filenameProject,onodaFilename,documentFilename,estimateFilename,parseCalendar,calendarDuplicates,schedule,numberingMinute,createService,COLLECTIONS,total,onodaTotals,cleanSnapshot,summary};
 });
