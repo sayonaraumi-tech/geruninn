@@ -33,9 +33,9 @@ await require("./legacy-ui.cjs").showParked(page);
   // labels by origin
   const label=async d=>{await page.locator(`#ddCalendar [data-dd-day="${d}"]`).click();return page.locator('#ddCalendar .dd-day-list .dd-src').first().innerText();};
   assert.equal(await label('2026-11-17'),'領収書');assert.equal(await label('2026-11-20'),'請求書');assert.equal(await label('2026-11-24'),'帳票・受注');assert.equal(await label('2026-11-12'),'Google');
-  // 要確認 (cancelled in Google) is reachable through the toggle
+  // cancelled in Google: auto-hidden, also with the 非表示・要確認 toggle on (display only; row kept)
   assert.equal(await page.locator('#ddCalendar [data-dd-event="a5"]').count(),0);
-  await page.locator('#calendarReview').check();await page.locator('#ddCalendar [data-dd-day="2026-11-13"]').click();assert.equal(await page.locator('#ddCalendar [data-dd-event="a5"]').count(),1);await page.locator('#calendarReview').uncheck();
+  await page.locator('#calendarReview').check();await page.locator('#ddCalendar [data-dd-day="2026-11-13"]').click();assert.equal(await page.locator('#ddCalendar [data-dd-event="a5"]').count(),0);assert.equal(await page.evaluate(()=>bizState.calendar.some(e=>e.id==='a5')),true);await page.evaluate(()=>{const d=document.getElementById('ddLocalEvent');if(d?.open)d.close();});await page.locator('#calendarReview').uncheck();
   // issued 領収書: only 開く; issued 請求書: 開く + 領収書作成; 開く opens the saved document
   const detail=async d=>{await page.locator(`#ddCalendar [data-dd-day="${d}"]`).click();await page.locator('#ddCalendar .dd-day-list [data-dd-open]').first().click();
    return page.$$eval('#bizEventModal .biz-actions button',b=>b.filter(x=>!x.hidden&&x.offsetParent).map(x=>x.textContent.trim()));};
