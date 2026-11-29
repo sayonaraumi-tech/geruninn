@@ -52,7 +52,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     // 月次収支比較: the primary figure is the existing 収支差額 KPI; 売上 − 支出 is a labelled reference.
     await page.evaluate(()=>{homePeriodMode.value='month';homeMonth.value='2026-11';renderDashboard();});
     assert.equal(await page.locator('#ddHomeAnalytics [data-dd-balance="difference"]').innerText(),(await page.locator('#kpiDifference').innerText())+' 円','primary = 確認済み入金 − 支出');
-    assert.equal(await page.locator('#ddHomeAnalytics [data-dd-balance="reference"]').innerText(),'30,600 円');assert.match(await page.locator('#ddHomeAnalytics .balance-primary').innerText(),/参考：売上 − 支出（未回収を含む）/);
+    assert.equal(await page.locator('#ddHomeAnalytics [data-dd-balance="reference"]').innerText(),'30,600 円');assert.match(await page.locator('#ddHomeAnalytics .compare-note').last().innerText(),/参考：売上 − 支出（未回収を含む）/);
     assert.match(await page.locator('#ddRecentSales').innerText(),/山田様[\s\S]*54,800/,'recent sales from the existing register');
     assert.deepEqual(await page.locator('#ddRecentSales thead th').allTextContents(),['日付','取引先','工事内容','金額','支払方法','状態','操作'],'design 最近の売上 columns');
     assert.equal(await page.locator('#ddRecentSales tbody tr').first().locator('td').count(),7);
@@ -113,7 +113,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     assert.deepEqual(await page.locator('#ddSalesMetrics [data-dd-metric]').allInnerTexts(),['54,800','0','54,800']);
     // 支出・現金: metric cards and the CSV button opens the existing 支出CSV取込 file input.
     // panel title bar: 46px, 13px padding, border-bottom (design .panel h3)
-    const titleBar=await page.locator('#paymentRegistrationForm>.biz-section-head').evaluate(h=>{const c=getComputedStyle(h);return [Math.round(h.getBoundingClientRect().height),c.paddingLeft,c.borderBottomWidth,c.fontSize];});
+    const titleBar=await page.locator('#ddRecentSales .dd-panel>h3').evaluate(h=>{const c=getComputedStyle(h);return [Math.round(h.getBoundingClientRect().height),c.paddingLeft,c.borderBottomWidth,c.fontSize];});
     assert.deepEqual(titleBar,[46,'13px','1px','13px']);
     await page.evaluate(()=>bizSwitchPage('expenses'));assert.deepEqual(await page.locator('#ddExpenseMetrics [data-dd-metric]').evaluateAll(xs=>xs.map(x=>x.dataset.ddMetric+'='+x.innerText)),['cash=0','card=24,200','advance=0']);
     assert(await page.evaluate(()=>{const top=e=>e.getBoundingClientRect().top;return top(document.querySelector('#pageExpenses .expense-ledger'))<top(document.getElementById('expDate'));}),'支出一覧 comes right after the KPI cards');

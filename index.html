@@ -1367,6 +1367,71 @@ body.dd small.register-note.dd-only{display:block!important}
 #ddLocalEvent .dd-sale-actions{display:flex;gap:8px;margin-top:6px}
 #ddLocalEvent .dd-sale [hidden]{display:none!important}
 </style>
+<style id="desktopDesignPagesStyles">
+/*==== page:base ====*/
+/* chiori desktop design, structural pass (2026-11-29). Screen >=801px only; every rule is under body.dd so mobile keeps the previous UI.
+   Sections that the design moves into dialogs are tagged .dd-parked and are shown only while hosted by a .dd-park dialog. */
+@media screen and (min-width:801px){
+/*== shell ==*/
+/* design header = breadcrumb + themes only; the sync / user / cloud controls live at the bottom of the sidebar */
+body.dd .biz-brand small{display:none}
+body.dd #bizNav{bottom:118px}
+body.dd::before{content:"";position:fixed;left:0;top:0;bottom:0;width:var(--dd-side-w);background:var(--dd-side);border-right:1px solid var(--dd-line);z-index:0}
+body.dd .biz-sync,body.dd .biz-user{position:fixed;left:0;width:var(--dd-side-w);box-sizing:border-box;margin:0;padding:0 21px;z-index:1;font-size:11px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dd-side-mut)}
+body.dd .biz-sync{bottom:84px}
+body.dd .biz-user{bottom:64px}
+body.dd #bizCloudAccountButton{position:fixed;left:11px;bottom:14px;width:calc(var(--dd-side-w) - 22px);box-sizing:border-box;margin:0;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 8px;font-size:12px;line-height:1.25}
+/*== shared: dialog host for sections the design keeps off the page ==*/
+body.dd .dd-parked:not(.dd-unparked){display:none!important}
+body.dd dialog.dd-park{width:min(1120px,94vw);max-height:88vh;padding:0;border:1px solid var(--dd-line);border-radius:10px;background:var(--dd-bg);color:var(--dd-fg);box-shadow:0 18px 50px #0d172233;overflow:auto}
+body.dd dialog.dd-park::backdrop{background:#0d172266}
+body.dd dialog.dd-park.narrow{width:min(720px,94vw)}
+body.dd .dd-park-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:12px 16px;background:var(--dd-panel);border-bottom:1px solid var(--dd-line)}
+body.dd .dd-park-head h3{margin:0 auto 0 0;font-size:14px;font-weight:700}
+body.dd .dd-park-head .biz-btn{font-size:11px;padding:5px 9px}
+body.dd .dd-park-body{padding:4px 16px 18px}
+body.dd .dd-park-body>.biz-section:first-child,body.dd .dd-park-body>.biz-grid:first-child{margin-top:12px}
+/* design tags (.tag green/orange) and small table buttons */
+body.dd .dd-tag{display:inline-block;border-radius:4px;padding:4px 7px;font-size:10px;font-weight:700;line-height:normal;white-space:nowrap;background:#fff2df;color:#945b12}
+body.dd .dd-tag.green{background:#e6f4ec;color:#16764b}
+body.dd .dd-tag.red{background:#fbe9e9;color:#a02f2f}
+body.dd .dd-tag.gray{background:var(--dd-bg);color:var(--dd-mut)}
+body.dd[data-dd-theme="dark"] :is(.dd-tag,.register-status,.biz-badge.warn){background:#4a3b25;color:#f0c987}
+body.dd[data-dd-theme="dark"] :is(.dd-tag.green,.register-status.paid,.biz-badge.ok){background:#1d3d30;color:#8fd6b0}
+body.dd .dd-btns{display:flex;gap:6px;flex-wrap:wrap}
+body.dd .dd-btns .biz-btn{font-size:11px;padding:5px 8px}
+body.dd .dd-btns .biz-btn.primary{padding:6px 9px}
+body.dd .dd-toolbar-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+body.dd .dd-toolbar-row .biz-btn{font-size:11px;padding:5px 9px}
+body.dd .dd-toolbar-row :is(select,input){font-size:var(--dd-control-font);padding:6px 8px;background:var(--dd-panel);color:var(--dd-fg);border:1px solid var(--dd-line);border-radius:6px}
+body.dd .dd-subline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+body.dd .dd-subline .biz-btn{font-size:11px;padding:3px 8px;margin-top:5px}
+body.dd .dd-notice{border:1px solid var(--dd-line);background:var(--dd-selected);border-radius:7px;padding:10px 13px;margin:0 0 12px;font-size:12px;color:var(--dd-fg)}
+body.dd .dd-metrics{display:grid;gap:12px;margin:0 0 12px}
+body.dd .dd-metrics.m3{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.dd .dd-metrics.m4{grid-template-columns:repeat(4,minmax(0,1fr))}
+body.dd td.dd-right,body.dd th.dd-right{text-align:right}
+body.dd .dd-empty-row{color:var(--dd-mut);padding:20px 11px}
+}
+/*==== end page:base ====*/
+/*==== page:home ====*/
+@media screen and (min-width:801px){
+/*== ホーム ==*/
+body.dd #pageDashboard>.biz-grid:not(.home-secondary) .biz-kpi::after{content:" 円"}
+body.dd #pageDashboard>.biz-grid:not(.home-secondary){grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
+body.dd #pageDashboard .biz-title>div:first-child{display:block}
+body.dd #pageDashboard #dashPeriod{display:inline-block;margin-right:8px}
+body.dd #pageDashboard #ddHomeDetail{display:inline-flex!important;font-size:11px;padding:3px 8px;margin-top:5px;vertical-align:top}
+body.dd #ddRecentSales{margin-top:12px}
+}
+@media screen and (min-width:801px){
+body.dd .balance-stats small{display:block;margin-top:5px;font-size:9px;color:var(--dd-mut);white-space:nowrap}
+body.dd .balance-stats small i{font-style:normal;color:var(--dd-fg)}
+body.dd .compare-note b{color:var(--dd-fg)}
+}
+/*==== end page:home ====*/
+/*==== end pages ====*/
+</style>
 </head>
 <body>
 <div class="biz-topbar">
@@ -1415,10 +1480,10 @@ body.dd small.register-note.dd-only{display:block!important}
  <div class="biz-field" id="homeEndField" hidden><label for="homeEnd">終了日</label><input type="date" id="homeEnd" onchange="renderDashboard()"></div>
  </div></div>
  <div class="biz-grid">
-  <div class="biz-card"><h3>売上</h3><div class="biz-kpi" id="kpiSales">0</div></div>
-  <div class="biz-card"><h3>入金</h3><div class="biz-kpi" id="kpiPayments">0</div></div>
-  <div class="biz-card"><h3>未収金</h3><div class="biz-kpi" id="kpiReceivable">0</div></div>
-  <div class="biz-card"><h3>支出</h3><div class="biz-kpi" id="kpiExpenses">0</div></div>
+  <div class="biz-card"><h3><span class="dd-only">売上合計</span><span class="dd-hide">売上</span></h3><div class="biz-kpi" id="kpiSales">0</div></div>
+  <div class="biz-card"><h3><span class="dd-only">入金済</span><span class="dd-hide">入金</span></h3><div class="biz-kpi" id="kpiPayments">0</div></div>
+  <div class="biz-card"><h3><span class="dd-only">未入金</span><span class="dd-hide">未収金</span></h3><div class="biz-kpi" id="kpiReceivable">0</div></div>
+  <div class="biz-card"><h3><span class="dd-only">支出合計</span><span class="dd-hide">支出</span></h3><div class="biz-kpi" id="kpiExpenses">0</div></div>
  </div>
  <div class="biz-grid home-secondary"><div class="biz-card"><h3>収支差額</h3><div class="biz-kpi" id="kpiDifference">0</div></div><div class="biz-card"><h3>要確認</h3><div class="biz-kpi" id="kpiAttention">0</div></div></div>
  <p class="biz-muted">入金・未収金は売上・入金CSVと同じ基準（対象期間の売上）。収支差額＝期間内の確認済み入金−支出（利益ではありません）。</p>
@@ -4062,14 +4127,13 @@ function bizClearDocLink(){bizCurrentCalendarId='';bizCurrentEstimateId='';bizCu
  function balance(){
  // Both figures come from the existing aggregate(): 収支差額 = cashFlowDifference (確認済み入金 − 支出), the same value as the home KPI.
  // 売上 − 支出 is only a reference that includes uncollected sales; nothing is recalculated here.
- const t=monthTotals(ui.balanceFY,ui.balanceMonth),s=t.sales,inc=t.income,x=t.expenses,d=t.difference,ref=s-x,m=Math.max(1,s,inc,x);
+ const t=monthTotals(ui.balanceFY,ui.balanceMonth),s=t.sales,inc=t.income,x=t.expenses,d=t.difference,ref=s-x,m=Math.max(1,s,x);
  const neg=v=>v<0?' negative':'';
  return '<div class="dd-pad"><div class="dd-toolbar"><label>年度 <select data-dd="balanceFY">'+fiscalYears().map(y=>opt(y,y+'年度',ui.balanceFY)).join('')+'</select></label><label>対象月 <select data-dd="balanceMonth">'+FISCAL_MONTHS.map(n=>opt(n,n+'月',ui.balanceMonth)).join('')+'</select></label></div>'
- +'<div class="balance-primary"><span>収支差額（確認済み入金 − 支出）</span><b class="'+neg(d)+'" data-dd-balance="difference">'+yen(d)+'</b><small>参考：売上 − 支出（未回収を含む） <b class="'+neg(ref)+'" data-dd-balance="reference">'+yen(ref)+'</b></small></div>'
- +'<div class="balance-stats"><div><span>売上</span><b>'+yen(s)+'</b></div><div><span>確認済み入金</span><b data-dd-balance="income">'+yen(inc)+'</b></div><div><span>支出</span><b>'+yen(x)+'</b></div></div>'
- +'<div class="balance-legend"><span><i class="legend-sw revenue"></i>売上</span><span><i class="legend-sw income"></i>確認済み入金</span><span><i class="legend-sw expenditure"></i>支出</span></div>'
- +'<div class="balance-plot"><div class="balance-row revenue"><span>売上</span><div class="balance-track"><i style="width:'+s/m*100+'%"></i></div></div><div class="balance-row income"><span>入金</span><div class="balance-track"><i style="width:'+inc/m*100+'%"></i></div></div><div class="balance-row expenditure"><span>支出</span><div class="balance-track"><i style="width:'+x/m*100+'%"></i></div></div></div>'
- +'<div class="balance-foot">'+ui.balanceFY+'年度 '+ui.balanceMonth+'月 / 確認済み入金 − 支出 = '+yen(d)+'</div><div class="compare-note">収支差額はホームの「収支差額」と同じ定義です（会計上の利益ではありません）。売上 − 支出は未回収の売上を含む参考値です。</div></div>';
+ +'<div class="balance-stats"><div><span>売上</span><b>'+yen(s)+'</b></div><div><span>支出</span><b>'+yen(x)+'</b></div><div><span>収支差額</span><b class="'+neg(d)+'" data-dd-balance="difference">'+yen(d)+'</b><small>確認済み入金 <i data-dd-balance="income">'+yen(inc)+'</i> − 支出</small></div></div>'
+ +'<div class="balance-legend"><span><i class="legend-sw revenue"></i>売上</span><span><i class="legend-sw expenditure"></i>支出</span></div>'
+ +'<div class="balance-plot"><div class="balance-row revenue"><span>売上</span><div class="balance-track"><i style="width:'+s/m*100+'%"></i></div></div><div class="balance-row expenditure"><span>支出</span><div class="balance-track"><i style="width:'+x/m*100+'%"></i></div></div></div>'
+ +'<div class="balance-foot">'+ui.balanceFY+'年度 '+ui.balanceMonth+'月 / 確認済み入金 − 支出 = '+yen(d)+'</div><div class="compare-note">収支差額はホームの「収支差額」と同じ定義（確認済み入金 − 支出）で、会計上の利益ではありません。参考：売上 − 支出（未回収を含む） <b data-dd-balance="reference">'+yen(ref)+'</b></div></div>';
 }
 function renderHomeAnalytics(){
   const box=$('ddHomeAnalytics');if(!box||!desktop())return;
@@ -4156,8 +4220,7 @@ function ensure(id,cls,place){let n=$(id);if(!n){n=document.createElement('div')
 function renderRecentSales(){
  const box=$('ddRecentSales');if(!box||!desktop())return;
  let rows=[];try{const U=U_(),A=A_();if(U?.salesRegister)rows=U.salesRegister(A.periodFilter({year:currentFY()}),todayISO(),true).slice(0,5);}catch{}
- box.innerHTML='<section class="dd-panel"><h3>最近の売上<button type="button" class="biz-btn" data-dd-go="sales">売上・入金へ</button></h3><div class="biz-table-wrap"><table class="biz-table"><thead><tr><th>日付</th><th>取引先</th><th>工事内容</th><th class="biz-money">金額</th><th>支払方法</th><th>状態</th><th>操作</th></tr></thead><tbody>'
- +(rows.map(r=>'<tr><td>'+esc(r.salesDate)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.content)+'</td><td class="biz-money">'+esc(bizMoney(r.amount))+'</td><td>'+esc(r.paymentMethod||'—')+'</td><td><span class="register-status'+(r.status==='入金済'?' paid':'')+'">'+esc(r.status)+'</span></td><td><button type="button" class="biz-btn" data-dd-go="sales">確認</button></td></tr>').join('')||'<tr><td colspan="7" class="biz-muted">今年度の売上はまだありません。</td></tr>')+'</tbody></table></div></section>';
+ box.innerHTML='<section class="dd-panel"><h3>最近の売上</h3>'+dataTable(['日付','取引先','工事内容','金額','支払方法','状態','操作'],rows.map(r=>dataRow([[esc(r.salesDate)],[esc(r.customer)],[esc(r.content)],[esc(yenS(r.amount)),'dd-right'],[esc(r.paymentMethod||'—')],[tag(r.status,r.status==='入金済'?'green':'')]],saleActionsHtml(r.id,r.outstanding).replace('data-dd-sale-edit=','data-dd-date="'+esc(r.salesDate)+'" data-dd-sale-edit='))).join(''),'今年度の売上はまだありません。')+'</section>';
 }
 // ---------- 売上・入金: metric cards from the rendered register ----------
 function renderSalesMetrics(){
@@ -4266,6 +4329,82 @@ function showDesktopPreview(){
  const area=$('previewArea');if(!area||area.classList.contains('show'))return;
  area.classList.add('show');if(typeof fitInvoiceToOnePage==='function')fitInvoiceToOnePage();
 }
+// ==== page:infra ====
+// Structural pass: the design's page anatomy (header buttons, KPI row, list panels, dialogs) built from the existing data and handlers.
+// Sections that the design keeps off the page open in a dialog hosted by parkDialog(): the same nodes (same ids and handlers) are moved in
+// while the dialog is open and put back on close. Only desktop (>=801px) hides them; mobile keeps the previous layout.
+const SETUPS=[],HOOKS=[],parks=new Map();
+const tagPark=(...els)=>els.flat().filter(Boolean).forEach(e=>e.classList.add('dd-parked'));
+function parkDialog(key,title,resolve,opts={}){
+ let p=parks.get(key);if(p)return p;
+ const d=document.createElement('dialog');d.id='ddPark_'+key;d.className='dd-park'+(opts.narrow?' narrow':'');d.setAttribute('aria-labelledby',d.id+'_t');
+ d.innerHTML='<div class="dd-park-head"><h3 id="'+d.id+'_t">'+esc(title)+'</h3><span class="dd-park-extra"></span><button type="button" class="biz-btn" data-park-close>閉じる</button></div><div class="dd-park-body"></div>';
+ for(const b of opts.extra||[])d.querySelector('.dd-park-extra').append(b);
+ let held=[];
+ p={dialog:d,open(){if(d.open)return;const body=d.querySelector('.dd-park-body');held=resolve().filter(Boolean).map(el=>{const ph=document.createComment('dd-park');el.replaceWith(ph);el.classList.add('dd-unparked');body.append(el);return [el,ph];});d.showModal();opts.onOpen?.();},close(){if(d.open)d.close();}};
+ d.addEventListener('close',()=>{for(const [el,ph] of held){el.classList.remove('dd-unparked');ph.replaceWith(el);}held=[];});
+ d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-park-close]'))d.close();});
+ document.body.append(d);parks.set(key,p);return p;
+}
+const plainBtn=(label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.className='biz-btn'+(cls?' '+cls:'');b.textContent=label;b.addEventListener('click',fn);return b;};
+const tag=(text,kind)=>'<span class="dd-tag'+(kind?' '+kind:'')+'">'+esc(text)+'</span>';
+const yenS=n=>Math.round(Number(n)||0).toLocaleString('ja-JP')+' 円';
+const kpiCards=items=>items.map(([label,value,attr])=>'<div class="biz-card"><h3>'+esc(label)+'</h3><div class="biz-kpi"'+(attr?' data-dd-metric="'+attr+'"':'')+'>'+esc(value)+'</div></div>').join('');
+function dataRow(cells,actions){return '<tr>'+cells.map(([html,cls])=>'<td'+(cls?' class="'+cls+'"':'')+'>'+html+'</td>').join('')+(actions==null?'':'<td>'+actions+'</td>')+'</tr>';}
+function dataTable(heads,rowsHtml,emptyText,rightCols=[]){return '<div class="biz-table-wrap"><table class="biz-table"><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(rowsHtml||'<tr><td colspan="'+heads.length+'" class="dd-empty-row">'+esc(emptyText||'該当するデータがありません')+'</td></tr>')+'</tbody></table></div>';}
+function closeParks(){for(const p of parks.values())p.close();}
+function wireHooks(){
+ for(const [name,fn] of HOOKS){const original=window[name];if(typeof original!=='function')continue;window[name]=function(){const r=original.apply(this,arguments);try{fn();}catch(e){console.warn('desktop design view',e)}return r;};}
+ const sw=window.bizSwitchPage;window.bizSwitchPage=function(){closeParks();return sw.apply(this,arguments);};
+}
+// sale actions shared by ホーム and 売上・入金 (proxies to the existing 売上台帳 handlers)
+function legacySaleRow(id){return document.querySelector('#salesRows tr[data-sale-id="'+CSS.escape(id)+'"]');}
+function saleActionsHtml(id,outstanding){return '<div class="dd-btns"><button type="button" class="biz-btn" data-dd-sale-edit="'+esc(id)+'">編集</button>'+(outstanding>0?'<button type="button" class="biz-btn" data-dd-sale-pay="'+esc(id)+'">入金確認</button>':'')+'</div>';}
+function showSaleInRegister(id,date){
+ // the 売上台帳 only lists the selected period; widen it to the sale's 会計年度 when the sale is outside it (display state only)
+ if(legacySaleRow(id))return true;
+ const y=fyOf(date);if(y&&$('salesPeriodMode')){$('salesPeriodMode').value='year';if($('salesYear'))$('salesYear').value=String(y);window.renderSales?.();}
+ return Boolean(legacySaleRow(id));
+}
+function openSaleEdit(id,date){
+ bizSwitchPage('sales');
+ if(!showSaleInRegister(id,date)){alert('この売上は売上・入金台帳の表示条件に含まれていません。');return;}
+ legacySaleRow(id).querySelector('[data-sale-detail]')?.click();
+ parks.get('saleDetail')?.open();
+}
+function openSalePay(id){
+ if(typeof selectSaleForPayment==='function')selectSaleForPayment(id);
+ parks.get('payment')?.open();
+}
+document.addEventListener('click',e=>{
+ const ed=e.target.closest?.('[data-dd-sale-edit]');if(ed){openSaleEdit(ed.dataset.ddSaleEdit,ed.dataset.ddDate);return;}
+ const py=e.target.closest?.('[data-dd-sale-pay]');if(py)openSalePay(py.dataset.ddSalePay);
+});
+function setupSharedDialogs(){
+ const det=$('salesDetails'),pay=$('paymentRegistrationForm');
+ tagPark(det,pay);
+ parkDialog('saleDetail','売上の詳細',()=>[det],{narrow:true});
+ parkDialog('payment','入金登録',()=>[pay],{narrow:true});
+ const add=window.addPayment;
+ if(typeof add==='function')window.addPayment=function(){const r=add.apply(this,arguments);Promise.resolve(r).then(()=>{if(!$('paymentAmount')?.value)parks.get('payment')?.close();},()=>{});return r;};
+}
+SETUPS.push(setupSharedDialogs);
+// ==== end page:infra ====
+// ==== page:home ====
+// ---------- ホーム: header (4 actions), 4 KPIs, two analytics panels, 最近の売上; period / 収支差額 / 台帳 / 要確認 open from one button ----------
+function setupHome(){
+ const page=$('pageDashboard');if(!page)return;
+ page.querySelector('.biz-title .biz-actions>button[onclick="bizRefreshAll()"]')?.classList.add('dd-hide');
+ const sec=id=>$(id)?.closest('.biz-section')||$(id);
+ const els=()=>[page.querySelector(':scope>.home-period'),page.querySelector(':scope>.home-secondary'),page.querySelector(':scope>p.biz-muted'),sec('homeLedger'),sec('homeBreakdown'),$('homeSettlement'),sec('attentionList')];
+ tagPark(els());
+ const refresh=plainBtn('更新','',()=>bizRefreshAll());
+ const p=parkDialog('home','期間・収支台帳・要確認',els,{extra:[refresh]});
+ const trig=plainBtn('期間・収支台帳・要確認','dd-only',p.open);trig.id='ddHomeDetail';$('dashPeriod')?.after(trig);
+}
+function renderHomeDetailButton(){const t=$('ddHomeDetail'),n=Number($('kpiAttention')?.textContent)||0;if(t)t.textContent='期間・収支台帳・要確認'+(n>0?'（要確認 '+n+' 件）':'');}
+SETUPS.push(setupHome);HOOKS.push(['renderDashboard',renderHomeDetailButton]);
+// ==== end page:home ====
 // ---------- build ----------
  function build(){
   if(!$('bizNav')||document.body.classList.contains('dd'))return;
@@ -4306,11 +4445,13 @@ function showDesktopPreview(){
   const settingsTitle=document.querySelector('#pageSettings>.biz-title');
   if(settingsTitle){const c=ensure('ddCompanyInfo','',n=>settingsTitle.after(n));c.addEventListener('click',e=>{const b=e.target.closest('[data-dd-import]');if(b)b.dataset.ddImport==='bank'?openFile('bank','bankFile'):openFile('expenses','expenseFile');});}
   document.body.classList.add('dd');
+  for(const setup of SETUPS)try{setup();}catch(e){console.warn('desktop design setup',e)}
   applyTheme(storedTheme());
   // Wiring: refresh the added views whenever the existing views re-render.
   const views={renderDashboard:renderHomeAnalytics,renderCalendarEvents:renderCalendarGrid,renderSales:renderSalesMetrics,renderExpenses:renderExpenseMetrics,renderBank:renderBankViews};
   for(const [name,view] of Object.entries(views)){const original=window[name];if(typeof original!=='function')continue;window[name]=function(){const r=original.apply(this,arguments);try{view();}catch(e){console.warn('desktop design view',e)}return r;};}
   // 帳票 preview: always visible on desktop while the page is open. Leaving the page still clears it (existing navigation script).
+  wireHooks();
   const switchPage=window.bizSwitchPage;window.bizSwitchPage=function(){const r=switchPage.apply(this,arguments);try{showDesktopPreview();}catch(e){console.warn('desktop preview',e)}return r;};
   new MutationObserver(syncCrumb).observe($('bizNav'),{subtree:true,attributes:true,attributeFilter:['class']});
   const all=()=>{for(const f of Object.values(views))try{f();}catch(e){console.warn('desktop design view',e)}for(const L of Object.values(LISTS))L.render();renderCompanyInfo();showDesktopPreview();};
