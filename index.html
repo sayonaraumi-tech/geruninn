@@ -1486,8 +1486,9 @@ body.dd #ddDocActions .biz-btn{font-size:12px;padding:7px 12px}
 /*==== end page:docs ====*/
 /*==== page:history ====*/
 @media screen and (min-width:801px){
-/*== 見積履歴 / 保存帳票: amounts left-aligned like the design ==*/
-body.dd #estimateGroups .biz-money{text-align:left}
+/*== 見積履歴 / 保存帳票: amounts left-aligned like the design; design .small buttons ==*/
+body.dd #estimateGroups .biz-money{text-align:left!important}
+body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 }
 /*==== end page:history ====*/
 /*==== end pages ====*/
@@ -1567,7 +1568,7 @@ body.dd #estimateGroups .biz-money{text-align:left}
 
 <div id="pageEstimates" class="biz-page app-page">
  <div class="biz-title"><div><h1>見積履歴</h1><div class="biz-muted dd-hide">正式請求書の発行前はここで管理します。発行後の入金確認は売上・入金台帳へ。元の見積書・取消／訂正帳票は保存帳票から確認できます。</div></div></div>
- <div class="biz-section dd-list" id="estimateList"><div class="biz-section-head" id="ddEstimateFilters"><h2>保存済み見積</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label><input type="checkbox" id="estimateShowIssued" onchange="renderEstimates()"> 請求書発行済みの履歴も表示</label><label class="dd-only dd-search-label" for="estimateSearch">検索</label><input id="estimateSearch" placeholder="客户名・地区・金额" oninput="renderEstimates()"><button type="button" class="biz-btn dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
+ <div class="biz-section dd-list" id="estimateList"><div class="biz-section-head" id="ddEstimateFilters"><h2>保存済み見積</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label><input type="checkbox" id="estimateShowIssued" onchange="renderEstimates()"> 請求書発行済みの履歴も表示</label><label class="dd-only dd-search-label" for="estimateSearch">検索</label><input id="estimateSearch" placeholder="客户名・地区・金额" oninput="renderEstimates()"><button type="button" class="biz-btn small dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
   <div class="biz-table-wrap"><table class="biz-table estimate-history"><thead><tr><th aria-sort="descending" id="estimateDateHeader"><button class="biz-sort" onclick="bizToggleEstimateDateSort()">見積日 <span id="estimateDateDirection">▼</span></button></th><th>客户</th><th>項目分類 / 内容摘要</th><th class="biz-money">金额</th><th>状态</th><th>日程</th><th></th></tr></thead><tbody id="estimateRows"></tbody></table></div>
   <div id="estimateGroups" class="dd-groups dd-only"></div>
  </div>
@@ -1576,7 +1577,7 @@ body.dd #estimateGroups .biz-money{text-align:left}
 <div id="pageSavedDocs" class="biz-page app-page">
  <div class="biz-title"><div><h1>保存帳票</h1><div class="biz-muted dd-hide">保存済みの見積書・請求書・領収書・小野田請求を一覧表示します。呼び出し・再ダウンロードしても同じ帳票IDとして扱い、売上・入金を重複登録しません。</div></div></div>
  <div class="biz-section dd-list">
-  <div class="biz-section-head" id="ddSavedFilters"><h2>保存済み帳票</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label class="dd-only dd-search-label" for="savedDocSearch">検索</label><input id="savedDocSearch" placeholder="客户名・番号・種類" oninput="renderAllSavedDocs()"><button type="button" class="biz-btn dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
+  <div class="biz-section-head" id="ddSavedFilters"><h2>保存済み帳票</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label class="dd-only dd-search-label" for="savedDocSearch">検索</label><input id="savedDocSearch" placeholder="客户名・番号・種類" oninput="renderAllSavedDocs()"><button type="button" class="biz-btn small dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
   <div id="allSavedDocsList"></div>
  </div>
 </div>
