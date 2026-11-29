@@ -1383,9 +1383,10 @@ body.dd .biz-user{bottom:64px}
 body.dd #bizCloudAccountButton{position:fixed;left:11px;bottom:14px;width:calc(var(--dd-side-w) - 22px);box-sizing:border-box;margin:0;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 8px;font-size:12px;line-height:1.25}
 /*== shared: dialog host for sections the design keeps off the page ==*/
 html:not(.dd-show-parked) body.dd .dd-parked:not(.dd-unparked){display:none!important}
-body.dd dialog.dd-park{width:min(1120px,94vw);max-height:88vh;padding:0;border:1px solid var(--dd-line);border-radius:10px;background:var(--dd-bg);color:var(--dd-fg);box-shadow:0 18px 50px #0d172233;overflow:auto}
+body.dd dialog.dd-park{position:fixed;inset:0;margin:auto;height:fit-content;width:min(1120px,94vw);max-height:88vh;padding:0;border:1px solid var(--dd-line);border-radius:10px;background:var(--dd-bg);color:var(--dd-fg);box-shadow:0 18px 50px #0d172233;overflow:auto}
 body.dd dialog.dd-park::backdrop{background:#0d172266}
 body.dd dialog.dd-park.narrow{width:min(720px,94vw)}
+body.dd dialog.dd-park.narrow .dd-park-body>.biz-section>.biz-section-head>h2:only-child{display:none}
 body.dd .dd-park-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:12px 16px;background:var(--dd-panel);border-bottom:1px solid var(--dd-line)}
 body.dd .dd-park-head h3{margin:0 auto 0 0;font-size:14px;font-weight:700}
 body.dd .dd-park-head .biz-btn{font-size:11px;padding:5px 9px}
@@ -4430,15 +4431,25 @@ function showSaleInRegister(id,date){
  const y=fyOf(date);if(y&&$('salesPeriodMode')){$('salesPeriodMode').value='year';if($('salesYear'))$('salesYear').value=String(y);window.renderSales?.();}
  return Boolean(legacySaleRow(id));
 }
+// Run a legacy handler that ends with bizSwitchPage('sales') without leaving the current page (desktop dialogs only).
+function stayOnPage(fn){const sw=window.bizSwitchPage;window.bizSwitchPage=()=>{};try{return fn();}finally{window.bizSwitchPage=sw;}}
 function openSaleEdit(id,date){
- bizSwitchPage('sales');
  if(!showSaleInRegister(id,date)){alert('この売上は売上・入金台帳の表示条件に含まれていません。');return;}
- legacySaleRow(id).querySelector('[data-sale-detail]')?.click();
+ stayOnPage(()=>legacySaleRow(id).querySelector('[data-sale-detail]')?.click());
  parks.get('saleDetail')?.open();
 }
+// 入金確認: opens 入金登録 in place, prefilled with the sale (対象売上 = 取引先/番号, 金額 = 未入金額, 入金日 = today, 入金経路 from the sale)
 function openSalePay(id){
- if(typeof selectSaleForPayment==='function')selectSaleForPayment(id);
+ const sel=$('paymentSale');
+ if(sel&&![...sel.options].some(o=>o.value===id))window.renderSales?.();
+ if(sel&&![...sel.options].some(o=>o.value===id)){alert('この売上は入金登録の対象（未入金の売上）に含まれていません。');return;}
+ stayOnPage(()=>selectSaleForPayment(id));
+ const date=$('paymentDate');if(date&&!date.value)date.value=(typeof todayISO==='function'?todayISO():new Date().toISOString().slice(0,10));
+ const s=(window.TsukinowaBusinessUI?.isEnabled?.()?(window.TsukinowaAccountingUI?.getData?.().sales||[]):bizState.sales).find(x=>x.id===id);
+ let note=$('ddPaySummary');if(!note){note=document.createElement('p');note.id='ddPaySummary';note.className='biz-muted dd-only dd-note';$('paymentRegistrationForm')?.querySelector('.biz-section-head')?.after(note);}
+ if(s)note.textContent=(s.customer||'')+'　売上日 '+(s.salesDate||s.date||'')+'　未入金 '+yenS(typeof bizOutstanding==='function'?bizOutstanding(s):0);
  parks.get('payment')?.open();
+ $('paymentAmount')?.focus();
 }
 document.addEventListener('click',e=>{
  const ed=e.target.closest?.('[data-dd-sale-edit]');if(ed){openSaleEdit(ed.dataset.ddSaleEdit,ed.dataset.ddDate);return;}

@@ -27,6 +27,30 @@ pages.home=async(page)=>{
  await page.locator('#ddPark_home [data-park-close]').click();assert.equal(await page.locator('#homeLedger').isVisible(),false);assert.equal(await page.locator('#pageDashboard>#homeLedger, #pageDashboard #homeLedger').count(),1,'nodes are put back on close');
  assert.equal(await business(page),before,'home leaves business data untouched');
 };
+// ---- ホーム: 入金確認 stays on ホーム, opens 入金登録 prefilled, and the row becomes 入金済 after saving (local fixture data) ----
+pages.homePay=async(page)=>{
+ await page.evaluate(()=>bizSwitchPage('dashboard'));
+ const row=page.locator('#ddRecentSales tbody tr',{hasText:'田中様'});
+ const amountText=(await row.locator('td').nth(3).innerText()).replace(/[^\d]/g,'');
+ await row.locator('[data-dd-sale-pay]').click();
+ assert.equal(await page.evaluate(()=>document.querySelector('.app-page.active').id),'pageDashboard','入金確認 does not leave ホーム');
+ assert(await page.locator('#ddPark_payment').isVisible(),'入金登録 dialog is open');
+ assert.match(await page.locator('#ddPark_payment #paymentSale option:checked').innerText(),/田中様/,'対象売上 = this sale');
+ assert.equal((await page.locator('#ddPark_payment #paymentAmount').inputValue()).replace(/[^\d]/g,''),amountText,'金額 = 未入金額');
+ assert.match(await page.locator('#ddPark_payment #paymentDate').inputValue(),/^\d{4}-\d{2}-\d{2}$/,'入金日 is filled');
+ assert.match(await page.locator('#ddPaySummary').innerText(),/田中様.*未入金/);
+ if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/home-payment-dialog.png'});
+ await page.locator('#ddPark_payment #paymentSubmit').click();
+ await page.waitForFunction(()=>!document.querySelector('#ddPark_payment').open);
+ assert.equal(await page.evaluate(()=>document.querySelector('.app-page.active').id),'pageDashboard');
+ assert.match(await page.locator('#ddRecentSales tbody tr',{hasText:'田中様'}).innerText(),/入金済/,'row 状態 becomes 入金済');
+ assert.deepEqual(await page.locator('#ddRecentSales tbody tr',{hasText:'田中様'}).locator('td:last-child button').allInnerTexts(),['編集'],'入金確認 disappears once paid');
+ if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/home-after-payment.png'});
+ // 編集 opens 売上の詳細 in place too
+ await page.locator('#ddRecentSales tbody tr',{hasText:'山田様'}).locator('[data-dd-sale-edit]').click();
+ assert(await page.locator('#ddPark_saleDetail').isVisible());assert.equal(await page.evaluate(()=>document.querySelector('.app-page.active').id),'pageDashboard');
+ await closeDialogs(page);
+};
 // ---- 売上・入金 ----
 pages.sales=async(page)=>{
  await page.evaluate(()=>bizSwitchPage('sales'));
