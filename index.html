@@ -1546,7 +1546,7 @@ body.dd #ddCompanyInfo details.dd-more>.dd-formgrid{padding:10px 0 0}
 
 
 <div id="pageEstimates" class="biz-page app-page">
- <div class="biz-title"><div><h1>見積履歴</h1><div class="biz-muted">正式請求書の発行前はここで管理します。発行後の入金確認は売上・入金台帳へ。元の見積書・取消／訂正帳票は保存帳票から確認できます。</div></div></div>
+ <div class="biz-title"><div><h1>見積履歴</h1><div class="biz-muted dd-hide">正式請求書の発行前はここで管理します。発行後の入金確認は売上・入金台帳へ。元の見積書・取消／訂正帳票は保存帳票から確認できます。</div></div></div>
  <div class="biz-section dd-list" id="estimateList"><div class="biz-section-head" id="ddEstimateFilters"><h2>保存済み見積</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label><input type="checkbox" id="estimateShowIssued" onchange="renderEstimates()"> 請求書発行済みの履歴も表示</label><label class="dd-only dd-search-label" for="estimateSearch">検索</label><input id="estimateSearch" placeholder="客户名・地区・金额" oninput="renderEstimates()"><button type="button" class="biz-btn dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
   <div class="biz-table-wrap"><table class="biz-table estimate-history"><thead><tr><th aria-sort="descending" id="estimateDateHeader"><button class="biz-sort" onclick="bizToggleEstimateDateSort()">見積日 <span id="estimateDateDirection">▼</span></button></th><th>客户</th><th>項目分類 / 内容摘要</th><th class="biz-money">金额</th><th>状态</th><th>日程</th><th></th></tr></thead><tbody id="estimateRows"></tbody></table></div>
   <div id="estimateGroups" class="dd-groups dd-only"></div>
@@ -1554,7 +1554,7 @@ body.dd #ddCompanyInfo details.dd-more>.dd-formgrid{padding:10px 0 0}
 </div>
 
 <div id="pageSavedDocs" class="biz-page app-page">
- <div class="biz-title"><div><h1>保存帳票</h1><div class="biz-muted">保存済みの見積書・請求書・領収書・小野田請求を一覧表示します。呼び出し・再ダウンロードしても同じ帳票IDとして扱い、売上・入金を重複登録しません。</div></div></div>
+ <div class="biz-title"><div><h1>保存帳票</h1><div class="biz-muted dd-hide">保存済みの見積書・請求書・領収書・小野田請求を一覧表示します。呼び出し・再ダウンロードしても同じ帳票IDとして扱い、売上・入金を重複登録しません。</div></div></div>
  <div class="biz-section dd-list">
   <div class="biz-section-head" id="ddSavedFilters"><h2>保存済み帳票</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label class="dd-only dd-search-label" for="savedDocSearch">検索</label><input id="savedDocSearch" placeholder="客户名・番号・種類" oninput="renderAllSavedDocs()"><button type="button" class="biz-btn dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
   <div id="allSavedDocsList"></div>
@@ -4305,7 +4305,7 @@ const LISTS={
  saved:{bar:'ddSavedFilters',box:'allSavedDocsList',search:'savedDocSearch',render:()=>window.renderAllSavedDocs?.(),unit:'全',byDate:true,
   extra:f=>'<label>書類 <select data-ddf="kind">'+opt('all','すべて',f.kind)+[['estimate','見積書'],['invoice','請求書'],['receipt','領収書'],['onoda','小野田請求']].map(([v,t])=>opt(v,t,f.kind)).join('')+'</select></label><label>状態 <select data-ddf="state">'+opt('all','すべて',f.state)+opt('active','有効',f.state)+opt('inactive','無効・訂正済など',f.state)+'</select></label>',
   match:(f,i)=>(f.kind==='all'||i.kind===f.kind)&&(f.state==='all'||(f.state==='active'?i.status==='active':i.status!=='active')),
-  head:()=>'<tr><th>発行日</th><th>書類</th><th>取引先</th><th>番号</th><th class="biz-money">金額</th><th>状態</th><th>操作</th></tr>',
+  head:()=>'<tr><th>発行日</th><th>書類</th><th>取引先</th><th>番号</th><th>状態</th><th>操作</th></tr>',
   title:(month,n)=>esc(month)+'　'+n+'件',
   empty:'<b>該当する帳票はありません</b>'}
 };
@@ -4315,11 +4315,11 @@ const DANGER=new Set(['誤登録を削除','履歴から削除','無効にする
 function savedRow(e){
  const tr=document.createElement('tr');tr.dataset.savedRow='';tr.setAttribute(e.attr||'data-document-id',e.id||'');
  const td=(html,cls)=>{const c=document.createElement('td');if(cls)c.className=cls;c.innerHTML=html;tr.append(c);return c;};
- td(esc(e.date||'—'));td(esc(e.kind||''));td(esc(e.customer||''));td(esc(e.number||''));td(e.amount==null?'—':esc(bizMoney(e.amount)),'biz-money');
+ td(esc(e.date||'—'));td(esc(e.kind||''));td(esc(e.customer||''));td(esc(e.number||''));
  td('<span class="biz-badge '+(e.status==='active'?'ok':'warn')+'">'+esc(STATUS_LABEL[e.status]||e.status||'')+'</span>');
  const menu=document.createElement('details');menu.className='action-menu';menu.innerHTML='<summary aria-label="帳票の操作">操作 ▾</summary>';
  const box=document.createElement('div');box.className='action-options';
- if(e.info?.length){const info=document.createElement('div');info.className='action-info';info.textContent=e.info.filter(Boolean).join(' ｜ ');box.append(info);}
+ {const lines=[...(e.amount==null?[]:['金額 '+bizMoney(e.amount)+' 円']),...(e.info||[])].filter(Boolean);if(lines.length){const info=document.createElement('div');info.className='action-info';info.textContent=lines.join(' ｜ ');box.append(info);}}
  for(const a of e.actions||[]){const b=document.createElement('button');b.type='button';b.className='biz-btn'+(DANGER.has(a.text)?' danger':'');b.textContent=a.text;b.onclick=()=>{menu.open=false;a.run();};box.append(b);}
  menu.append(box);td('').append(menu);return tr;
 }
