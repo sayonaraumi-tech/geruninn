@@ -108,6 +108,25 @@ pages.bank=async(page)=>{
  await page.locator('#ddBankManageOpen').click();for(const sel of ['#supplierChoice','#bankRuleKey'])assert.equal(await page.locator('#ddPark_bankManage '+sel).count(),1,sel);await closeDialogs(page);
  assert.equal(await business(page),before,'銀行照合 reads only');
 };
+// ---- 設定 ----
+pages.settings=async(page)=>{
+ await page.evaluate(()=>bizSwitchPage('settings'));
+ assert.deepEqual(await visible(page,'#pageSettings h1'),['設定']);
+ assert.deepEqual(await visible(page,'#pageSettings .biz-title .biz-muted'),['Google カレンダー連携と各種 CSV 取込']);
+ assert.deepEqual(await headerButtons(page),[],'設定 has no header buttons (design)');
+ assert.deepEqual(await visible(page,'#ddCompanyInfo>section>h3, #ddGooglePanel>section>h3'),['会社情報','取込機能','Google Calendar 連携']);
+ assert.deepEqual(await page.locator('#ddCompanyInfo section:first-child label:visible').allInnerTexts(),['会社名','会計年度']);
+ assert.equal(await page.locator('#ddCompanyInfo input').count(),7,'all 7 read-only company fields stay (5 inside the details)');
+ assert(await page.locator('#ddCompanyInfo input').evaluateAll(xs=>xs.every(x=>x.readOnly)));
+ assert.deepEqual(await visible(page,'#ddCompanyInfo [data-dd-import], #ddCompanyInfo [data-dd-cloud]'),['銀行CSVを選択','支出CSVを選択','クラウドアカウントを開く']);
+ assert.deepEqual(await visible(page,'#ddGooglePanel button'),['Google アカウント連携','詳細設定']);
+ for(const sel of ['#googleCalendarSetting','#googleCalendarEnabled','#googleCalendarSelect','#icsFile','#pageSettings>details'])assert.equal(await page.locator(sel).first().isVisible(),false,sel+' is off the page');
+ await page.locator('#ddSettingsMore').click();
+ for(const sel of ['#googleCalendarEnabled','#googleCalendarSelect','#googleCalendarStatus','#icsFile','button:has-text("クラウドアカウントを開く")','button:has-text("Googleに接続")'])assert.equal(await page.locator('#ddPark_settingsMore '+sel).first().count(),1,sel+' reachable in 詳細設定');
+ await closeDialogs(page);
+ await page.locator('[data-dd-import="bank"]').click();assert(await page.locator('#ddPark_bankCsv #bankFile').count()===1,'bank CSV button opens the CSV取込 dialog');assert.equal(await page.locator('.app-page.active').getAttribute('id'),'pageBank');await closeDialogs(page);
+ await page.evaluate(()=>bizSwitchPage('settings'));await page.locator('[data-dd-import="expense"]').click();assert(await page.locator('#ddPark_expenseCsv #expenseFile').count()===1);await closeDialogs(page);
+};
 (async()=>{
  const server=F.serve(root);await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await F.chromium.launch({headless:true});
  try{
