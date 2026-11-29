@@ -11,15 +11,15 @@ async function observe(page){await page.evaluate(()=>{if(window.__mutObs)return;
 const SEL='button,summary,select,input[type=checkbox],a.biz-btn';
 // list visible controls in scope (excluding navigation, theme switches and the dialog close buttons)
 const list=(page,scope)=>page.evaluate(([scope,SEL])=>{document.querySelectorAll('[data-wk^="'+scope+'"]').forEach(e=>{delete e.dataset.wk;});const s=scope==='page'?document.querySelector('.app-page.active'):document.querySelector('dialog[open]');if(!s)return [];
- return [...s.querySelectorAll(SEL)].filter(e=>e.getClientRects().length&&e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&(()=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1;})()&&!e.disabled&&!e.closest('#appNav,#ddThemes,.dd-theme,[data-park-close]')&&!(e.matches('[data-park-close]'))&&getComputedStyle(e).visibility!=='hidden').map((e,i)=>{e.dataset.wk=scope+i;return {k:scope+i,tag:e.tagName,label:(e.innerText||e.getAttribute('aria-label')||e.title||e.id||e.name||'').replace(/\s+/g,' ').trim().slice(0,40),id:e.id}});},[scope,SEL]);
+ return [...s.querySelectorAll(SEL)].filter(e=>e.getClientRects().length&&e.checkVisibility({checkVisibilityCSS:true})&&(()=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1;})()&&!e.disabled&&!e.closest('#appNav,#ddThemes,.dd-theme,[data-park-close]')&&!(e.matches('[data-park-close]'))&&getComputedStyle(e).visibility!=='hidden').map((e,i)=>{e.dataset.wk=scope+i;return {k:scope+i,tag:e.tagName,label:(e.innerText||e.getAttribute('aria-label')||e.title||e.id||e.name||'').replace(/\s+/g,' ').trim().slice(0,40),id:e.id}});},[scope,SEL]);
 async function fire(page,st,c){
  const before={mut:await page.evaluate(()=>window.__mut),native:st.native,chooser:st.chooser,download:st.download,popup:st.popup,active:await page.evaluate(()=>document.querySelector('.app-page.active')?.id),scroll:await page.evaluate(()=>window.scrollY),vals:await page.evaluate(()=>[...document.querySelectorAll('.app-page.active input,.app-page.active select,.app-page.active textarea,dialog[open] input,dialog[open] select,dialog[open] textarea')].map(e=>e.type==='checkbox'?e.checked:e.value).join('\u0001')),dlg:await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join())};
  const loc=page.locator(`[data-wk="${c.k}"]`);
  const val=()=>loc.evaluate(e=>e.type==='checkbox'?String(e.checked):e.value).catch(()=>null);const v0=await val();
  try{
   if(c.tag==='SELECT'){const opts=await loc.evaluate(s=>[...s.options].map(o=>o.value));const cur=await loc.inputValue();const next=opts.find(v=>v!==cur&&v!=='')??opts.find(v=>v!==cur);if(next===undefined)return 'single-option';await loc.selectOption(next);}
-  else{if(await loc.isDisabled())return 'disabled-now';await loc.click({timeout:3000});}
- }catch(e){const why=(e.message.match(/(<[^>]{0,120}> (?:from <[^>]{0,80}> subtree )?intercepts pointer events|element is not (?:visible|enabled|stable)|element is outside of the viewport)/)||[''])[0];return 'CLICK-FAILED '+e.message.split('\n')[0].slice(0,60)+' '+why;}
+  else{if(!(await loc.count()))return 'CLICK-FAILED detached';if(await loc.isDisabled({timeout:2000}).catch(()=>false))return 'disabled-now';await loc.click({timeout:3000});}
+ }catch(e){if(/element is not enabled/.test(e.message))return 'disabled-now (busy)';const why=e.message.split('\n').filter(l=>/intercepts|not visible|not stable|outside of the viewport|detached/.test(l)).slice(-1).join('').trim().slice(0,160);return 'CLICK-FAILED '+e.message.split('\n')[0].slice(0,60)+' '+why;}
  await page.waitForTimeout(120);
  const after={mut:await page.evaluate(()=>window.__mut),active:await page.evaluate(()=>document.querySelector('.app-page.active')?.id),dlg:await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join())};
  const fx=[];if(after.dlg!==before.dlg&&after.dlg)fx.push('dialog:'+after.dlg);if(st.native>before.native)fx.push('native-dialog「'+st.msgs.slice(before.native).join(' / ')+'」');if(st.chooser>before.chooser)fx.push('file-chooser');if(st.download>before.download)fx.push('download');if(st.popup>before.popup)fx.push('new-window');if(after.active!==before.active)fx.push('page:'+after.active);if(!fx.length&&after.mut>before.mut)fx.push('dom');
@@ -34,11 +34,14 @@ async function reset(page,target,pageId){
  await page.waitForTimeout(60);
 }
 async function walk(page,st,target,width,dead){
- await observe(page);
-    const rows=[];const pageId=await page.evaluate(()=>document.querySelector('.app-page.active').id);const total=(await list(page,'page')).length;
+ await observe(page);await page.waitForTimeout(400); // let page-switch transitions finish before listing
+    const rows=[];const pageId=await page.evaluate(()=>document.querySelector('.app-page.active').id);const first=await list(page,'page'),total=first.length;if(process.env.WALK_DEBUG)console.log('LIST',width,target,first.map(x=>x.label).join(' | '));
  for(let i=0;i<total;i++){
   await reset(page,target,pageId);const fresh=await list(page,'page');if(i>=fresh.length){rows.push(['(list shrank)','—']);break;}const c=fresh[i];
-  const fx=await fire(page,st,c);rows.push([c.label||c.tag,fx]);
+  let fx=await fire(page,st,c);
+  // cloud snapshots can re-render a list between listing and clicking: list again and retry once
+  if(/CLICK-FAILED/.test(fx)){await page.waitForTimeout(700);await reset(page,target,pageId);const again=(await list(page,'page'))[i];if(again&&again.label===c.label)fx=await fire(page,st,again);}
+  rows.push([c.label||c.tag,fx]);
   if(/^dialog:/.test(fx)&&!fx.includes('ddLocalEvent')||/^dialog:ddLocalEvent/.test(fx)){
    // one level into the dialog
    const inner=await list(page,'dlg');

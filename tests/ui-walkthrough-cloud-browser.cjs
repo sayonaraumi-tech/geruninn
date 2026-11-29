@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  const file=path.join(root,pathname==='/'?'index.html':pathname);res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.html')?'text/html':'application/octet-stream');res.end(fs.readFileSync(file));
  }catch{res.statusCode=404;res.end();}});
 const W=require('./ui-walkthrough-lib.cjs');
-const PAGES=['dashboard','calendar','estimates','chohyo','savedDocs','sales','expenses','bank','settings'];
+const PAGES=process.env.WALK_PAGES?process.env.WALK_PAGES.split(','):['dashboard','calendar','estimates','chohyo','savedDocs','sales','expenses','bank','settings'];
 (async()=>{
  const env=await initializeTestEnvironment({projectId:'demo-tsukinowa',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});await env.clearFirestore();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`,browser=await chromium.launch({headless:true});
  const out=process.argv[2]||'',report={},dead=[],errors=[];
@@ -52,7 +52,7 @@ const PAGES=['dashboard','calendar','estimates','chohyo','savedDocs','sales','ex
   await desk.locator('#ddPark_expenseForm [data-park-close]').click();
   console.log('PASS cloud: 支出台帳 訂正 opens the 支出登録 dialog prefilled');
   for(const [width,dev] of [[1440,{p:desk,st:dst}],[390,await device('admin',390)]]){
-   for(const target of PAGES){await dev.p.evaluate(t=>bizSwitchPage(t),target);const rows=await W.walk(dev.p,dev.st,target,width,dead);report[width+' '+target]=rows;console.log(`cloud ${width} ${target}: ${rows.length} controls exercised`);}
+   for(const target of PAGES){await dev.p.evaluate(t=>bizSwitchPage(t),target);if(out)await dev.p.screenshot({path:path.join(out,'cloud-'+width+'-'+target+'.png'),fullPage:true});const rows=await W.walk(dev.p,dev.st,target,width,dead);report[width+' '+target]=rows;console.log(`cloud ${width} ${target}: ${rows.length} controls exercised`);}
    errors.push(...dev.st.errors.map(e=>width+': '+e));
   }
  }finally{await browser.close();server.close();await env.cleanup();}
