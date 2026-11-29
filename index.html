@@ -1032,6 +1032,9 @@ dialog h2{font-size:15px}
 /* chiori desktop design (2026-11-28). Desktop rules are limited to screen >=801px. The only mobile rules
    (block at the end, screen <=800px) style the 日程 month grid and 本地予定 dialog; print/PDF output is untouched. */
 .dd-only{display:none!important}
+/* 日程 source colours: every origin has its own hue (請求書 / 領収書 / 帳票・受注 / Google / 本地 / 取込); used by the tags, the month-cell chips and the dots. */
+body{--dd-k-local-bg:#e6f4ea;--dd-k-local-fg:#1f7a3d;--dd-k-local-bar:#2e9b55;--dd-k-google-bg:#e8effc;--dd-k-google-fg:#2456b8;--dd-k-google-bar:#4a7fe0;--dd-k-ics-bg:#f2eee6;--dd-k-ics-fg:#7a5a1f;--dd-k-ics-bar:#a7843f;--dd-k-invoice-bg:#efe9fb;--dd-k-invoice-fg:#5b3a99;--dd-k-invoice-bar:#7b57c2;--dd-k-receipt-bg:#fff0dc;--dd-k-receipt-fg:#945b12;--dd-k-receipt-bar:#e08a1e;--dd-k-order-bg:#fbe7ee;--dd-k-order-fg:#a3365c;--dd-k-order-bar:#d4527f}
+body[data-dd-theme="dark"]{--dd-k-local-bg:#173a31;--dd-k-local-fg:#83d6b3;--dd-k-local-bar:#3fa57e;--dd-k-google-bg:#1d3150;--dd-k-google-fg:#9bbcf0;--dd-k-google-bar:#5b8fe0;--dd-k-ics-bg:#3a3426;--dd-k-ics-fg:#d6bd85;--dd-k-ics-bar:#b79a55;--dd-k-invoice-bg:#2f2850;--dd-k-invoice-fg:#b9a9f0;--dd-k-invoice-bar:#8f78e0;--dd-k-receipt-bg:#433423;--dd-k-receipt-fg:#e8bd75;--dd-k-receipt-bar:#e0a040;--dd-k-order-bg:#4a2433;--dd-k-order-fg:#f0a3bd;--dd-k-order-bar:#d4527f}
 @media screen and (min-width:801px){
 body.dd{--dd-side-w:205px;--dd-top-h:57px;--biz-control-pad:8px;--dd-control-font:13.3333px;font-feature-settings:"tnum" 1;padding-top:calc(var(--dd-top-h) + 20px);padding-left:var(--dd-side-w);background:var(--dd-bg);color:var(--dd-fg)}
 body.dd .dd-only{display:revert!important}
@@ -1266,14 +1269,27 @@ body.dd[data-dd-theme="dark"] .biz-table tr:hover td{background:transparent}
 
 /* 本地 / Google calendar sources */
 body.dd .dd-src{display:inline-block;font-size:10px;font-weight:700;line-height:1;padding:3px 6px;border-radius:999px;margin-right:6px;vertical-align:1px}
-body.dd .dd-src.src-local{background:#e8f4ec;color:#1f7a3d}
-body.dd .dd-src.src-google{background:#e8effc;color:#2456b8}
-body.dd .dd-src.src-ics{background:#f2eee6;color:#7a5a1f}
-body.dd .dd-src.src-system{background:#f1ebfa;color:#5b3a99}
-body.dd .dd-cal .calEvent.src-system{border-left:3px solid #7b57c2}
-body.dd .dd-cal .calEvent.src-local{color:#1f7a3d;background:#e8f4ec;border-left:3px solid #2e9b55}
-body.dd .dd-cal .calEvent.src-google{border-left:3px solid #4a7fe0}
-body.dd .dd-day-actions{display:flex;gap:6px;flex:none}
+body.dd .dd-src.kind-local,#ddCalendar .dd-src.kind-local,#ddLocalEvent .dd-src.kind-local{background:var(--dd-k-local-bg);color:var(--dd-k-local-fg)}
+body.dd .dd-src.kind-google,#ddCalendar .dd-src.kind-google,#ddLocalEvent .dd-src.kind-google{background:var(--dd-k-google-bg);color:var(--dd-k-google-fg)}
+body.dd .dd-src.kind-ics,#ddCalendar .dd-src.kind-ics,#ddLocalEvent .dd-src.kind-ics{background:var(--dd-k-ics-bg);color:var(--dd-k-ics-fg)}
+body.dd .dd-src.kind-invoice,#ddCalendar .dd-src.kind-invoice,#ddLocalEvent .dd-src.kind-invoice{background:var(--dd-k-invoice-bg);color:var(--dd-k-invoice-fg)}
+body.dd .dd-src.kind-receipt,#ddCalendar .dd-src.kind-receipt,#ddLocalEvent .dd-src.kind-receipt{background:var(--dd-k-receipt-bg);color:var(--dd-k-receipt-fg)}
+body.dd .dd-src.kind-order,#ddCalendar .dd-src.kind-order,#ddLocalEvent .dd-src.kind-order{background:var(--dd-k-order-bg);color:var(--dd-k-order-fg)}
+body.dd .dd-cal .calEvent.kind-local{background:var(--dd-k-local-bg);color:var(--dd-k-local-fg);border-left:3px solid var(--dd-k-local-bar)}
+body.dd .dd-cal .calEvent.kind-google{background:var(--dd-k-google-bg);color:var(--dd-k-google-fg);border-left:3px solid var(--dd-k-google-bar)}
+body.dd .dd-cal .calEvent.kind-ics{background:var(--dd-k-ics-bg);color:var(--dd-k-ics-fg);border-left:3px solid var(--dd-k-ics-bar)}
+body.dd .dd-cal .calEvent.kind-invoice{background:var(--dd-k-invoice-bg);color:var(--dd-k-invoice-fg);border-left:3px solid var(--dd-k-invoice-bar)}
+body.dd .dd-cal .calEvent.kind-receipt{background:var(--dd-k-receipt-bg);color:var(--dd-k-receipt-fg);border-left:3px solid var(--dd-k-receipt-bar)}
+body.dd .dd-cal .calEvent.kind-order{background:var(--dd-k-order-bg);color:var(--dd-k-order-fg);border-left:3px solid var(--dd-k-order-bar)}
+body.dd .dd-day-actions{display:flex;gap:6px;flex:none;align-items:center}
+/* Row actions follow the design's small secondary/ghost button (11px, 5px 8px) so 開く and 本地にコピー are the same size. */
+body.dd #ddCalendar .dd-day-actions .biz-btn{--dd-control-font:11px;font-size:11px;font-weight:600;line-height:1.3;padding:5px 9px;min-height:0;height:auto;width:auto;border-radius:5px;white-space:nowrap}
+body.dd #ddCalendar .dd-day-actions .biz-btn.primary{border:1px solid var(--dd-acc)}
+body.dd #ddCalendar .dd-day-actions .biz-btn:not(.primary){background:var(--dd-panel);color:var(--dd-fg);border:1px solid var(--dd-line)}
+body.dd #ddCalendar .dd-day-actions .biz-btn:not(.primary):hover{background:var(--dd-selected);border-color:var(--dd-acc);color:var(--dd-acc)}
+body.dd #ddCalendar .dd-day-actions .biz-btn.dd-danger:not(.primary){color:#b3382c;border-color:#e7c4bf}
+body.dd #ddCalendar .dd-day-actions .biz-btn.dd-danger:not(.primary):hover{background:#fbeceb;border-color:#b3382c;color:#b3382c}
+body.dd #ddCalendar .dd-reason{display:inline-block;margin-left:6px;color:var(--dd-mut)}
 body.dd .dd-src-summary{font-size:12px;margin:0 0 8px}
 body.dd .dd-dialog{border:1px solid var(--dd-line);border-radius:10px;padding:0;width:min(520px,92vw);background:var(--dd-panel);color:var(--dd-fg);box-shadow:0 20px 60px rgba(0,0,0,.25)}
 body.dd .dd-dialog::backdrop{background:rgba(20,24,30,.35)}
@@ -1307,7 +1323,7 @@ body.dd small.register-note.dd-only{display:block!important}
 @media screen and (max-width:800px){
 #ddCalendar .dd-m-legend{display:flex;gap:6px;margin:0 0 8px}
 #ddCalendar .dd-src,#ddLocalEvent .dd-src{display:inline-block;font-size:10px;font-weight:700;line-height:1;padding:3px 6px;border-radius:999px;margin-right:6px;vertical-align:1px}
-#ddCalendar .src-local{background:#e8f4ec;color:#1f7a3d}#ddCalendar .src-google{background:#e8effc;color:#2456b8}#ddCalendar .src-ics{background:#f2eee6;color:#7a5a1f}#ddCalendar .src-system{background:#f1ebfa;color:#5b3a99}
+#ddCalendar .dd-src.kind-local,#ddLocalEvent .dd-src.kind-local{background:var(--dd-k-local-bg);color:var(--dd-k-local-fg)}#ddCalendar .dd-src.kind-google,#ddLocalEvent .dd-src.kind-google{background:var(--dd-k-google-bg);color:var(--dd-k-google-fg)}#ddCalendar .dd-src.kind-ics,#ddLocalEvent .dd-src.kind-ics{background:var(--dd-k-ics-bg);color:var(--dd-k-ics-fg)}#ddCalendar .dd-src.kind-invoice,#ddLocalEvent .dd-src.kind-invoice{background:var(--dd-k-invoice-bg);color:var(--dd-k-invoice-fg)}#ddCalendar .dd-src.kind-receipt,#ddLocalEvent .dd-src.kind-receipt{background:var(--dd-k-receipt-bg);color:var(--dd-k-receipt-fg)}#ddCalendar .dd-src.kind-order,#ddLocalEvent .dd-src.kind-order{background:var(--dd-k-order-bg);color:var(--dd-k-order-fg)}
 #ddCalendar .dd-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 #ddCalendar .dd-cal .dow{text-align:center;font-size:11px;font-weight:700;color:#777;padding:2px 0}
 #ddCalendar .dd-cal .dow.sun{color:#c0392b}#ddCalendar .dd-cal .dow.sat{color:#2456b8}
@@ -1316,7 +1332,7 @@ body.dd small.register-note.dd-only{display:block!important}
 #ddCalendar .dd-cal button.active{outline:2px solid #222;background:#f6f6f6}
 #ddCalendar .calDots{display:flex;gap:2px;align-items:center;height:7px}
 #ddCalendar .calDot{display:block;width:6px;height:6px;border-radius:50%}
-#ddCalendar .calDot.src-local{background:#2e9b55}#ddCalendar .calDot.src-google{background:#4a7fe0}#ddCalendar .calDot.src-ics{background:#a7843f}#ddCalendar .calDot.src-system{background:#7b57c2}
+#ddCalendar .calDot.kind-local{background:var(--dd-k-local-bar)}#ddCalendar .calDot.kind-google{background:var(--dd-k-google-bar)}#ddCalendar .calDot.kind-ics{background:var(--dd-k-ics-bar)}#ddCalendar .calDot.kind-invoice{background:var(--dd-k-invoice-bar)}#ddCalendar .calDot.kind-receipt{background:var(--dd-k-receipt-bar)}#ddCalendar .calDot.kind-order{background:var(--dd-k-order-bar)}
 #ddCalendar .calDots small{font-size:9px;color:#777}
 #ddCalendar .dd-m-day{font-size:14px;margin:14px 0 4px;display:flex;justify-content:space-between;align-items:center}
 
@@ -1325,7 +1341,7 @@ body.dd small.register-note.dd-only{display:block!important}
 #ddCalendar .dd-day-item>div:first-child{min-width:0;overflow-wrap:anywhere}
 #ddCalendar .dd-day-item small{display:block;color:#777;font-size:11px;margin-top:3px}
 #ddCalendar .dd-day-actions{display:flex;flex-direction:column;gap:6px;flex:none}
-#ddCalendar .dd-day-actions .biz-btn{padding:6px 10px;font-size:12px}
+#ddCalendar .dd-day-actions .biz-btn{padding:5px 9px;font-size:11px}
 #ddLocalEvent{border:1px solid #ddd;border-radius:12px;padding:0;width:min(520px,94vw);max-height:92vh;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 #ddLocalEvent::backdrop{background:rgba(20,24,30,.4)}
 #ddLocalEvent form{padding:16px}
@@ -3299,7 +3315,7 @@ async function importOnodaFromCalendar(options={}){
     if(!old||String(e.updated||'')>=String(old.updated||''))byEvent.set(key,e);
   }
   const events=Array.from(byEvent.values())
-    .filter(e=>!e.deletedAt&&!e.deleted&&!e.cancelled&&!['cancelled','deleted','取消','削除'].includes(e.googleStatus||e.status)&&bizMonth(e.date)===month)
+    .filter(e=>!e.deletedAt&&!e.dismissedAt&&!e.deleted&&!e.cancelled&&!['cancelled','deleted','取消','削除'].includes(e.googleStatus||e.status)&&bizMonth(e.date)===month)
     .map(e=>({...e,title:e.googleLatestTitle??e.title,description:e.googleOriginalDescription??e.description}))
     .filter(e=>/小野田/i.test((e.title||'')+' '+(e.description||'')))
     .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.start||'').localeCompare(String(b.start||''))||String(a.title||'').localeCompare(String(b.title||'')));
@@ -3485,8 +3501,11 @@ async function bizGoogleImportWindow(calendarId,timeMin,timeMax){
   }
   const normalized=all.filter(g=>g.status!=='cancelled'&&g.id&&g.start).map(g=>bizGoogleNormalizeEvent(g,calendarId));
   const events=normalized.filter(e=>!bizShouldIgnoreCalendarEvent(e));let added=0,updated=0;
+  // Events that are the same job as an already registered 帳票/見積 event are kept but shown only once (the registered one).
+  const known=new Set(bizState.calendar.map(x=>x.googleEventId).filter(Boolean)),incoming=events.filter(e=>!known.has(e.googleEventId));
+  const duplicates=TsukinowaBusiness.calendarDuplicates([...bizState.calendar.filter(e=>!e.deletedAt),...incoming],row=>!bizCalendarReviewReason(row,bizCalendarDocumentStates())).size;
   for(const e of events)bizGoogleMergeEvent(e)==='added'?added++:updated++;
-  return {added,updated,ignored:normalized.length-events.length};
+  return {added,updated,ignored:normalized.length-events.length,duplicates};
 }
 async function bizGoogleSyncMonth(){
   if(bizGoogleSyncing||!bizGoogleEnabled())return;
@@ -3498,7 +3517,7 @@ async function bizGoogleSyncMonth(){
     const calendarId=bizGoogleCalendarId;if(!calendarId)throw new Error('同期カレンダーを選択してください。');
     bizGoogleSetStatus('同期中…',true);
     const {timeMin,timeMax}=bizGoogleMonthRange(month);
-    const {added,updated,ignored}=await bizGoogleImportWindow(calendarId,timeMin,timeMax);
+    const {added,updated,ignored,duplicates}=await bizGoogleImportWindow(calendarId,timeMin,timeMax);
     // Filtering only applies to incoming data. Never delete prior business records.
     bizAudit('Google日程同期',`${month} 新規${added}・更新${updated}・除外${ignored}`);
     bizPersist();renderCalendarEvents();
@@ -3506,7 +3525,7 @@ async function bizGoogleSyncMonth(){
     for(const e of pending)await bizGooglePatchEvent(e);
     const failures=pending.filter(e=>e.googlePatchPending).length;
     bizGoogleSetStatus(failures?'反映待ち '+failures+'件':'同期済',!failures);
-    alert(`${month} のGoogle日程を同期しました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${ignored}件除外\n同期先: ${calendarId}`+(failures?`\n帳票の反映待ち ${failures}件。共有の編集権限を確認し、再同期してください。`:''));
+    alert(`${month} のGoogle日程を同期しました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${ignored}件除外${duplicates?`\n帳票の日程と重複（非表示・要確認に保管） ${duplicates}件`:''}\n同期先: ${calendarId}`+(failures?`\n帳票の反映待ち ${failures}件。共有の編集権限を確認し、再同期してください。`:''));
     bizOpenDeepLinkedEvent();
   }catch(e){bizGoogleSetStatus('Google反映待ち：'+e.message);alert('Google同期失敗：'+e.message+'（システム保存済み）');}
   finally{bizGoogleSyncing=false;if(syncButton)syncButton.disabled=false;bizGoogleRefreshAuthUI();}
@@ -3533,10 +3552,10 @@ async function bizGoogleImportRange(){
     await bizGoogleEnsureToken();if(!bizGoogleCalendarsLoaded)await bizGoogleLoadCalendars(true);
     const calendarId=bizGoogleCalendarId;if(!calendarId)throw new Error('同期カレンダーを選択してください。');
     bizGoogleSetStatus('取込中…',true);
-    const {added,updated,ignored}=await bizGoogleImportWindow(calendarId,first.timeMin,last.timeMax);
+    const {added,updated,ignored,duplicates}=await bizGoogleImportWindow(calendarId,first.timeMin,last.timeMax);
     bizAudit('Google日程取込',`${from}〜${to} 新規${added}・更新${updated}・除外${ignored}`);
     bizPersist();renderCalendarEvents();bizGoogleSetStatus('取込済',true);
-    alert(`${from} 〜 ${to} のGoogle日程を取り込みました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${ignored}件除外\n取り込んだ日程は削除されません。クラウドへの保存は順に進みます（画面上部の「未同期」が0件になるまでお待ちください）。\n取込元: ${calendarId}`);
+    alert(`${from} 〜 ${to} のGoogle日程を取り込みました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${ignored}件除外${duplicates?`\n帳票の日程と重複（非表示・要確認に保管） ${duplicates}件`:''}\n取り込んだ日程は削除されません。クラウドへの保存は順に進みます（画面上部の「未同期」が0件になるまでお待ちください）。\n取込元: ${calendarId}`);
   }catch(e){bizGoogleSetStatus('取込失敗：'+e.message);alert('Google日程の取込に失敗しました：'+e.message+'（すでに取り込んだ分は保存されます）');}
   finally{bizGoogleSyncing=false;if(button)button.disabled=false;bizGoogleRefreshAuthUI();}
 }
@@ -3846,11 +3865,21 @@ function bizCalendarReviewReason(e, documents){
   }
   return '';
 }
+// A Google event that is the same job as a registered 帳票/見積 event is shown once: the registered one. Display only (nothing is
+// linked, written or deleted); the Google row stays in 非表示・要確認. Ambiguous matches keep both rows.
+function bizCalendarDuplicates(documents=bizCalendarDocumentStates()){
+  return TsukinowaBusiness.calendarDuplicates(bizState.calendar.filter(e=>!e.deletedAt),row=>!bizCalendarReviewReason(row,documents));
+}
+// Why a row is in 非表示・要確認 ('' = shown normally).
+function bizCalendarHiddenReason(e,documents=bizCalendarDocumentStates(),duplicates=bizCalendarDuplicates(documents)){
+  return bizCalendarReviewReason(e,documents)||(duplicates.has(e.id)?'帳票の日程と重複（Google）':'');
+}
 // Rows shown for the selected month, keyword and review filter (shared by the list and the desktop month grid).
+// A dismissed row (削除 in 非表示・要確認) is never shown again, with or without the review checkbox.
 function bizCalendarVisibleRows(documents=bizCalendarDocumentStates()){
   bizEnsureV5State();const m=document.getElementById('calendarMonth')?.value||bizNowMonth(),q=(document.getElementById('calendarKeyword')?.value||'').toLowerCase();const review=Boolean(document.getElementById('calendarReview')?.checked);
-  const copied=new Set(bizState.calendar.filter(e=>!e.deletedAt&&e.source==='local'&&e.copyOf).map(e=>e.copyOf));
-  return bizState.calendar.filter(e=>!e.deletedAt&&!copied.has(e.id)&&Boolean(bizCalendarReviewReason(e,documents))===review&&bizMonth(e.date)===m&&(!q||((e.title||'')+' '+(e.description||'')).toLowerCase().includes(q))).sort((a,b)=>String(a.start||a.date).localeCompare(String(b.start||b.date)));
+  const copied=new Set(bizState.calendar.filter(e=>!e.deletedAt&&e.source==='local'&&e.copyOf).map(e=>e.copyOf)),duplicates=bizCalendarDuplicates(documents);
+  return bizState.calendar.filter(e=>!e.deletedAt&&!e.dismissedAt&&!copied.has(e.id)&&Boolean(bizCalendarHiddenReason(e,documents,duplicates))===review&&bizMonth(e.date)===m&&(!q||((e.title||'')+' '+(e.description||'')).toLowerCase().includes(q))).sort((a,b)=>String(a.start||a.date).localeCompare(String(b.start||b.date)));
 }
 // ---- 本地日程: the system calendar works on its own; Google is an optional mirror ----
 // Source labels: 本地 = created in this system, Google = synced from Google, 取込 = ICS import.
@@ -3859,8 +3888,10 @@ function bizCalendarVisibleRows(documents=bizCalendarDocumentStates()){
 function bizCalendarSource(e){return e?.source==='local'?'local':e&&(e.linkedEstimateId||e.linkedInvoiceId||e.linkedReceiptId||e.projectId||e.documentId)?'system':e?.googleEventId?'google':'ics';}
 // 帳票 events are labelled by origin: from a 見積 受注 (even after 請求書／領収書) → 帳票・受注; a standalone 請求書 → 請求書
 // (also after its 領収書); a standalone 領収書 → 領収書.
-function bizCalendarSourceLabel(e){const src=bizCalendarSource(e);if(src!=='system')return {local:'本地',google:'Google',ics:'取込'}[src];
-  return e.linkedEstimateId||e.estimateId||e.projectId?'帳票・受注':e.linkedInvoiceId?'請求書':e.linkedReceiptId?'領収書':'帳票・受注';}
+// Origin kind: local / google / ics, or for 帳票 events order (帳票・受注) / invoice (請求書) / receipt (領収書).
+function bizCalendarKind(e){const src=bizCalendarSource(e);if(src!=='system')return src;
+  return e.linkedEstimateId||e.estimateId||e.projectId?'order':e.linkedInvoiceId?'invoice':e.linkedReceiptId?'receipt':'order';}
+function bizCalendarSourceLabel(e){return {local:'本地',google:'Google',ics:'取込',order:'帳票・受注',invoice:'請求書',receipt:'領収書'}[bizCalendarKind(e)];}
 function bizNewGoogleEventId(){return 'tl'+Array.from(crypto.getRandomValues(new Uint8Array(15)),b=>(b%32).toString(32)).join('');}
 // HH:MM in Japan time for a stored start/end (cloud-core stores date-times as UTC ISO strings).
 function bizJstTime(v){const t=String(v||'');if(t.length<=10)return '';const d=new Date(t);return Number.isFinite(d.getTime())?d.toLocaleTimeString('sv-SE',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit'}):'';}
@@ -3893,6 +3924,27 @@ async function bizDeleteLocalEvent(id){
   if(ui?.isEnabled()){const op=ui.enqueue({type:'calendarLocal',action:'delete',event:{id}});if(!op)throw Error('削除できません。');await ui.getSync().flush();const pending=ui.pendingMessage(op,'未同期です。');if(pending)throw Error(pending);}
   else{Object.assign(e,{deletedAt:new Date().toISOString(),deleteReason:'本地日程を削除'});bizAudit('本地日程を削除',e.date+' '+e.title);bizPersist();}
   renderCalendarEvents();
+}
+// 非表示・要確認 → 削除 (user action, one entry at a time, only from the 非表示・要確認 view). It dismisses the CALENDAR entry only:
+// a dismissedAt flag on the calendarLinks row. 帳票・見積・売上・入金 are never changed, voided documents stay in 保存帳票, and the flag
+// keeps the entry from coming back through a Google import or 帳票 auto-generation (both update the existing row in place).
+function bizCanDismissCalendar(){const ui=window.TsukinowaBusinessUI;return !ui?.isEnabled()||ui.getClient?.()?.getState().role==='admin';}
+async function bizDismissCalendarEvent(id){
+  const e=bizState.calendar.find(x=>x.id===id);if(!e||e.deletedAt||e.dismissedAt)return false;
+  if(bizCalendarSource(e)==='local'||!bizCalendarHiddenReason(e))throw Error('「非表示・要確認」の日程だけ削除できます。');
+  if(!bizCanDismissCalendar())throw Error('日程の削除は管理者のみです。');
+  const ui=window.TsukinowaBusinessUI,reason='非表示・要確認から削除（'+bizCalendarHiddenReason(e)+'）';
+  for(const saleId of new Set([e.saleId,e.receiptSaleId,e.cashSaleId].filter(Boolean))){const sale=bizState.sales.find(x=>x.id===saleId);if(sale&&TsukinowaAccounting.live(sale))throw Error('この日程には有効な売上が紐づいています。売上・保存帳票で確認してください。');}
+  if(ui?.isEnabled()){const op=ui.enqueue({type:'calendarDismiss',id,reason});if(!op)throw Error('削除できません。');await ui.getSync().flush();const pending=ui.pendingMessage(op,'未同期です。');if(pending)throw Error(pending);}
+  else{
+    Object.assign(e,{dismissedAt:new Date().toISOString(),dismissReason:reason});bizAudit('日程を削除（非表示・要確認）',e.date+' '+e.title);bizPersist();
+  }
+  renderCalendarEvents();return true;
+}
+async function bizConfirmDismissCalendar(id){
+  const e=bizState.calendar.find(x=>x.id===id);if(!e)return;
+  if(!confirm('この日程を削除します。\n'+e.date+' '+e.title+'\n\n・日程の表示だけが消えます（「非表示・要確認」にも出なくなります）。\n・帳票・見積・売上・入金は削除されず、保存帳票に残ります。\n・Google日程の取込や帳票の自動作成で再表示されることはありません。\n\n削除しますか？'))return;
+  try{await bizDismissCalendarEvent(id);}catch(err){alert('日程を削除できません：'+err.message);}
 }
 // Google events stay as read-only records. A 本地 copy is a NEW record (copyOf); the original is never changed.
 function bizLocalCopyOf(id){return bizState.calendar.find(x=>!x.deletedAt&&x.source==='local'&&x.copyOf===id);}
@@ -4037,17 +4089,18 @@ function renderCalendarGrid(){
   const todayKey=todayISO();
   if(!calDay||calDay.slice(0,7)!==month)calDay=todayKey.slice(0,7)===month?todayKey:month+'-01';
   const byDay=new Map();for(const e of rows){const k=String(e.date||'').slice(0,10);if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(e);}
-  const chips=list=>wide?list.slice(0,2).map(e=>'<span class="calEvent src-'+srcOf(e)+'" data-dd-src="'+srcOf(e)+'">'+esc(e.title)+'</span>').join('')+(list.length>2?'<span class="calMore">他 '+(list.length-2)+' 件</span>':''):'<span class="calDots">'+list.slice(0,3).map(e=>'<i class="calDot src-'+srcOf(e)+'" data-dd-src="'+srcOf(e)+'"></i>').join('')+(list.length>3?'<small>+'+(list.length-3)+'</small>':'')+'</span>';
+  const chips=list=>wide?list.slice(0,2).map(e=>'<span class="calEvent src-'+srcOf(e)+' kind-'+kindOf(e)+'" data-dd-src="'+srcOf(e)+'" data-dd-kind="'+kindOf(e)+'">'+esc(e.title)+'</span>').join('')+(list.length>2?'<span class="calMore">他 '+(list.length-2)+' 件</span>':''):'<span class="calDots">'+list.slice(0,3).map(e=>'<i class="calDot src-'+srcOf(e)+' kind-'+kindOf(e)+'" data-dd-src="'+srcOf(e)+'" data-dd-kind="'+kindOf(e)+'"></i>').join('')+(list.length>3?'<small>+'+(list.length-3)+'</small>':'')+'</span>';
   let cells=['日','月','火','水','木','金','土'].map((d,i)=>'<div class="dow'+(i===0?' sun':i===6?' sat':'')+'">'+d+'</div>').join('')+'<span></span>'.repeat(first);
   for(let d=1;d<=end;d++){const k=month+'-'+String(d).padStart(2,'0'),list=byDay.get(k)||[];cells+='<button type="button" data-dd-day="'+k+'" data-dd-count="'+list.length+'" aria-label="'+k+' 予定'+list.length+'件" class="'+(k===calDay?'active ':'')+(k===todayKey?'today':'')+'"><b>'+d+'</b>'+chips(list)+'</button>';}
-  const dayRows=byDay.get(calDay)||[],dayList='<div class="dd-day-list">'+(dayRows.map(e=>{const src=srcOf(e),local=src==='local';return '<div class="dd-day-item" data-dd-event="'+esc(e.id)+'"><div><span class="dd-src src-'+src+'">'+esc(srcLabel(e))+'</span><b>'+esc(e.title)+'</b><small>'+esc(TsukinowaBusiness.calendarTime?.(e.start)||'終日')+(local&&e.pushToGoogle?' ・Googleにも登録'+(e.googleCreatePending||e.googlePatchPending?'（反映待ち）':''):'')+(src==='system'?' ・見積・帳票から自動（変更は見積履歴・保存帳票）':!local?' ・読み取り専用（変更はGoogle側）':'')+'</small></div><div class="dd-day-actions">'+(local?'<button type="button" class="biz-btn primary" data-dd-edit="'+esc(e.id)+'">編集</button>':(src==='system'?'':'<button type="button" class="biz-btn" data-dd-copy="'+esc(e.id)+'">本地にコピー</button>')+'<button type="button" class="biz-btn primary" data-dd-open="'+esc(e.id)+'">開く</button>')+'</div></div>';}).join('')||'<p class="biz-muted" style="font-size:11px">予定はありません。日付をクリックするか「＋」で本地予定を登録できます。</p>')+'</div>';
+  const review=Boolean($('calendarReview')?.checked),docs=review?bizCalendarDocumentStates():null,dups=review?bizCalendarDuplicates(docs):null,mayDismiss=review&&bizCanDismissCalendar();
+  const dayRows=byDay.get(calDay)||[],dayList='<div class="dd-day-list">'+(dayRows.map(e=>{const src=srcOf(e),local=src==='local';return '<div class="dd-day-item" data-dd-event="'+esc(e.id)+'"><div><span class="dd-src src-'+src+' kind-'+kindOf(e)+'" data-dd-kind="'+kindOf(e)+'">'+esc(srcLabel(e))+'</span><b>'+esc(e.title)+'</b><small>'+esc(TsukinowaBusiness.calendarTime?.(e.start)||'終日')+(local&&e.pushToGoogle?' ・Googleにも登録'+(e.googleCreatePending||e.googlePatchPending?'（反映待ち）':''):'')+(src==='system'?' ・見積・帳票から自動（変更は見積履歴・保存帳票）':!local?' ・読み取り専用（変更はGoogle側）':'')+(review?'<span class="dd-reason">・非表示の理由：'+esc(bizCalendarHiddenReason(e,docs,dups))+'</span>':'')+'</small></div><div class="dd-day-actions">'+(mayDismiss&&!local?'<button type="button" class="biz-btn dd-danger" data-dd-dismiss="'+esc(e.id)+'">削除</button>':'')+(local?'<button type="button" class="biz-btn primary" data-dd-edit="'+esc(e.id)+'">編集</button>':(src==='system'?'':'<button type="button" class="biz-btn" data-dd-copy="'+esc(e.id)+'">本地にコピー</button>')+'<button type="button" class="biz-btn primary" data-dd-open="'+esc(e.id)+'">開く</button>')+'</div></div>';}).join('')||'<p class="biz-muted" style="font-size:11px">予定はありません。日付をクリックするか「＋」で本地予定を登録できます。</p>')+'</div>';
   box.innerHTML=wide
    ?'<section class="dd-panel"><h3>月間カレンダー</h3><div class="dd-pad"><div class="dd-cal">'+cells+'</div></div></section><section class="dd-panel"><h3>'+esc(calDay)+' / 予定 <button type="button" class="biz-btn dd-day-add" data-dd-new-day aria-label="'+esc(calDay)+' に本地予定を登録">＋</button></h3><div class="dd-pad">'+dayList+'</div></section>'
-   :'<div class="biz-section dd-m-cal"><div class="biz-section-head"><h2>月間カレンダー</h2><div class="biz-actions"><button type="button" class="biz-btn primary" data-dd-new>＋ 本地予定</button></div></div><div class="dd-m-legend"><span class="dd-src src-local">本地</span><span class="dd-src src-system">帳票・受注</span><span class="dd-src src-system">請求書</span><span class="dd-src src-system">領収書</span><span class="dd-src src-google">Google</span><span class="dd-src src-ics">取込</span></div><div class="dd-cal">'+cells+'</div><h3 class="dd-m-day">'+esc(calDay)+' / 予定 <button type="button" class="biz-btn dd-day-add" data-dd-new-day aria-label="'+esc(calDay)+' に本地予定を登録">＋</button></h3>'+dayList+'</div>';
+   :'<div class="biz-section dd-m-cal"><div class="biz-section-head"><h2>月間カレンダー</h2><div class="biz-actions"><button type="button" class="biz-btn primary" data-dd-new>＋ 本地予定</button></div></div><div class="dd-m-legend"><span class="dd-src kind-local">本地</span><span class="dd-src kind-order">帳票・受注</span><span class="dd-src kind-invoice">請求書</span><span class="dd-src kind-receipt">領収書</span><span class="dd-src kind-google">Google</span><span class="dd-src kind-ics">取込</span></div><div class="dd-cal">'+cells+'</div><h3 class="dd-m-day">'+esc(calDay)+' / 予定 <button type="button" class="biz-btn dd-day-add" data-dd-new-day aria-label="'+esc(calDay)+' に本地予定を登録">＋</button></h3>'+dayList+'</div>';
   const label=$('ddCalMonthLabel');if(label)label.textContent=y+'年'+mo+'月';
   refreshOpenSale();
  }
- const srcOf=e=>bizCalendarSource(e),srcLabel=e=>bizCalendarSourceLabel(e);
+ const srcOf=e=>bizCalendarSource(e),kindOf=e=>bizCalendarKind(e),srcLabel=e=>bizCalendarSourceLabel(e);
  function localDialog(){let d=$('ddLocalEvent');if(d)return d;d=document.createElement('dialog');d.id='ddLocalEvent';d.className='dd-dialog';
   d.innerHTML='<form method="dialog"><h3 id="ddLocalTitle">本地予定</h3><div class="dd-form"><label>日付<input type="date" id="ddLeDate" required></label><label>開始<input type="time" id="ddLeStart"></label><label>終了<input type="time" id="ddLeEnd"></label><label class="wide">タイトル<input id="ddLeTitle" required placeholder="例：佐藤様 現地調査"></label><label class="wide">場所<input id="ddLeLocation"></label><label class="wide">メモ<textarea id="ddLeMemo" rows="3"></textarea></label><label class="wide check" data-google><input type="checkbox" id="ddLePush"> Googleカレンダーにも登録する（接続中のみ送信、未接続なら次回接続後）</label></div><section class="dd-sale" id="ddLeSale"><h4>売上・入金（請求書・領収書なし）</h4><p class="dd-sale-status" id="ddLeSaleStatus" role="status"></p><label class="check" id="ddLeSaleToggle"><input type="checkbox" id="ddLeSaleOn"> この予定の売上・入金も登録する</label><div class="dd-form" id="ddLeSaleFields" hidden><label>売上日<input type="date" id="ddLsDate"></label><label>入金方法<select id="ddLsMethod"><option>現金</option><option>銀行振込</option><option>プラットフォーム経由</option><option>その他</option></select></label><label class="wide">取引先（お客様名・宛名）<input id="ddLsCustomer" placeholder="未入力なら「現金客」"></label><label class="wide">内容<input id="ddLsContent" placeholder="例：網戸張替え"></label><label>金額（税込・円）<input type="number" id="ddLsAmount" min="1" step="1" inputmode="numeric"></label><p class="dd-sale-hint wide" id="ddLsHint"></p></div><div class="dd-sale-actions" id="ddLeSaleAdmin" hidden><button type="button" class="biz-btn" id="ddLsEdit">売上を修正</button><button type="button" class="biz-btn danger" id="ddLsVoid">売上を取消</button></div></section><p class="dd-error" id="ddLeError" role="alert"></p><div class="dd-dialog-actions"><button type="button" class="biz-btn danger" id="ddLeDelete">削除</button><span></span><button type="button" class="biz-btn" id="ddLeCancel">キャンセル</button><button type="button" class="biz-btn primary" id="ddLeSave">保存</button></div></form>';
   document.body.append(d);
@@ -4232,7 +4285,7 @@ function showDesktopPreview(){
   addHeaderActions('pageCalendar',[button('＋ 本地予定','primary',()=>openLocalEvent('')),button('‹ 前月','',()=>shiftMonth(-1)),Object.assign(document.createElement('b'),{id:'ddCalMonthLabel',className:'dd-month-label dd-only'}),button('翌月 ›','',()=>shiftMonth(1))]);
   const calSection=document.querySelector('#pageCalendar>.biz-section');
   if(calSection){const c=document.createElement('div');c.id='ddCalendar';calSection.after(c);
-   c.addEventListener('click',e=>{if(e.target.closest('[data-dd-new],[data-dd-new-day]')){openLocalEvent('');return;}const day=e.target.closest('[data-dd-day]');if(day){calDay=day.dataset.ddDay;renderCalendarGrid();if(day.dataset.ddCount==='0')openLocalEvent('');return;}const open=e.target.closest('[data-dd-open]');if(open)openEventModal(open.dataset.ddOpen);const edit=e.target.closest('[data-dd-edit]');if(edit)openLocalEvent(edit.dataset.ddEdit);const copy=e.target.closest('[data-dd-copy]');if(copy)copyToLocal([copy.dataset.ddCopy]);});}
+   c.addEventListener('click',e=>{if(e.target.closest('[data-dd-new],[data-dd-new-day]')){openLocalEvent('');return;}const day=e.target.closest('[data-dd-day]');if(day){calDay=day.dataset.ddDay;renderCalendarGrid();if(day.dataset.ddCount==='0')openLocalEvent('');return;}const dismiss=e.target.closest('[data-dd-dismiss]');if(dismiss){bizConfirmDismissCalendar(dismiss.dataset.ddDismiss);return;}const open=e.target.closest('[data-dd-open]');if(open)openEventModal(open.dataset.ddOpen);const edit=e.target.closest('[data-dd-edit]');if(edit)openLocalEvent(edit.dataset.ddEdit);const copy=e.target.closest('[data-dd-copy]');if(copy)copyToLocal([copy.dataset.ddCopy]);});}
   // 帳票
   const chohyo=$('pageChohyo');
   if(chohyo){const h=document.createElement('div');h.id='ddChohyoHead';h.className='dd-only';h.innerHTML='<h1>帳票</h1>';h.append(button('保存帳票へ','',go('savedDocs')));chohyo.prepend(h);

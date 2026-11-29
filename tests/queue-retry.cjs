@@ -170,7 +170,7 @@ test('a repeated 日程売上 cancel refused by an older version is retried once
 function deletedEventHarness(stored){
  const prefix='tsukinowa_cloud_v2_demo_test_test_',values=new Map(),attempts=[],superseded=[],failures=[];
  if(stored)values.set(prefix+'outbox',JSON.stringify(stored));
- const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async(id,cmd)=>{attempts.push(id);if(cmd.type==='calendarLocal'&&cmd.action==='save'&&cmd.event.id==='gone')throw Error('削除済みの日程です。');if(cmd.type==='calendarLocal'&&cmd.action==='delete'&&cmd.event.id==='gone')return {id:'gone',deleted:true,unchanged:true};return {id};}};
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async(id,cmd)=>{attempts.push(id);if(cmd.type==='calendarDismiss'&&cmd.id==='live-sale')throw Error('この日程には有効な売上が紐づいています。売上・保存帳票で確認してください。');if(cmd.type==='calendarLocal'&&cmd.action==='save'&&cmd.event.id==='gone')throw Error('削除済みの日程です。');if(cmd.type==='calendarLocal'&&cmd.action==='delete'&&cmd.event.id==='gone')return {id:'gone',deleted:true,unchanged:true};return {id};}};
  const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};let online=false;
  const sync=createSync({client,storage,online:()=>online,onSuperseded:(c,m)=>superseded.push([c.operationId,m]),onFailure:(c,m)=>failures.push([c.operationId,m])});
  return {sync,values,attempts,superseded,failures,prefix,go:()=>online=true,statuses:[]};
@@ -194,4 +194,23 @@ test('3 blocked 削除済みの日程です commands stored by the previous rele
  assert.equal(h.sync.getQueue().length,0);assert.deepEqual(h.attempts.sort(),['d1','d2','s1']);
  assert.deepEqual(h.superseded.map(x=>x[0]),['s1']);assert.ok(h.values.get(h.prefix+'superseded_s1'));
  assert.equal(h.sync.isReady(),false,'ready only after the first server snapshot, not because of an error');
+});
+
+test('a refused 日程の削除 (live sale still linked) is backed up and dropped: no permanent error, later commands still run',async()=>{
+ const h=deletedEventHarness();
+ h.sync.enqueue({type:'calendarDismiss',operationId:'dismiss-1',id:'live-sale'});
+ h.sync.enqueue({type:'calendarDismiss',operationId:'dismiss-2',id:'other'});
+ h.sync.enqueue({type:'calendar',operationId:'import-2',event:{googleEventId:'g2'}});
+ h.go();await h.sync.flush();
+ assert.deepEqual(h.attempts,['dismiss-1','dismiss-2','import-2']);assert.equal(h.sync.getQueue().length,0);assert.deepEqual(h.failures,[]);
+ assert.deepEqual(h.superseded.map(x=>x[0]),['dismiss-1']);assert.match(h.superseded[0][1],/有効な売上/);
+ assert.ok(h.values.get(h.prefix+'superseded_dismiss-1'));
+});
+test('a blocked dismissal only holds later commands for the same event',async()=>{
+ const values=new Map(),prefix='tsukinowa_cloud_v2_demo_test_test_',attempts=[];
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async(id,cmd)=>{attempts.push(id);if(id==='d-a')throw Error('Firestore permission-denied');return {id};}};
+ const sync=createSync({client,storage:{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},online:()=>true});
+ sync.enqueue({type:'calendarDismiss',operationId:'d-a',id:'evA'});sync.enqueue({type:'calendarDismiss',operationId:'d-a2',id:'evA'});sync.enqueue({type:'calendarDismiss',operationId:'d-b',id:'evB'});
+ await sync.flush();
+ assert.deepEqual(attempts.sort(),['d-a','d-b'],'evB is not held by the blocked evA dismissal; the second evA command waits');
 });
