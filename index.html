@@ -4001,12 +4001,17 @@ function bizCalendarDuplicates(documents=bizCalendarDocumentStates()){
 function bizCalendarHiddenReason(e,documents=bizCalendarDocumentStates(),duplicates=bizCalendarDuplicates(documents)){
   return bizCalendarReviewReason(e,documents)||(duplicates.has(e.id)?'帳票の日程と重複（Google）':'');
 }
+// Rows whose document is definitively inactive (無効・取消・重複・訂正済) or whose Google event was cancelled are not shown at all,
+// not even in 非表示・要確認. Display only: the calendar row and the document stay stored (保存帳票 keeps the voided document).
+// Ambiguous rows (帳票状態を要確認) and Google duplicates of a 帳票 event stay in 非表示・要確認, where 削除 can dismiss them.
+const BIZ_CALENDAR_AUTO_HIDDEN=new Set(['無効','取消','重複','訂正済','Google日程取消']);
+function bizCalendarAutoHidden(e,documents=bizCalendarDocumentStates()){return BIZ_CALENDAR_AUTO_HIDDEN.has(bizCalendarReviewReason(e,documents));}
 // Rows shown for the selected month, keyword and review filter (shared by the list and the desktop month grid).
 // A dismissed row (削除 in 非表示・要確認) is never shown again, with or without the review checkbox.
 function bizCalendarVisibleRows(documents=bizCalendarDocumentStates()){
   bizEnsureV5State();const m=document.getElementById('calendarMonth')?.value||bizNowMonth(),q=(document.getElementById('calendarKeyword')?.value||'').toLowerCase();const review=Boolean(document.getElementById('calendarReview')?.checked);
   const copied=new Set(bizState.calendar.filter(e=>!e.deletedAt&&e.source==='local'&&e.copyOf).map(e=>e.copyOf)),duplicates=bizCalendarDuplicates(documents);
-  return bizState.calendar.filter(e=>!e.deletedAt&&!e.dismissedAt&&!copied.has(e.id)&&Boolean(bizCalendarHiddenReason(e,documents,duplicates))===review&&bizMonth(e.date)===m&&(!q||((e.title||'')+' '+(e.description||'')).toLowerCase().includes(q))).sort((a,b)=>String(a.start||a.date).localeCompare(String(b.start||b.date)));
+  return bizState.calendar.filter(e=>!e.deletedAt&&!e.dismissedAt&&!copied.has(e.id)&&!bizCalendarAutoHidden(e,documents)&&Boolean(bizCalendarHiddenReason(e,documents,duplicates))===review&&bizMonth(e.date)===m&&(!q||((e.title||'')+' '+(e.description||'')).toLowerCase().includes(q))).sort((a,b)=>String(a.start||a.date).localeCompare(String(b.start||b.date)));
 }
 // ---- 本地日程: the system calendar works on its own; Google is an optional mirror ----
 // Source labels: 本地 = created in this system, Google = synced from Google, 取込 = ICS import.

@@ -38,28 +38,31 @@ const pick=(page,sel)=>page.locator(sel).evaluateAll(els=>els.map(e=>{const c=ge
   rows=await rowsOf();assert.deepEqual(rows.map(r=>r.id),['x2','x4']);
   assert.match(await page.locator('#ddCalendar .dd-day-list').innerText(),/非表示の理由：帳票の日程と重複（Google）/);
   assert.ok(rows.every(r=>r.buttons.includes('削除')&&r.buttons.includes('開く')));
-  // 5) 削除: confirm → the calendar entry is dismissed for good; 帳票/売上 untouched; it never returns
+  // 5) rows of a voided (無効) 帳票 and cancelled Google events are not shown at all, not even in 非表示・要確認 (display only)
+  await go('2026-11-05');assert.equal(await page.locator('#ddCalendar [data-dd-event="v1"]').count(),0,'無効 請求書 event hidden automatically');
+  await go('2026-11-28');assert.equal(await page.locator('#ddCalendar [data-dd-event="t1"]').count(),0,'cancelled Google test event hidden automatically');
+  await page.locator('#calendarReview').uncheck();await go('2026-11-05');assert.equal(await page.locator('#ddCalendar [data-dd-event="v1"]').count(),0);
+  await go('2026-11-28');assert.equal(await page.locator('#ddCalendar [data-dd-event="t1"]').count(),0);
+  const keep=await page.evaluate(()=>({doc:JSON.parse(localStorage.getItem('tsukinowa_chohyo_confirmed_history_v1')).find(h=>h.historyId==='h_v1').documentStatus,row:JSON.parse(localStorage.getItem('tsukinowa_business_v1')).calendar.find(e=>e.id==='v1')}));
+  assert.equal(keep.doc,'void','the voided document stays in 保存帳票');assert.ok(keep.row&&!keep.row.dismissedAt,'nothing is written: the row is only not displayed');
+  // 6) 削除: confirm → the calendar entry is dismissed for good; 帳票/売上 untouched; it never returns
   const before=await page.evaluate(()=>JSON.stringify({h:localStorage.getItem('tsukinowa_chohyo_confirmed_history_v1'),b:(({calendar,audit,...rest})=>Object.fromEntries(Object.entries(rest).sort()))(JSON.parse(localStorage.getItem('tsukinowa_business_v1')))}));
-  await go('2026-11-05');
-  assert.match(await page.locator('#ddCalendar .dd-day-list').innerText(),/武藤 隆之/);assert.match(await page.locator('#ddCalendar .dd-day-list').innerText(),/非表示の理由：無効/);
-  dialogs.length=0;await page.locator('#ddCalendar [data-dd-dismiss="v1"]').click();
-  await page.waitForFunction(()=>!document.querySelector('#ddCalendar [data-dd-event="v1"]'));
+  await page.locator('#calendarReview').check();await go('2026-11-17');
+  dialogs.length=0;await page.locator('#ddCalendar [data-dd-dismiss="x4"]').click();
+  await page.waitForFunction(()=>!document.querySelector('#ddCalendar [data-dd-event="x4"]'));
   assert.match(dialogs[0],/帳票・見積・売上・入金は削除されず/);assert.match(dialogs[0],/再表示されることはありません/);
   const after=await page.evaluate(()=>JSON.stringify({h:localStorage.getItem('tsukinowa_chohyo_confirmed_history_v1'),b:(({calendar,audit,...rest})=>Object.fromEntries(Object.entries(rest).sort()))(JSON.parse(localStorage.getItem('tsukinowa_business_v1')))}));
   assert.equal(after,before,'保存帳票, 売上, 入金 are unchanged');
-  const hist=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsukinowa_chohyo_confirmed_history_v1')).find(h=>h.historyId==='h_v1'));assert.equal(hist.documentStatus,'void','the voided document stays in 保存帳票');
-  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsukinowa_business_v1')).calendar.find(e=>e.id==='v1'));assert.ok(stored.dismissedAt&&stored.title,'a flag, the row itself is kept');
-  // not in the normal view, not in 非表示・要確認, not after a reload, not after a Google import of the same event
-  await page.locator('#calendarReview').uncheck();await go('2026-11-05');assert.equal(await page.locator('#ddCalendar [data-dd-event="v1"]').count(),0);
-  await page.evaluate(()=>{bizGoogleMergeEvent({id:'g_primary_gv1',googleEventId:'gv1',googleCalendarId:'primary',date:'2026-11-05',start:'2026-11-05',end:'2026-11-05',title:'武藤 隆之｜クロス張替(一階) / 石膏ボード張替(一階)｜無効',source:'google'});});
-  await page.locator('#calendarReview').check();await go('2026-11-05');assert.equal(await page.locator('#ddCalendar [data-dd-event="v1"]').count(),0);
-  assert.equal(await page.evaluate(()=>bizCalendarVisibleRows().filter(e=>e.id==='v1').length),0);
-  await page.reload();await page.evaluate(()=>bizSwitchPage('calendar'));await go('2026-11-05');await page.locator('#calendarReview').check();await go('2026-11-05');
-  assert.equal(await page.locator('#ddCalendar [data-dd-event="v1"]').count(),0,'still gone after a reload');
-  // the test event of 2026-11-28 stays reachable until the user deletes it
-  await go('2026-11-28');assert.equal(await page.locator('#ddCalendar [data-dd-event="t1"] [data-dd-dismiss]').count(),1);
-  // Onoda monthly generation never sees a dismissed row
-  assert.equal(await page.evaluate(()=>bizState.calendar.filter(e=>!e.deletedAt&&!e.dismissedAt&&e.id==='v1').length),0);
+  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsukinowa_business_v1')).calendar.find(e=>e.id==='x4'));assert.ok(stored.dismissedAt&&stored.title,'a flag, the row itself is kept');
+  // not in the normal view, not in 非表示・要確認, not after a Google import of the same event, not after a reload
+  await page.evaluate(()=>{bizGoogleMergeEvent({id:'g_primary_gx4',googleEventId:'gx4',googleCalendarId:'primary',date:'2026-11-17',start:'2026-11-17',end:'2026-11-17',title:'株式会社WOOC、カーペット張り替え, 61600, 日本橋、請求済,line',source:'google'});});
+  await go('2026-11-17');assert.equal(await page.locator('#ddCalendar [data-dd-event="x4"]').count(),0);
+  await page.locator('#calendarReview').uncheck();await go('2026-11-17');assert.equal(await page.locator('#ddCalendar [data-dd-event="x4"]').count(),0);
+  assert.equal(await page.evaluate(()=>bizCalendarVisibleRows().filter(e=>e.id==='x4').length),0);
+  await page.reload();await page.evaluate(()=>bizSwitchPage('calendar'));await page.locator('#calendarReview').check();await go('2026-11-17');
+  assert.equal(await page.locator('#ddCalendar [data-dd-event="x4"]').count(),0,'still gone after a reload');
+  assert.deepEqual((await rowsOf()).map(r=>r.id),['x2'],'the other duplicate stays reviewable until deleted');
+  if(process.env.SHOT&&width>800){await page.locator('#calendarReview').uncheck();await go('2026-11-05');await page.screenshot({path:process.env.SHOT+'/calendar-1105-normal.png',fullPage:true});await page.locator('#calendarReview').check();await go('2026-11-05');await page.screenshot({path:process.env.SHOT+'/calendar-1105-review-on.png',fullPage:true});await go('2026-11-28');await page.screenshot({path:process.env.SHOT+'/calendar-1128-review-on.png',fullPage:true});}
   assert.deepEqual(errors,[]);
   await page.close();
  }
