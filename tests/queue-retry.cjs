@@ -165,3 +165,33 @@ test('a repeated 日程売上 cancel refused by an older version is retried once
  const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},sync=createSync({client,storage,online:()=>true});
  await sync.flush();assert.deepEqual(attempts,['again']);assert.deepEqual(sync.getQueue().map(x=>[x.command.operationId,x.blocked]),[['edit',true]],'only the cancel is retried');
 });
+
+// 削除済みの日程です: commands aimed at a 本地予定 that is already deleted must never stay in the outbox as a permanent error.
+function deletedEventHarness(stored){
+ const prefix='tsukinowa_cloud_v2_demo_test_test_',values=new Map(),attempts=[],superseded=[],failures=[];
+ if(stored)values.set(prefix+'outbox',JSON.stringify(stored));
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async(id,cmd)=>{attempts.push(id);if(cmd.type==='calendarLocal'&&cmd.action==='save'&&cmd.event.id==='gone')throw Error('削除済みの日程です。');if(cmd.type==='calendarLocal'&&cmd.action==='delete'&&cmd.event.id==='gone')return {id:'gone',deleted:true,unchanged:true};return {id};}};
+ const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};let online=false;
+ const sync=createSync({client,storage,online:()=>online,onSuperseded:(c,m)=>superseded.push([c.operationId,m]),onFailure:(c,m)=>failures.push([c.operationId,m])});
+ return {sync,values,attempts,superseded,failures,prefix,go:()=>online=true,statuses:[]};
+}
+test('an edit of an already deleted 本地予定 is backed up and dropped: no permanent error, nothing else is held',async()=>{
+ const h=deletedEventHarness();
+ h.sync.enqueue({type:'calendarLocal',action:'save',operationId:'edit-gone',event:{id:'gone',title:'x',date:'2026-10-01'}});
+ h.sync.enqueue({type:'calendarLocal',action:'save',operationId:'edit-gone-2',event:{id:'gone',title:'y',date:'2026-10-01'}});
+ h.sync.enqueue({type:'calendar',operationId:'import-1',event:{googleEventId:'g1'}});
+ h.go();await h.sync.flush();
+ assert.deepEqual(h.attempts,['edit-gone','edit-gone-2','import-1']);
+ assert.equal(h.sync.getQueue().length,0,'the outbox is empty');
+ assert.deepEqual(h.failures,[],'not reported as a failure to retry');
+ assert.deepEqual(h.superseded.map(x=>x[0]),['edit-gone','edit-gone-2']);
+ const kept=JSON.parse(h.values.get(h.prefix+'superseded_edit-gone'));assert.equal(kept.command.event.title,'x');assert.match(kept.error,/削除済み/);
+});
+test('3 blocked 削除済みの日程です commands stored by the previous release are resolved on start: deletes become no-ops, edits are backed up',async()=>{
+ const blocked=(operationId,action)=>({command:{type:'calendarLocal',action,operationId,event:{id:'gone',title:'t',date:'2026-10-01'}},createdAt:'2026-11-29T00:00:00Z',blocked:true,error:'削除済みの日程です。'});
+ const h=deletedEventHarness([blocked('d1','delete'),blocked('s1','save'),blocked('d2','delete')]);
+ h.go();await h.sync.flush();
+ assert.equal(h.sync.getQueue().length,0);assert.deepEqual(h.attempts.sort(),['d1','d2','s1']);
+ assert.deepEqual(h.superseded.map(x=>x[0]),['s1']);assert.ok(h.values.get(h.prefix+'superseded_s1'));
+ assert.equal(h.sync.isReady(),false,'ready only after the first server snapshot, not because of an error');
+});

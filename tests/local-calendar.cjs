@@ -60,3 +60,13 @@ test('markup in time fields is never stored; text fields are stored as plain tex
  await exec({type:'calendarLocal',action:'save',event:{...event,start:'<img src=x onerror=alert(1)>',end:'"><script>',title:'<b>佐藤様</b>'}});
  const [row]=list('calendarLinks');assert.equal(row.start,event.date);assert.equal(row.end,'');assert.equal(row.title,'<b>佐藤様</b>');
 });
+test('a repeated delete of a 本地 event is a no-op (never an error); an edit of a deleted event stays refused',async()=>{
+ const {exec,list}=await harness();
+ await exec({type:'calendarLocal',action:'save',event});
+ await exec({type:'calendarLocal',action:'delete',event:{id:'cal_local_a'}});
+ const [deleted]=list('calendarLinks'),revision=deleted.revision;
+ const again=await exec({type:'calendarLocal',action:'delete',event:{id:'cal_local_a'}});
+ assert.equal(again.unchanged,true);assert.equal(again.deleted,true);
+ assert.deepEqual(list('calendarLinks'),[deleted],'the second delete writes nothing');
+ await assert.rejects(exec({type:'calendarLocal',action:'save',event}),/削除済み/);
+});

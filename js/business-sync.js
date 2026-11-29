@@ -11,7 +11,11 @@ function purgeConfirmedSnapshots(storage, identity){
  }
  return count;
 }
-function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},online=()=>true}){
+// A 本地予定 edit aimed at an event that was deleted meanwhile can never succeed. It must not stay in the outbox as a permanent error:
+// it is kept on the device (backup) and dropped, and the user is told.
+const SUPERSEDED=/削除済みの日程です/;
+const supersededEdit=(command,message)=>command?.type==='calendarLocal'&&command.action!=='delete'&&SUPERSEDED.test(message||'');
+function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},onSuperseded=()=>{},online=()=>true}){
  const who=client.getState(),collections=domain.COLLECTIONS.filter(n=>who.role==='admin'||core.STAFF_READ.includes(n)),service=domain.createService(client),prefix=`tsukinowa_cloud_v2_${who.projectId}_${who.companyId}_${who.user.uid}_`,queueKey=prefix+'outbox';
  let stopped=false,running=null,error=null,reloading=false;const stops=[],rows={},serverSeen=new Set();let queue=[];
  function load(key,fallback){const raw=storage.getItem(key);if(!raw)return fallback;try{return JSON.parse(raw);}catch(e){throw Error('端末内の同期データを読み込めません。元データを保護して同期を停止しました。');}}
@@ -23,6 +27,8 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  const repaired=queue.map(item=>{if(item.blocked&&/Invalid (Date|time value)/i.test(item.error||'')){const backupKey=prefix+'invalid_date_'+item.command.operationId;storage.setItem(backupKey,JSON.stringify(item));return {...item,command:core.normalizeDates(item.command),blocked:false,error:null};}
   // A repeated 日程売上 cancel was refused before cancel became idempotent; retry it once (the server now answers "already cancelled").
   if(item.blocked&&item.command?.type==='calendarSaleChange'&&item.command.action==='cancel'&&/日程から登録した売上が見つかりません/.test(item.error||''))return {...item,blocked:false,error:null};
+  // Edits of a 本地予定 that was deleted meanwhile were refused for good; retry once so the new rules resolve them (a repeated delete is now a no-op, an edit is backed up and dropped).
+  if(item.blocked&&item.command?.type==='calendarLocal'&&SUPERSEDED.test(item.error||''))return {...item,blocked:false,error:null};
   return item;});
  if(JSON.stringify(repaired)!==JSON.stringify(queue)){storage.setItem(queueKey,JSON.stringify(repaired));queue=repaired;}
  for(const name of collections){const raw=snapshotStorage.getItem(prefix+name);rows[name]=raw?JSON.parse(raw):[];}
@@ -98,6 +104,11 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
       if(stopped)return;
       const transient=['unavailable','deadline-exceeded','cancelled','network-request-failed'].some(x=>String(e.code||'').includes(x))||!online();
       error=(e.code?'['+e.code+'] ':'')+(e.message||'Firestore同期失敗');
+      if(!transient&&supersededEdit(item.command,e.message)){
+       try{storage.setItem(prefix+'superseded_'+item.command.operationId,JSON.stringify({...item,error:e.message,droppedAt:new Date().toISOString()}));}catch(_){}
+       const next=queue.filter(x=>x!==item);try{storage.setItem(queueKey,JSON.stringify(next));queue=next;}catch(_){item.blocked=true;item.error=error;continue;}
+       error=queue.find(x=>x.blocked&&!resolved(x))?.error||null;try{onSuperseded(item.command,e.message);}catch(_){}continue;
+      }
       if(!transient){item.blocked=true;item.error=error;try{saveQueue();}catch(_){} onFailure(item.command,error); }
       // A refused command now holds only what depends on it (holderOf); keep sending the rest.
       if(!transient)continue;
