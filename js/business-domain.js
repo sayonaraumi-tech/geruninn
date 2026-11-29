@@ -109,7 +109,8 @@ function createService(client,{now=()=>new Date()}={}){
  const importSeed=cmd.type==='historicalPdfImport'?await readCollections(['documents','sales']):null;
  const repairing=receiptRepair||cmd.type==='repairFormalDocument';
  if(repairing&&client.getState().role!=='admin')throw Error('正式帳票の補録は管理者のみです。');
- const calendarSeed=(repairing||['calendar','registerCalendarSale','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&formalType(cmd.snapshot?.docType))?await client.listRecords('calendarLinks'):[];
+ // A bulk Google import names the existing row itself (existingId), so it does not list the whole collection once per event.
+ const calendarSeed=(repairing||(cmd.type==='calendar'&&typeof cmd.existingId!=='string')||['registerCalendarSale','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&formalType(cmd.snapshot?.docType))?await client.listRecords('calendarLinks'):[];
  const saleSeed=(repairing||cmd.type==='registerCalendarSale'||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?await client.listRecords('sales'):[];
  const deletionSeed=cmd.type==='deleteMisregistration'?await readCollections(['documents','sales','receivables','payments','projects','estimates','calendarLinks','bankTransactions','cashLedger']):null;
  const paymentSeed=(repairing||lifecycle||['importBank','bankMatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(bankSeed?.payments??await client.listRecords('payments')):[];
@@ -188,7 +189,11 @@ function createService(client,{now=()=>new Date()}={}){
     const e=clone(cmd.event||{});if(e.id!==undefined&&e.id!==''&&!/^[A-Za-z0-9_-]{1,128}$/.test(String(e.id)))throw Error('日程IDが不正です。');
     const id=e.id||await stable('cal','local:'+(e.localId||cmd.operationId)),row=await read('calendarLinks',id),old=row?.payload||null;
     if(old&&old.source!=='local')throw Error('Google・取込の日程はシステム内で編集できません。');
-    if(old?.deletedAt)throw Error('削除済みの日程です。');
+    if(old?.deletedAt){
+      // Already deleted: repeating a delete is a no-op (nothing is written); an edit of a deleted event is refused.
+      if(cmd.action==='delete')return {id,revision:row.revision,deleted:true,unchanged:true};
+      throw Error('削除済みの日程です。');
+    }
     if(cmd.action==='delete'){if(!old)throw Error('日程が見つかりません。');const revision=await write('calendarLinks',id,{...old,deletedAt:now().toISOString(),deleteReason:'本地日程を削除'});return {id,revision};}
     e.date=A.date(e.date);const title=String(e.title||'').trim();if(!title)throw Error('タイトルを入力してください。');
     // Bounded plain text; times are an all-day date or an ISO date-time (stored normalized by cloud-core).
@@ -201,7 +206,10 @@ function createService(client,{now=()=>new Date()}={}){
     const revision=await write('calendarLinks',id,next);return {id,revision,event:next};
   }
   if(cmd.type==='calendar'){
-    const e=clone(cmd.event),existing=e.googleEventId?calendarSeed.find(r=>r.payload.googleEventId===e.googleEventId):null,id=existing?.id||await eventId(e),row=await read('calendarLinks',id),old=row?.payload||{};
+    const e=clone(cmd.event),existing=typeof cmd.existingId==='string'?(cmd.existingId?{id:cmd.existingId}:null):e.googleEventId?calendarSeed.find(r=>r.payload.googleEventId===e.googleEventId):null;let id=existing?.id||await eventId(e),row=await read('calendarLinks',id);
+    // A hinted row must really be this Google event; otherwise the event gets its own stable ID.
+    if(typeof cmd.existingId==='string'&&existing&&(!row||row.payload.googleEventId!==e.googleEventId)){id=await eventId(e);row=await read('calendarLinks',id);}
+    const old=row?.payload||{};
     if(old.calendarId&&e.googleCalendarId&&old.calendarId!==e.googleCalendarId)throw Error('同じGoogle event IDに異なるカレンダーが指定されています。');
     const formal=!!(old.documentId||old.linkedInvoiceId||old.linkedEstimateId||old.projectId);
     // A 本地 event pushed to Google is owned by this system: a later sync only refreshes Google metadata.

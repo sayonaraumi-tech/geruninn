@@ -25,7 +25,7 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
   });
   await page.route('https://cdnjs.cloudflare.com/**',r=>r.fulfill({body:''}));
   await page.route('https://accounts.google.com/**',r=>r.fulfill({contentType:'text/javascript',body:`window.google={accounts:{oauth2:{hasGrantedAllScopes:(r,...s)=>s.every(x=>r.scope.split(' ').includes(x)),initTokenClient:config=>{window.oauthConfig=config;return {requestAccessToken(){this.callback({access_token:'test-token',expires_in:3600,scope:config.scope})}}}}}};`}));
-  let eventTitle='株式会社テスト｜壁紙｜12000';let readonly=false;let conflict=true;
+  let eventTitle='株式会社テスト｜壁紙｜12000';let readonly=false;let conflict=true;let tombstone=false;
   await page.route('https://www.googleapis.com/**',async route=>{
    const req=route.request(),u=new URL(req.url());requests.push(u);
    if(u.pathname.endsWith('/calendarList'))return route.fulfill({json:u.searchParams.has('pageToken')?{items:[{id:'shared@example.com',summary:'月輪合同会社 業務システム',accessRole:'writer'}]}:{items:[{id:'primary@example.com',primary:true,summary:'個人',accessRole:'owner'},{id:'readonly@example.com',summary:'読取',accessRole:'reader'}],nextPageToken:'next'}});
@@ -35,6 +35,7 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
     patches.push({url:u.href,body:req.postDataJSON(),headers:req.headers()});return route.fulfill({json:{id:'event1'}});
    }
    if(/\/events\//.test(u.pathname))return route.fulfill({json:{id:'event1',etag:'"revision"',summary:'変更済み',description:'Google上の最新メモ'}});
+   if(tombstone&&u.pathname.endsWith('/events'))return route.fulfill({json:{items:[{id:'event1',status:'cancelled',updated:'2026-11-01T00:00:00Z'}]}});
    if(u.searchParams.get('timeMin')==='2026-10-01T00:00:00+09:00')return route.fulfill({json:{items:[]}});
    const event=(id,summary,date='2026-09-10')=>({id,iCalUID:'same-recurring-uid',summary,start:{date},end:{date:'2026-09-11'}});
    return route.fulfill({json:u.searchParams.has('pageToken')?{items:[event('event2','小野田、genovia浅草1002、68.8米')]}:{items:[event('event1',eventTitle),event('off','Off'),event('holiday','敬老の日'),event('desc','現場作業'),{...event('cancelled','取消'),status:'cancelled'}],nextPageToken:'events-next'}});
@@ -71,6 +72,30 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
   assert.equal(await monthText(page),'','empty month');
   assert(requests.some(u=>u.searchParams.get('timeMin')==='2026-10-01T00:00:00+09:00'&&u.searchParams.get('timeMax')==='2026-11-01T00:00:00+09:00'));
   requests.length=0;
+
+  // 期間まとめて取込: the same import-only path over a month range; everything already in the app is kept.
+  assert.equal(await page.locator('#calendarImportFrom').inputValue(),'2024-09','default: 24 months before the month the page was opened');
+  assert.equal(await page.locator('#calendarImportTo').inputValue(),'2027-09','default: 12 months ahead');
+  page.removeAllListeners('dialog');const dialogs=[];page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
+  const keptBefore=await page.evaluate(()=>JSON.stringify(bizState.calendar.find(e=>e.id==='kept')));
+  await page.locator('#calendarImportFrom').fill('2020-01');await page.locator('#calendarImportTo').fill('2026-10');
+  await page.locator('#googleCalendarImport').click();await page.waitForFunction(()=>!bizGoogleSyncing);
+  assert(dialogs.at(-1).includes('36か月'),'a range over 36 months is refused: '+dialogs.at(-1));assert.equal(requests.filter(u=>u.pathname.endsWith('/events')).length,0);
+  await page.locator('#calendarImportFrom').fill('2025-09');await page.locator('#calendarImportTo').fill('2026-10');
+  await page.locator('#googleCalendarImport').click();await page.waitForFunction(()=>!bizGoogleSyncing);
+  assert(dialogs.some(m=>m.includes('取り込んだ日程は削除されません')),'confirmation says imported events are never deleted');
+  {const ev=requests.filter(u=>u.pathname.endsWith('/events'));assert.equal(ev.length,2,'one paginated import for the whole range');assert(ev.every(u=>u.searchParams.get('timeMin')==='2025-09-01T00:00:00+09:00'&&u.searchParams.get('timeMax')==='2026-11-01T00:00:00+09:00'));}
+  assert.equal(await page.evaluate(()=>bizState.calendar.length),4,'retained + 3 accepted events');
+  assert.equal(await page.evaluate(()=>JSON.stringify(bizState.calendar.find(e=>e.id==='kept'))),keptBefore,'existing events are untouched');
+  assert(dialogs.at(-1).includes('新規 3件'),dialogs.at(-1));
+  // Google deletes event1 and returns nothing else for the window: every event stays; only the deleted one is flagged.
+  tombstone=true;const idsBefore=await page.evaluate(()=>bizState.calendar.map(e=>e.id).sort());
+  await page.locator('#googleCalendarImport').click();await page.waitForFunction(()=>!bizGoogleSyncing);
+  assert.deepEqual(await page.evaluate(()=>bizState.calendar.map(e=>e.id).sort()),idsBefore,'import never removes an event');
+  assert.equal(await page.evaluate(()=>bizState.calendar.find(e=>e.googleEventId==='event1').googleStatus),'cancelled');
+  assert.equal(await page.evaluate(()=>bizState.calendar.filter(e=>!e.deletedAt).length),4,'no event is deleted');
+  tombstone=false;
+  page.removeAllListeners('dialog');page.on('dialog',d=>d.dismiss());requests.length=0;
 
   await page.evaluate(()=>{document.getElementById('calendarMonth').value='2026-09';return bizGoogleSyncMonth();});
   await page.evaluate(()=>bizGoogleSyncMonth());

@@ -2,11 +2,11 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const C=require('../js/cloud-core'),B=require('../js/business-domain');
 async function harness(role='admin'){
- const rows=new Map();let cb;const driver={initialize:async()=>{},observeAuth:f=>(cb=f,()=>{}),claims:async u=>u.claims,digest:async s=>crypto.createHash('sha256').update(s).digest('hex'),timestamp:()=>123,
-  list:async p=>[...rows].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>({id:k.split('/').at(-1),...v})),transaction:async f=>{const w=[];const r=await f({get:async p=>rows.get(p)||null,set:(p,v)=>w.push([p,v])});for(const [p,v] of w)rows.set(p,v);return r;}};
+ const rows=new Map();let cb,lists=0;const driver={initialize:async()=>{},observeAuth:f=>(cb=f,()=>{}),claims:async u=>u.claims,digest:async s=>crypto.createHash('sha256').update(s).digest('hex'),timestamp:()=>123,
+  list:async p=>{lists++;return [...rows].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>({id:k.split('/').at(-1),...v}));},transaction:async f=>{const w=[];const r=await f({get:async p=>rows.get(p)||null,set:(p,v)=>w.push([p,v])});for(const [p,v] of w)rows.set(p,v);return r;}};
  const client=C.createClient(driver);await client.start({enabled:true,companyId:'tsukinowa',firebase:{apiKey:'x',authDomain:'x',projectId:'demo',appId:'x'}});await cb({uid:role,claims:{role,companyId:'tsukinowa'}});
  const service=B.createService(client),exec=cmd=>service.execute({operationId:crypto.randomUUID(),...cmd}),list=n=>[...rows].filter(([p])=>p.includes('/'+n+'/')).map(([p,r])=>({id:p.split('/').at(-1),...r.payload}));
- return {exec,list,rows};
+ return {exec,list,rows,listCalls:()=>lists};
 }
 const event={id:'cal_local_a',date:'2026-12-03',start:'2026-12-03T10:00:00+09:00',end:'2026-12-03T11:00:00+09:00',title:'佐藤様 現地調査 現金 50000',location:'浅草',description:'メモ'};
 for(const role of ['admin','staff'])test(role+': create, edit and delete a 本地 event without any accounting record',async()=>{
@@ -59,4 +59,40 @@ test('markup in time fields is never stored; text fields are stored as plain tex
  const {exec,list}=await harness();
  await exec({type:'calendarLocal',action:'save',event:{...event,start:'<img src=x onerror=alert(1)>',end:'"><script>',title:'<b>佐藤様</b>'}});
  const [row]=list('calendarLinks');assert.equal(row.start,event.date);assert.equal(row.end,'');assert.equal(row.title,'<b>佐藤様</b>');
+});
+test('a repeated delete of a 本地 event is a no-op (never an error); an edit of a deleted event stays refused',async()=>{
+ const {exec,list}=await harness();
+ await exec({type:'calendarLocal',action:'save',event});
+ await exec({type:'calendarLocal',action:'delete',event:{id:'cal_local_a'}});
+ const [deleted]=list('calendarLinks'),revision=deleted.revision;
+ const again=await exec({type:'calendarLocal',action:'delete',event:{id:'cal_local_a'}});
+ assert.equal(again.unchanged,true);assert.equal(again.deleted,true);
+ assert.deepEqual(list('calendarLinks'),[deleted],'the second delete writes nothing');
+ await assert.rejects(exec({type:'calendarLocal',action:'save',event}),/削除済み/);
+});
+
+const gev=(n,over={})=>({googleEventId:'gev'+n,googleCalendarId:'shared',date:'2025-0'+(1+n%9)+'-10',start:'2025-0'+(1+n%9)+'-10',end:'2025-0'+(1+n%9)+'-11',title:'Google予定'+n,...over});
+test('bulk Google import: upsert only, one list per event is not needed, nothing is ever deleted',async()=>{
+ const {exec,list,listCalls}=await harness();
+ for(let n=0;n<12;n++)await exec({type:'calendar',event:gev(n),existingId:''});
+ assert.equal(listCalls(),0,'a hinted import never lists the whole collection');
+ assert.equal(list('calendarLinks').length,12);
+ const before=JSON.stringify(list('calendarLinks'));
+ // importing again changes nothing (idempotent) and the hint may name the stored row
+ const ids=list('calendarLinks').map(r=>r.id);
+ for(let n=0;n<12;n++)await exec({type:'calendar',event:gev(n),existingId:ids.find(id=>list('calendarLinks').find(r=>r.id===id).googleEventId==='gev'+n)});
+ assert.equal(JSON.stringify(list('calendarLinks')),before);
+ // a hint that names another event is ignored (the event gets its own stable ID)
+ await exec({type:'calendar',event:gev(99),existingId:ids[0]});
+ assert.equal(list('calendarLinks').length,13);assert.equal(list('calendarLinks').find(r=>r.id===ids[0]).googleEventId,'gev0');
+ // Google deleted gev3: the event is kept and only flagged; the others are untouched
+ await exec({type:'calendar',event:gev(3,{googleStatus:'cancelled'}),existingId:ids[3]});
+ const rows=list('calendarLinks');assert.equal(rows.length,13);assert.ok(rows.every(r=>!r.deletedAt),'no event is deleted');
+ assert.equal(rows.find(r=>r.googleEventId==='gev3').googleStatus,'cancelled');assert.equal(rows.find(r=>r.googleEventId==='gev3').title,'Google予定3');
+ assert.equal(rows.filter(r=>r.googleStatus==='cancelled').length,1);
+});
+test('legacy commands without existingId keep listing the collection (old persisted outbox entries)',async()=>{
+ const {exec,list,listCalls}=await harness();
+ await exec({type:'calendar',event:gev(1)});await exec({type:'calendar',event:gev(1,{title:'変更'})});
+ assert.ok(listCalls()>=2);assert.equal(list('calendarLinks').length,1);assert.equal(list('calendarLinks')[0].title,'変更');
 });
