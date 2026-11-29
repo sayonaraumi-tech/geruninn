@@ -79,10 +79,20 @@ function parseCalendar(title){
 // A Google event and a 帳票/見積-generated event can describe the same job when the user entered the job in Google first and
 // registered the 帳票 later without linking it. This only decides which row the 日程 page shows; it never links records, never
 // writes or deletes anything, and accounting identity is still never inferred from it (see AGENTS.md rule 1).
-// The Google row is hidden (it stays in 非表示・要確認) only when exactly one registered row matches it and it is the only Google
-// row that matches that registered row: same day, same amount, a compatible customer, and — when the name is just 「上様」 or
-// empty — the same work category. Anything ambiguous keeps both rows.
+// Candidates are the Google/ICS rows and 本地にコピー copies of them (a copy stands in for its Google original, which is not
+// shown); a 本地 event the user created is never a candidate. The registered (帳票/見積) row is always the one kept.
+// Step 1 (same day): same day, same amount, a compatible customer, and — when the name is just 「上様」 or empty — the same
+//   work category.
+// Step 2 (only for rows with no step-1 candidate): a 請求書/領収書 is often dated on the day it is issued, a day or two after
+//   the work day the user entered in Google. Within 2 days, a named (not generic) compatible customer, no conflicting work
+//   category, and the same amount — or the registered amount equals the Google amount plus 10% 消費税 (「15万」 → ¥165,000).
+// In each step a candidate is hidden only when exactly one registered row matches it and it is the only candidate matching
+// that registered row. Anything ambiguous keeps both rows.
+// Step 3 (受注 vs 請求書): a 見積 受注 schedule (帳票・受注, not yet invoiced) and a 請求書/領収書 created on its own (not from that
+//   見積) for the same job: the 請求書/領収書 row is kept and the 受注 row is hidden, with the step-2 conditions (same day or within
+//   2 days, named compatible customer, no conflicting category, same amount or +10%), uniquely both ways.
 const GENERIC_CUSTOMERS=new Set(['','上','現金客']);
+const CALENDAR_NEARBY_DAYS=2;
 function customerKey(name){
  let t=String(name||'').normalize('NFKC').toLowerCase().replace(/[\s、,，.。・･\-ー_]/g,'');
  t=t.replace(/株式会社|有限会社|合同会社|\(株\)|\(有\)|\(合\)/g,'').replace(/(様|殿|御中)$/,'');
@@ -94,32 +104,48 @@ function customersCompatible(a,b){
 }
 function calendarFacts(e){
  const parsed=parseCalendar(e.googleLatestTitle||e.title||'');
- const formal=!!(e.linkedEstimateId||e.linkedInvoiceId||e.linkedReceiptId||e.projectId||e.documentId);
+ const formal=isRegisteredCalendarRow(e);
  const amount=formal?Number(e.officialAmount??e.amount??parsed.amount):Number(parsed.amount||e.amount);
  const customer=customerKey(formal?(e.customerName||parsed.customer):(parsed.customer||e.customerName));
  // Both sides are categorised from their own work text with the same rules, so 補修/張替 wording is compared like for like.
  const category=String(parsed.work?projectCategory({content:parsed.work}):e.projectCategory||'');
  return {date:String((formal&&e.workDate)||e.date||'').slice(0,10),amount:Number.isFinite(amount)?amount:0,customer,category,formal};
 }
+function isRegisteredCalendarRow(e){return !!(e.linkedEstimateId||e.linkedInvoiceId||e.linkedReceiptId||e.projectId||e.documentId);}
+const calendarDayGap=(a,b)=>Math.abs(Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/86400000;
+// 10% 消費税 on the Google (税抜) amount, any yen rounding.
+const taxIncluded=(registered,google)=>[Math.floor,Math.round,Math.ceil].some(r=>r(google*1.1)===registered);
 // rows: calendarLinks payloads with id. isAnchor(row): the registered row is currently valid (not void/cancelled/duplicate...).
-// Returns Map(googleRowId -> registeredRowId).
+// Returns Map(candidateRowId -> registeredRowId).
 function calendarDuplicates(rows,isAnchor=()=>true){
- const live=rows.filter(e=>e&&!e.deletedAt&&!e.dismissedAt&&e.source!=='local');
- const anchors=live.filter(e=>(e.linkedEstimateId||e.linkedInvoiceId||e.linkedReceiptId||e.projectId||e.documentId)&&isAnchor(e)).map(e=>({e,f:calendarFacts(e)})).filter(x=>x.f.date&&x.f.amount>0);
- const googles=live.filter(e=>!(e.linkedEstimateId||e.linkedInvoiceId||e.linkedReceiptId||e.projectId||e.documentId)&&e.googleStatus!=='cancelled'&&(e.googleEventId||e.source==='ics')).map(e=>({e,f:calendarFacts(e)})).filter(x=>x.f.date&&x.f.amount>0);
- const match=(a,g)=>{
+ const live=rows.filter(e=>e&&!e.deletedAt&&!e.dismissedAt);
+ const copied=new Set(live.filter(e=>e.source==='local'&&e.copyOf).map(e=>e.copyOf));
+ const anchors=live.filter(e=>e.source!=='local'&&isRegisteredCalendarRow(e)&&isAnchor(e)).map(e=>({e,f:calendarFacts(e)})).filter(x=>x.f.date&&x.f.amount>0);
+ const candidates=live.filter(e=>!isRegisteredCalendarRow(e)&&e.googleStatus!=='cancelled'&&(e.source==='local'?!!e.copyOf:(e.googleEventId||e.source==='ics')&&!copied.has(e.id))).map(e=>({e,f:calendarFacts(e)})).filter(x=>x.f.date&&x.f.amount>0);
+ const generic=c=>GENERIC_CUSTOMERS.has(c);
+ const sameDay=(a,g)=>{
   if(a.f.date!==g.f.date||a.f.amount!==g.f.amount)return false;
-  if(!customersCompatible(a.f.customer,g.f.customer)&&!(GENERIC_CUSTOMERS.has(a.f.customer)||GENERIC_CUSTOMERS.has(g.f.customer)))return false;
-  if(GENERIC_CUSTOMERS.has(a.f.customer)||GENERIC_CUSTOMERS.has(g.f.customer))return !!a.f.category&&a.f.category===g.f.category;
+  if(!customersCompatible(a.f.customer,g.f.customer)&&!(generic(a.f.customer)||generic(g.f.customer)))return false;
+  if(generic(a.f.customer)||generic(g.f.customer))return !!a.f.category&&a.f.category===g.f.category;
   return true;
  };
- const byGoogle=new Map(),byAnchor=new Map();
- for(const g of googles)for(const a of anchors)if(a.e.id!==g.e.id&&match(a,g)){
-  (byGoogle.get(g.e.id)||byGoogle.set(g.e.id,[]).get(g.e.id)).push(a.e.id);
-  (byAnchor.get(a.e.id)||byAnchor.set(a.e.id,[]).get(a.e.id)).push(g.e.id);
- }
+ const nearby=(a,g)=>calendarDayGap(a.f.date,g.f.date)<=CALENDAR_NEARBY_DAYS&&!generic(a.f.customer)&&!generic(g.f.customer)&&customersCompatible(a.f.customer,g.f.customer)
+  &&!(a.f.category&&g.f.category&&a.f.category!==g.f.category)&&(a.f.amount===g.f.amount||taxIncluded(a.f.amount,g.f.amount));
  const result=new Map();
- for(const [gid,aids] of byGoogle)if(aids.length===1&&byAnchor.get(aids[0]).length===1)result.set(gid,aids[0]);
+ const unique=(cands,anchs,match,involved=new Set())=>{
+  const byCandidate=new Map(),byAnchor=new Map();
+  for(const g of cands)for(const a of anchs)if(a.e.id!==g.e.id&&!involved.has(g.e.id)&&!involved.has(a.e.id)&&match(a,g)){
+   (byCandidate.get(g.e.id)||byCandidate.set(g.e.id,[]).get(g.e.id)).push(a.e.id);
+   (byAnchor.get(a.e.id)||byAnchor.set(a.e.id,[]).get(a.e.id)).push(g.e.id);
+  }
+  for(const [gid,aids] of byCandidate)if(aids.length===1&&byAnchor.get(aids[0]).length===1)result.set(gid,aids[0]);
+  for(const [id] of [...byCandidate,...byAnchor])involved.add(id);
+  return involved;
+ };
+ unique(candidates,anchors,nearby,unique(candidates,anchors,sameDay));
+ // Step 3: 受注 rows not yet invoiced vs 請求書/領収書 rows not created from a 見積.
+ const isOrder=e=>!!(e.linkedEstimateId||e.estimateId||e.projectId);
+ unique(anchors.filter(x=>isOrder(x.e)&&!x.e.linkedInvoiceId&&!x.e.linkedReceiptId),anchors.filter(x=>!isOrder(x.e)&&(x.e.linkedInvoiceId||x.e.linkedReceiptId)),nearby);
  return result;
 }
 function schedule(e,p,link,ids,date){date=A.date(date);const end=new Date(date+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+1);return {...link,id:ids.calendarEventId,documentId:link.documentId||e.documentId||'',estimateId:e.id,linkedEstimateId:e.id,projectId:p.id,customerName:e.customer,projectCategory:projectCategory(e),officialAmount:e.amount,status:'施工予定',workDate:date,date,start:date,end:end.toISOString().slice(0,10),title:[e.customer,projectCategory(e),'¥'+Number(e.amount||0).toLocaleString('ja-JP'),'施工予定'].join('｜'),source:'google',googleEventId:link.googleEventId||e.googleEventId||ids.googleEventId,googleCalendarId:link.googleCalendarId||link.calendarId||e.calendarId||'',calendarId:link.calendarId||link.googleCalendarId||e.calendarId||'',googleCreatePending:link.googleEventId||e.googleEventId?!!link.googleCreatePending:true,googlePatchPending:true};}

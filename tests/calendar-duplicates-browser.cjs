@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),F=require('./calendar-dedupe-fixture.
 const server=F.serve(require('node:path').resolve(__dirname,'..'));
 const pick=(page,sel)=>page.locator(sel).evaluateAll(els=>els.map(e=>{const c=getComputedStyle(e),r=e.getBoundingClientRect();return {text:e.textContent.trim(),bg:c.backgroundColor,fg:c.color,fs:c.fontSize,h:Math.round(r.height),w:Math.round(r.width)};}));
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await F.chromium.launch({headless:true});try{
- for(const width of [1440,390]){
+ for(const width of [1440,1024,390]){
   const {page,errors,dialogs}=await F.open(browser,server.address().port,{width});
   const go=async d=>{await page.evaluate(()=>{const m=document.getElementById('calendarMonth');m.value='2026-11';m.dispatchEvent(new Event('change'));});await page.locator(`#ddCalendar [data-dd-day="${d}"]`).click();if(await page.locator('#ddLocalEvent[open]').count())await page.locator('#ddLeCancel').click();};
   const rowsOf=()=>page.$$eval('#ddCalendar .dd-day-item',r=>r.map(x=>({id:x.dataset.ddEvent,tag:x.querySelector('.dd-src').textContent,kind:x.querySelector('.dd-src').dataset.ddKind,text:x.querySelector('b').textContent,buttons:[...x.querySelectorAll('.dd-day-actions button')].map(b=>b.textContent.trim())})));
@@ -21,11 +21,11 @@ const pick=(page,sel)=>page.locator(sel).evaluateAll(els=>els.map(e=>{const c=ge
   assert.equal(new Set(palette).size,6,'six different colour sets');
   if(width>800){
    const chips=await page.$$eval('#ddCalendar [data-dd-day="2026-11-17"] .calEvent',c=>c.map(x=>x.dataset.ddKind));assert.deepEqual(chips,['invoice','invoice']);
-   await page.locator('#ddCalendar [data-dd-day="2026-11-12"]').click();assert.equal(await page.locator('#ddCalendar [data-dd-day="2026-11-12"] .calEvent').getAttribute('data-dd-kind'),'google');
+   await page.locator('#ddCalendar [data-dd-day="2026-11-12"]').click();assert.equal(await page.locator('#ddCalendar [data-dd-day="2026-11-12"] .calEvent',{hasText:'Google 打合せ'}).getAttribute('data-dd-kind'),'google');
    await page.evaluate(()=>document.body.dispatchEvent(new Event('x')));
-   const light=await page.evaluate(()=>getComputedStyle(document.querySelector('#ddCalendar [data-dd-day="2026-11-12"] .calEvent')).backgroundColor);
+   const light=await page.evaluate(()=>getComputedStyle([...document.querySelectorAll('#ddCalendar [data-dd-day="2026-11-12"] .calEvent')].find(x=>x.textContent.includes('Google 打合せ'))).backgroundColor);
    await page.locator('#ddThemes button[data-theme="dark"]').click();
-   const dark=await page.evaluate(()=>getComputedStyle(document.querySelector('#ddCalendar [data-dd-day="2026-11-12"] .calEvent')).backgroundColor);assert.notEqual(light,dark,'tags follow the theme');
+   const dark=await page.evaluate(()=>getComputedStyle([...document.querySelectorAll('#ddCalendar [data-dd-day="2026-11-12"] .calEvent')].find(x=>x.textContent.includes('Google 打合せ'))).backgroundColor);assert.notEqual(light,dark,'tags follow the theme');
    await page.locator('#ddThemes button[data-theme="blue"]').click();
   }
   // 3) 開く and 本地にコピー are the same small button
@@ -63,6 +63,24 @@ const pick=(page,sel)=>page.locator(sel).evaluateAll(els=>els.map(e=>{const c=ge
   assert.equal(await page.locator('#ddCalendar [data-dd-event="x4"]').count(),0,'still gone after a reload');
   assert.deepEqual((await rowsOf()).map(r=>r.id),['x2'],'the other duplicate stays reviewable until deleted');
   if(process.env.SHOT&&width>800){await page.locator('#calendarReview').uncheck();await go('2026-11-05');await page.screenshot({path:process.env.SHOT+'/calendar-1105-normal.png',fullPage:true});await page.locator('#calendarReview').check();await go('2026-11-05');await page.screenshot({path:process.env.SHOT+'/calendar-1105-review-on.png',fullPage:true});await go('2026-11-28');await page.screenshot({path:process.env.SHOT+'/calendar-1128-review-on.png',fullPage:true});}
+  // 7) t82u/t83u: the same job a day apart is shown once (the 帳票 row); unrelated rows stay; also for existing rows and a 本地にコピー
+  await page.locator('#calendarReview').uncheck();
+  await go('2026-11-18');assert.deepEqual((await rowsOf()).map(r=>r.id),[],'Google 合同会社YMD (11/18) is hidden by its 請求書 on 11/19');
+  if(process.env.SHOT_T82&&width>800)await page.screenshot({path:process.env.SHOT_T82+'/calendar-1118-after-'+width+'.png'});
+  await go('2026-11-19');assert.deepEqual((await rowsOf()).map(r=>r.id).sort(),['i1','y1'],'the 請求書 and the unrelated 岩崎 公子 event stay');
+  await go('2026-11-12');assert.deepEqual((await rowsOf()).map(r=>r.id),['o1'],'受注 紙園設計 (11/12) is hidden by the separately made 請求書');
+  await go('2026-11-13');assert.deepEqual((await rowsOf()).map(r=>[r.id,r.tag]),[['si','請求書']]);
+  if(width>800){for(const d of ['2026-11-12','2026-11-18'])assert.equal(await page.locator(`#ddCalendar [data-dd-day="${d}"] .calEvent`,{hasText:/YMD|紙園/}).count(),0,d+' month cell shows no duplicate chip');
+   assert.equal(await page.locator('#ddCalendar [data-dd-day="2026-11-19"] .calEvent',{hasText:'YMD'}).count(),1);}
+  await page.locator('#calendarReview').check();await go('2026-11-18');
+  assert.match(await page.locator('#ddCalendar .dd-day-list').innerText(),/帳票の日程と重複（Google）/);
+  await go('2026-11-12');assert.match(await page.locator('#ddCalendar .dd-day-list').innerText(),/請求書・領収書の日程と重複（受注）/);
+  // a 本地にコピー copy of the Google event: hidden the same way (the original stays hidden as copied)
+  await page.evaluate(()=>bizCopyGoogleEventsToLocal(['y2']));await page.locator('#calendarReview').uncheck();await go('2026-11-18');
+  assert.deepEqual((await rowsOf()).map(r=>r.id),[],'the 本地 copy of the duplicate is not shown either');
+  const kept=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsukinowa_business_v1')).calendar.filter(e=>['y2','so'].includes(e.id)||e.copyOf==='y2').map(e=>[e.id===e.copyOf?'':e.copyOf?'copy':e.id,!!e.dismissedAt,!!e.deletedAt]));
+  assert.deepEqual(kept.sort(),[['copy',false,false],['so',false,false],['y2',false,false]],'display only: rows are kept and nothing is flagged');
+  if(process.env.SHOT_T82&&width>800){await go('2026-11-19');await page.screenshot({path:process.env.SHOT_T82+'/calendar-nov-after-'+width+'.png'});}
   assert.deepEqual(errors,[]);
   await page.close();
  }

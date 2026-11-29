@@ -3992,14 +3992,16 @@ function bizCalendarReviewReason(e, documents){
   }
   return '';
 }
-// A Google event that is the same job as a registered 帳票/見積 event is shown once: the registered one. Display only (nothing is
-// linked, written or deleted); the Google row stays in 非表示・要確認. Ambiguous matches keep both rows.
+// A Google event (or its 本地にコピー copy) that is the same job as a registered 帳票/見積 event is shown once: the registered one,
+// also when the 請求書 is dated a day or two later; a 見積 受注 schedule that duplicates a separately made 請求書 is hidden the same
+// way (rule: TsukinowaBusiness.calendarDuplicates). Display only (nothing
+// is linked, written or deleted); the hidden row stays in 非表示・要確認. Ambiguous matches keep both rows.
 function bizCalendarDuplicates(documents=bizCalendarDocumentStates()){
   return TsukinowaBusiness.calendarDuplicates(bizState.calendar.filter(e=>!e.deletedAt),row=>!bizCalendarReviewReason(row,documents));
 }
 // Why a row is in 非表示・要確認 ('' = shown normally).
 function bizCalendarHiddenReason(e,documents=bizCalendarDocumentStates(),duplicates=bizCalendarDuplicates(documents)){
-  return bizCalendarReviewReason(e,documents)||(duplicates.has(e.id)?'帳票の日程と重複（Google）':'');
+  return bizCalendarReviewReason(e,documents)||(duplicates.has(e.id)?(e.source==='local'?'帳票の日程と重複（Googleからの本地コピー）':bizCalendarSource(e)==='system'?'請求書・領収書の日程と重複（受注）':'帳票の日程と重複（Google）'):'');
 }
 // Rows whose document is definitively inactive (無効・取消・重複・訂正済) or whose Google event was cancelled are not shown at all,
 // not even in 非表示・要確認. Display only: the calendar row and the document stay stored (保存帳票 keeps the voided document).
