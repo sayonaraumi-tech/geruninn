@@ -61,7 +61,7 @@ const business={estimates:[],projects:[],calendar:[google,system],audit:[],expen
  assert.equal(await page.locator('#ddCalendar img').count(),0);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('#ddCalendar b')].some(b=>b.textContent==='太字')),false);assert.equal(await page.evaluate(()=>window.__xss),undefined);
  assert.match(await page.locator('#ddCalendar [data-dd-event]').first().innerText(),/<img src=x/);
   // Delete (soft): the record stays in storage
- await page.locator('#ddCalendar [data-dd-day="2026-12-03"]').click();await page.locator('#ddCalendar [data-dd-edit="'+local.id+'"]').click();await page.locator('#ddLeDelete').click();
+ await page.locator('#ddCalendar [data-dd-day="2026-12-03"]').click();await page.locator('#ddCalendar [data-dd-edit="'+local.id+'"]').click();await page.locator('#ddLeDelete').click();await page.locator('#ddCalDelete[open] [data-dd-del-ok]').click();
  local=(await stored()).find(e=>e.id===local.id);assert.ok(local.deletedAt);assert.equal(await page.locator('#ddCalendar [data-dd-event="'+local.id+'"]').count(),0);
  // Push toggle while Google is not connected: saved now, marked for Google, nothing sent
  await page.locator(newButton).click();await page.fill('#ddLeDate','2026-12-10');await page.fill('#ddLeTitle','Google連携テスト');await page.check('#ddLePush');await page.locator('#ddLeSave').click();

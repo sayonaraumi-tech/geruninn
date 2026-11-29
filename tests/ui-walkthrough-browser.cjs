@@ -1,4 +1,4 @@
-// Interaction walkthrough (local mode, synthetic fixture): on every page, at 1440 and 390, click every visible button / menu /
+// Interaction walkthrough (local mode, synthetic fixture): on every page, at 1440, 1024 and 390, click every visible button / menu /
 // checkbox and change every select, then do the same one level inside each dialog that opens. A control "works" when it produces
 // an observable effect: DOM change, a native dialog (confirm/prompt are CANCELLED so nothing is written), a file chooser, a
 // download, a page change, a new window, or (form fields) a changed value. Fails on dead controls and page errors.
@@ -11,7 +11,7 @@ const PAGES=['dashboard','calendar','estimates','chohyo','savedDocs','sales','ex
  const server=F.serve(root);await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await F.chromium.launch({headless:true});
  const report={},dead=[],errors=[];
  try{
-  for(const width of [1440,390])for(const target of PAGES){
+  for(const width of [1440,1024,390])for(const target of PAGES){
    const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block',isMobile:width<=500,hasTouch:width<=500});const st=W.track(page);
    await page.route('https://**/*',r=>r.fulfill({body:''}));await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
    await page.clock.setFixedTime(new Date('2026-11-28T03:00:00Z'));
@@ -24,5 +24,5 @@ const PAGES=['dashboard','calendar','estimates','chohyo','savedDocs','sales','ex
  if(out){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'walkthrough-local.json'),JSON.stringify({report,dead,errors},null,1));}
  if(dead.length)console.log('NO EFFECT:\n'+dead.join('\n'));if(errors.length)console.log('PAGE ERRORS:\n'+errors.join('\n'));
  assert.deepEqual(errors,[],'no page errors');assert.deepEqual(dead,[],'every control does something');
- console.log('PASS walkthrough (local): every control on 9 pages at 1440 and 390 has an effect, no page errors');
+ console.log('PASS walkthrough (local): every control on 9 pages at 1440, 1024 and 390 has an effect, no page errors');
 })().catch(e=>{console.error(e.message||e);process.exit(1);});

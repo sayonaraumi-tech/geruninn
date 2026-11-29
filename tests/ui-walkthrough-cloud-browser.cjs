@@ -1,5 +1,5 @@
 // Cloud mode (real Firestore emulator; only Authentication is a test adapter): ホーム 入金確認 flow in place, then the interaction
-// walkthrough of every control on 9 pages at 1440 and 390 as admin. Run via firebase emulators:exec.
+// walkthrough of every control on 9 pages at 1440, 1024 and 390 as admin. Run via firebase emulators:exec.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
 const root=path.join(__dirname,'..');
@@ -43,6 +43,18 @@ const PAGES=process.env.WALK_PAGES?process.env.WALK_PAGES.split(','):['dashboard
   assert.equal(await desk.evaluate(()=>document.querySelector('.app-page.active').id),'pageDashboard');
   if(out)await desk.screenshot({path:path.join(out,'cloud-home-after-payment.png')});
   console.log('PASS cloud: ホーム 入金確認 opens 入金登録 in place, prefilled, saved, row → 入金済');
+  // 対象売上 switched after the amount was prefilled (or a typo): an amount above the open amount is refused before it reaches the
+  // outbox, so it cannot become a refused command that holds every later write (正式保存 included)
+  await desk.locator('#ddRecentSales tbody tr',{hasText:'クラウド山田様'}).locator('[data-dd-sale-pay]').click();
+  assert.equal(Number(await desk.locator('#paymentAmount').inputValue()),55000);
+  await desk.locator('#paymentAmount').fill('55001');const n0=dst.msgs.length;
+  await desk.locator('#paymentSubmit').click();
+  await desk.waitForFunction(()=>!document.getElementById('paymentSubmit').disabled);
+  assert.match(dst.msgs.slice(n0).join('\n'),/未収金額を超える入金です/);
+  assert.equal(await desk.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().filter(x=>x.command.type==='payment').length),0,'nothing queued');
+  assert(await desk.locator('#ddPark_payment').isVisible(),'the dialog stays open to correct the amount');
+  await desk.locator('#paymentAmount').fill('');await desk.evaluate(()=>document.getElementById('ddPark_payment').close());
+  console.log('PASS cloud: 入金登録 above the open amount is refused in the app (nothing queued, later saves are not held)');
   // 支出・現金 → 台帳・現金帳・学習ルール → 訂正 opens the 支出登録 dialog filled with that expense (desktop)
   await desk.evaluate(()=>bizSwitchPage('expenses'));await desk.locator('#ddExpenseLedgerOpen').click();
   await desk.locator('#ddPark_expenseLedger button',{hasText:'訂正'}).first().click();
@@ -51,7 +63,7 @@ const PAGES=process.env.WALK_PAGES?process.env.WALK_PAGES.split(','):['dashboard
   if(out)await desk.screenshot({path:path.join(out,'cloud-expense-correction-dialog.png')});
   await desk.locator('#ddPark_expenseForm [data-park-close]').click();
   console.log('PASS cloud: 支出台帳 訂正 opens the 支出登録 dialog prefilled');
-  for(const [width,dev] of [[1440,{p:desk,st:dst}],[390,await device('admin',390)]]){
+  for(const [width,dev] of [[1440,{p:desk,st:dst}],[1024,await device('admin',1024)],[390,await device('admin',390)]]){
    for(const target of PAGES){await dev.p.evaluate(t=>bizSwitchPage(t),target);if(out)await dev.p.screenshot({path:path.join(out,'cloud-'+width+'-'+target+'.png'),fullPage:true});const rows=await W.walk(dev.p,dev.st,target,width,dead);report[width+' '+target]=rows;console.log(`cloud ${width} ${target}: ${rows.length} controls exercised`);}
    errors.push(...dev.st.errors.map(e=>width+': '+e));
   }
@@ -59,5 +71,5 @@ const PAGES=process.env.WALK_PAGES?process.env.WALK_PAGES.split(','):['dashboard
  if(out)fs.writeFileSync(path.join(out,'walkthrough-cloud.json'),JSON.stringify({report,dead,errors},null,1));
  if(dead.length)console.log('NO EFFECT:\n'+dead.join('\n'));if(errors.length)console.log('PAGE ERRORS:\n'+errors.join('\n'));
  assert.deepEqual(errors,[]);assert.deepEqual(dead,[]);
- console.log('PASS walkthrough (cloud): every control on 9 pages at 1440 and 390 has an effect, no page errors');
+ console.log('PASS walkthrough (cloud): every control on 9 pages at 1440, 1024 and 390 has an effect, no page errors');
 })().catch(e=>{console.error(e);process.exit(1);});

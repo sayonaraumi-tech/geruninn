@@ -129,3 +129,32 @@ test('dismiss: staff cannot; local events are deleted the normal way; an entry w
  rows.set(key.replace('/calendarLinks/'+g2.id,'/sales/sale_live'),{revision:2,payload:{id:'sale_live',amount:1000,documentStatus:'void'}});
  await exec({type:'calendarDismiss',id:g2.id});assert.ok(list('calendarLinks').find(r=>r.id===g2.id).dismissedAt,'a voided sale no longer blocks');
 });
+
+// t85u 日程の削除: Google / 受注 events can be deleted (dismissedAt), 請求書 / 領収書 events are refused at the logic level.
+test('delete: a 請求書 or 領収書 event is refused (also a 受注 row that has been invoiced); nothing is written',async()=>{
+ const {exec,list,rows}=await harness('admin');
+ const put=(id,payload)=>rows.set('companies/tsukinowa/calendarLinks/'+id,{revision:1,payload:{id,source:'google',date:'2026-11-13',start:'2026-11-13',end:'2026-11-14',title:id,...payload}});
+ put('inv',{linkedInvoiceId:'doc_inv',documentId:'doc_inv',status:'請求済'});
+ put('rec',{linkedReceiptId:'doc_rec',documentId:'doc_rec',status:'領収済'});
+ put('cash',{receiptSaleId:'sale_x'});
+ put('ordinv',{linkedEstimateId:'est1',projectId:'prj1',linkedInvoiceId:'doc_y'});
+ const before=JSON.stringify([...rows]);
+ for(const id of ['inv','rec','cash','ordinv'])await assert.rejects(exec({type:'calendarDismiss',id,reason:'日程から削除（請求書）'}),/請求書・領収書の日程は削除できません/,id);
+ assert.equal(JSON.stringify([...rows]),before,'no row written');
+ assert.ok(['inv','rec','cash','ordinv'].every(id=>!list('calendarLinks').find(r=>r.id===id).dismissedAt));
+});
+test('delete: a 受注 schedule is dismissed without touching the 見積/案件; if a 請求書 is later made from that 見積 the event shows again',async()=>{
+ const {exec,list,rows}=await harness('admin');
+ rows.set('companies/tsukinowa/calendarLinks/ord',{revision:1,payload:{id:'ord',source:'google',linkedEstimateId:'est1',estimateId:'est1',projectId:'prj1',date:'2026-11-12',title:'紙園｜クロス張替｜¥200,000｜施工予定'}});
+ rows.set('companies/tsukinowa/estimates/est1',{revision:3,payload:{id:'est1',status:'受注',calendarEventId:'ord'}});
+ const est=JSON.stringify(rows.get('companies/tsukinowa/estimates/est1'));
+ await exec({type:'calendarDismiss',id:'ord',reason:'日程から削除（帳票・受注）'});
+ const row=list('calendarLinks').find(r=>r.id==='ord');assert.ok(row.dismissedAt);assert.equal(B.calendarDismissed(row),true);
+ assert.equal(JSON.stringify(rows.get('companies/tsukinowa/estimates/est1')),est,'見積 unchanged');
+ // the 請求書 made from that 見積 updates the same row: it is a 請求書 event now, which cannot be deleted, so it is shown again
+ assert.equal(B.calendarDismissed({...row,linkedInvoiceId:'doc_z'}),false);
+ // a Google event deleted from 日程, or a row deleted from 非表示・要確認, stays dismissed whatever happens to it later
+ assert.equal(B.calendarDismissed({dismissedAt:'x',dismissReason:'日程から削除（Google）'}),true);
+ assert.equal(B.calendarDismissed({dismissedAt:'x',dismissReason:'非表示・要確認から削除（帳票状態を要確認）',linkedInvoiceId:'d'}),true);
+ assert.equal(B.isDocumentCalendarRow({linkedEstimateId:'e'}),false);assert.equal(B.isDocumentCalendarRow({linkedReceiptId:'r'}),true);
+});

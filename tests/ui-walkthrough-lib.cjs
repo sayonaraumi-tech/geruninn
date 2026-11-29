@@ -9,9 +9,10 @@ function track(page){
 }
 async function observe(page){await page.evaluate(()=>{if(window.__mutObs)return;window.__mut=0;window.__mutObs=new MutationObserver(m=>{window.__mut+=m.length;});window.__mutObs.observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true});});}
 const SEL='button,summary,select,input[type=checkbox],a.biz-btn';
-// list visible controls in scope (excluding navigation, theme switches and the dialog close buttons)
+// list visible controls in scope (excluding navigation, theme switches, the dialog close buttons and the 削除する confirm button
+// [data-wk-destructive], which is the in-app equivalent of accepting a native confirm: the walkthrough cancels both, so it writes nothing)
 const list=(page,scope)=>page.evaluate(([scope,SEL])=>{document.querySelectorAll('[data-wk^="'+scope+'"]').forEach(e=>{delete e.dataset.wk;});const s=scope==='page'?document.querySelector('.app-page.active'):document.querySelector('dialog[open]');if(!s)return [];
- return [...s.querySelectorAll(SEL)].filter(e=>e.getClientRects().length&&e.checkVisibility({checkVisibilityCSS:true})&&(()=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1;})()&&!e.disabled&&!e.closest('#appNav,#ddThemes,.dd-theme,[data-park-close]')&&!(e.matches('[data-park-close]'))&&getComputedStyle(e).visibility!=='hidden').map((e,i)=>{e.dataset.wk=scope+i;return {k:scope+i,tag:e.tagName,label:(e.innerText||e.getAttribute('aria-label')||e.title||e.id||e.name||'').replace(/\s+/g,' ').trim().slice(0,40),id:e.id}});},[scope,SEL]);
+ return [...s.querySelectorAll(SEL)].filter(e=>e.getClientRects().length&&e.checkVisibility({checkVisibilityCSS:true})&&(()=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1;})()&&!e.disabled&&!e.closest('#appNav,#ddThemes,.dd-theme,[data-park-close],[data-wk-destructive]')&&!(e.matches('[data-park-close]'))&&getComputedStyle(e).visibility!=='hidden').map((e,i)=>{e.dataset.wk=scope+i;return {k:scope+i,tag:e.tagName,label:(e.innerText||e.getAttribute('aria-label')||e.title||e.id||e.name||'').replace(/\s+/g,' ').trim().slice(0,40),id:e.id}});},[scope,SEL]);
 async function fire(page,st,c){
  const before={mut:await page.evaluate(()=>window.__mut),native:st.native,chooser:st.chooser,download:st.download,popup:st.popup,active:await page.evaluate(()=>document.querySelector('.app-page.active')?.id),scroll:await page.evaluate(()=>window.scrollY),vals:await page.evaluate(()=>[...document.querySelectorAll('.app-page.active input,.app-page.active select,.app-page.active textarea,dialog[open] input,dialog[open] select,dialog[open] textarea')].map(e=>e.type==='checkbox'?e.checked:e.value).join('\u0001')),dlg:await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join())};
  const loc=page.locator(`[data-wk="${c.k}"]`);
@@ -38,7 +39,12 @@ async function walk(page,st,target,width,dead){
     const rows=[];const pageId=await page.evaluate(()=>document.querySelector('.app-page.active').id);const first=await list(page,'page'),total=first.length;if(process.env.WALK_DEBUG)console.log('LIST',width,target,first.map(x=>x.label).join(' | '));
  for(let i=0;i<total;i++){
   await reset(page,target,pageId);const fresh=await list(page,'page');if(i>=fresh.length){rows.push(['(list shrank)','—']);break;}const c=fresh[i];
+  const queued=()=>page.evaluate(()=>window.TsukinowaBusinessUI?.isEnabled?.()?(window.TsukinowaBusinessUI.getSync?.()?.getQueue?.()?.length||0):0).catch(()=>0);
+  const q0=await queued();
   let fx=await fire(page,st,c);
+  // cloud: let a write queued by this control finish syncing before the next control (a second click on a save that is still
+  // queued is deduplicated by design and would look like a dead button)
+  if(await queued()>q0)await page.waitForFunction(n=>(window.TsukinowaBusinessUI.getSync?.()?.getQueue?.()?.length||0)<=n,q0,{timeout:8000}).catch(()=>{});
   // cloud snapshots can re-render a list between listing and clicking: list again and retry once
   if(/CLICK-FAILED/.test(fx)){await page.waitForTimeout(700);await reset(page,target,pageId);const again=(await list(page,'page'))[i];if(again&&again.label===c.label)fx=await fire(page,st,again);}
   rows.push([c.label||c.tag,fx]);
@@ -47,6 +53,7 @@ async function walk(page,st,target,width,dead){
    const inner=await list(page,'dlg');
    for(const d of inner.slice(0,25)){if(!(await page.locator(`[data-wk="${d.k}"]`).count())||!(await page.locator(`[data-wk="${d.k}"]`).isVisible()))continue;const f2=await fire(page,st,d);rows.push(['  ↳ '+(d.label||d.tag),f2]);if(f2==='NO-EFFECT'&&!QUIET[d.label])dead.push(`${width} ${target} [${c.label}] › ${d.label}`);if(!(await page.locator('dialog[open]').count()))break;}
   }
+  if(fx==='NO-EFFECT'&&process.env.WALK_DEBUG)console.log('DEAD-STATE',c.label,JSON.stringify(await page.evaluate(()=>({q:window.TsukinowaBusinessUI?.getSync?.()?.getQueue?.().map(x=>[x.command.type,x.blocked,x.error,x.command.saleId||x.command.documentId||'']),btn:[...document.querySelectorAll('[data-formal-edit]')].map(b=>b.textContent+':'+b.disabled)}))));
   if(fx==='NO-EFFECT'&&!QUIET[c.label])dead.push(`${width} ${target} ${c.label||c.tag}`);
   if(/CLICK-FAILED/.test(fx))dead.push(`${width} ${target} ${c.label} ${fx}`);
  }
