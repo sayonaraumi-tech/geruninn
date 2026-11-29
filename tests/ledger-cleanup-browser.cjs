@@ -23,6 +23,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  try{
  for(const width of [390,1280]){
  await env.clearFirestore();const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.type()==='confirm'?d.accept():d.dismiss());await page.route('https://**/*',r=>r.fulfill({body:''}));await page.goto(base);await page.waitForFunction(()=>document.getElementById('cloudStatus').textContent==='未ログイン');
+await require("./legacy-ui.cjs").showParked(page);
  await page.locator('#bizCloudAccountButton').click();await page.locator('#cloudEmail').fill('admin@example.com');await page.locator('#cloudPassword').fill('password');await page.locator('#cloudLogin').click();await page.waitForFunction(()=>document.getElementById('coreSyncStatus').textContent==='クラウド同期済');await page.getByRole('button',{name:'閉じる',exact:true}).click();
  await page.evaluate(async()=>{
   const service=TsukinowaBusinessUI.getSync().service,execute=cmd=>service.execute({...cmd,operationId:crypto.randomUUID()}),snapshot=id=>({documentId:id,docType:'invoice',customerName:'顧客,"CSV"',invoiceDate:'2026-10-01',salesDate:'2026-10-01',items:[{content:'工事 '+id,qty:1,price:1000}],paymentMethod:'銀行振込'});

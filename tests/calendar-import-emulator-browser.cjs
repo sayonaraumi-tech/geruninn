@@ -22,7 +22,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  // Google: 45 events over 2025-01 … 2026-10 (3 pages worth would be too slow; 2 pages), event "gev5" also exists in Firestore under a legacy id.
  const google=Array.from({length:45},(_,n)=>{const month=1+n%22,y=2025+Math.floor((month-1)/12),m=((month-1)%12)+1,date=`${y}-${String(m).padStart(2,'0')}-${String(10+n%15).padStart(2,'0')}`;return {id:'gev'+n,summary:'試験顧客'+n+'｜クロス張替｜'+(10000+n),start:{date},end:{date},updated:'2026-11-01T00:00:00Z'};});
  let tombstone=false;const requests=[],alerts=[];
- const ctx=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'}),p=await ctx.newPage();
+ const ctx=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'}),p=await ctx.newPage();await require("./legacy-ui.cjs").showParked(p);
  p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>{if(d.type()==='alert')alerts.push(d.message());d.type()==='confirm'?d.accept():d.type()==='prompt'?d.accept(''):d.dismiss();});
  await p.route('https://**/*',r=>r.fulfill({body:''}));
  await p.route('https://accounts.google.com/**',r=>r.fulfill({contentType:'text/javascript',body:`window.google={accounts:{oauth2:{hasGrantedAllScopes:(r,...s)=>s.every(x=>r.scope.split(' ').includes(x)),initTokenClient:config=>({requestAccessToken(){this.callback({access_token:'test-token',expires_in:3600,scope:config.scope})}})}}};`}));
