@@ -1,5 +1,5 @@
 // Cloud mode (real Firestore emulator; only Authentication is a test adapter): ホーム 入金確認 flow in place, then the interaction
-// walkthrough of every control on 9 pages at 1440 and 390 as admin. Run via firebase emulators:exec.
+// walkthrough of every control on 9 pages at 1440, 1024 and 390 as admin. Run via firebase emulators:exec.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
 const root=path.join(__dirname,'..');
@@ -51,7 +51,7 @@ const PAGES=process.env.WALK_PAGES?process.env.WALK_PAGES.split(','):['dashboard
   if(out)await desk.screenshot({path:path.join(out,'cloud-expense-correction-dialog.png')});
   await desk.locator('#ddPark_expenseForm [data-park-close]').click();
   console.log('PASS cloud: 支出台帳 訂正 opens the 支出登録 dialog prefilled');
-  for(const [width,dev] of [[1440,{p:desk,st:dst}],[390,await device('admin',390)]]){
+  for(const [width,dev] of [[1440,{p:desk,st:dst}],[1024,await device('admin',1024)],[390,await device('admin',390)]]){
    for(const target of PAGES){await dev.p.evaluate(t=>bizSwitchPage(t),target);if(out)await dev.p.screenshot({path:path.join(out,'cloud-'+width+'-'+target+'.png'),fullPage:true});const rows=await W.walk(dev.p,dev.st,target,width,dead);report[width+' '+target]=rows;console.log(`cloud ${width} ${target}: ${rows.length} controls exercised`);}
    errors.push(...dev.st.errors.map(e=>width+': '+e));
   }
@@ -59,5 +59,5 @@ const PAGES=process.env.WALK_PAGES?process.env.WALK_PAGES.split(','):['dashboard
  if(out)fs.writeFileSync(path.join(out,'walkthrough-cloud.json'),JSON.stringify({report,dead,errors},null,1));
  if(dead.length)console.log('NO EFFECT:\n'+dead.join('\n'));if(errors.length)console.log('PAGE ERRORS:\n'+errors.join('\n'));
  assert.deepEqual(errors,[]);assert.deepEqual(dead,[]);
- console.log('PASS walkthrough (cloud): every control on 9 pages at 1440 and 390 has an effect, no page errors');
+ console.log('PASS walkthrough (cloud): every control on 9 pages at 1440, 1024 and 390 has an effect, no page errors');
 })().catch(e=>{console.error(e);process.exit(1);});
