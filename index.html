@@ -1298,6 +1298,8 @@ body.dd small.register-note.dd-only{display:block!important}
 .sale-entry-options{display:grid;gap:8px;margin:12px 0}
 .sale-entry-options .biz-btn{width:100%;text-align:left}
 #pageCalendar .cal-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+#pageCalendar .cal-import{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px}
+#pageCalendar .cal-import input{width:auto;font-size:11px;padding:3px 6px}
 #pageCalendar .cal-tools .cal-tool,body.dd #pageCalendar .cal-tools .cal-tool{font-size:11px;padding:4px 9px;min-height:0;height:auto;width:auto;font-weight:600}
 #pageCalendar .cal-review{font-size:12px;margin-right:auto}
 #ddCalendar .dd-day-add{font-size:12px;padding:2px 9px;min-height:0;line-height:1.4}
@@ -1417,7 +1419,7 @@ body.dd small.register-note.dd-only{display:block!important}
    <div class="biz-field"><label for="calendarMonth">対象月</label><input type="month" id="calendarMonth" onchange="renderCalendarEvents()"></div>
    <div class="biz-field span2"><label for="calendarKeyword">検索 / 絞り込み</label><input id="calendarKeyword" placeholder="例：小野田" oninput="renderCalendarEvents()"></div>
   </div>
-  <div class="biz-actions cal-tools"><label class="cal-review"><input id="calendarReview" type="checkbox" onchange="renderCalendarEvents()"> 非表示・要確認の日程</label><button class="biz-btn cal-tool" type="button" onclick="importOnodaFromCalendar()">小野田明細読込 → 請求書</button><button id="googleCalendarSync" class="biz-btn cal-tool" type="button" data-google onclick="bizGoogleSyncMonth()">Google日程を同期</button><button id="googleCalendarReconnect" class="biz-btn cal-tool primary" type="button" data-google hidden onclick="bizGoogleConnect()">Googleに再接続</button></div>
+  <div class="biz-actions cal-tools"><label class="cal-review"><input id="calendarReview" type="checkbox" onchange="renderCalendarEvents()"> 非表示・要確認の日程</label><button class="biz-btn cal-tool" type="button" onclick="importOnodaFromCalendar()">小野田明細読込 → 請求書</button><button id="googleCalendarSync" class="biz-btn cal-tool" type="button" data-google onclick="bizGoogleSyncMonth()">Google日程を同期</button><span class="cal-import" data-google><label>取込期間 <input type="month" id="calendarImportFrom"> 〜 <input type="month" id="calendarImportTo"></label><button id="googleCalendarImport" class="biz-btn cal-tool" type="button" onclick="bizGoogleImportRange()">期間をまとめて取込</button></span><button id="googleCalendarReconnect" class="biz-btn cal-tool primary" type="button" data-google hidden onclick="bizGoogleConnect()">Googleに再接続</button></div>
  </div>
 </div>
 
@@ -3104,7 +3106,7 @@ function bizMonth(d){return String(d||'').slice(0,7)}
 // Month selection is view state only: never persist or remove business records here.
 let bizCalendarObservedMonth='';
 function bizCalendarCheckMonth(){
-  const month=bizNowMonth(),el=document.getElementById('calendarMonth');
+  const month=bizNowMonth(),el=document.getElementById('calendarMonth');bizCalendarImportDefaults();
   if(el&&(!bizCalendarObservedMonth||bizCalendarObservedMonth!==month)){
     el.value=month;
     if(bizCalendarObservedMonth)document.getElementById('calendarKeyword').value='';
@@ -3466,6 +3468,26 @@ function bizGoogleMergeEvent(x){
   }
   bizState.calendar[i]=merged;return 'updated';
 }
+// One Google window → this system. IMPORT / UPSERT ONLY: nothing is ever deleted here. A Google tombstone only flags the kept
+// event (googleStatus 'cancelled'); events missing from the window stay exactly as they are.
+async function bizGoogleImportWindow(calendarId,timeMin,timeMax){
+  let pageToken='',all=[];
+  do{
+    const u=new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calendarId)+'/events');
+    for(const [k,v] of Object.entries({singleEvents:'true',orderBy:'startTime',maxResults:'2500',showDeleted:'true',timeMin,timeMax}))u.searchParams.set(k,v);
+    if(pageToken)u.searchParams.set('pageToken',pageToken);
+    const j=await bizGoogleFetch(u.toString());all.push(...(j.items||[]));pageToken=j.nextPageToken||'';
+  }while(pageToken);
+  // Request tombstones and retain linked formal records while excluding them from new monthly invoices.
+  for(const g of all.filter(g=>g.status==='cancelled'&&g.id)){
+    const old=bizState.calendar.find(e=>e.googleEventId===g.id&&(e.googleCalendarId||e.calendarId)===calendarId);
+    if(old)bizGoogleMergeEvent({...old,title:old.googleLatestTitle??old.title,description:old.googleOriginalDescription??old.description,googleStatus:'cancelled',updated:g.updated||new Date().toISOString()});
+  }
+  const normalized=all.filter(g=>g.status!=='cancelled'&&g.id&&g.start).map(g=>bizGoogleNormalizeEvent(g,calendarId));
+  const events=normalized.filter(e=>!bizShouldIgnoreCalendarEvent(e));let added=0,updated=0;
+  for(const e of events)bizGoogleMergeEvent(e)==='added'?added++:updated++;
+  return {added,updated,ignored:normalized.length-events.length};
+}
 async function bizGoogleSyncMonth(){
   if(bizGoogleSyncing||!bizGoogleEnabled())return;
   bizGoogleSyncing=true;
@@ -3475,32 +3497,48 @@ async function bizGoogleSyncMonth(){
     await bizGoogleEnsureToken();if(!bizGoogleCalendarsLoaded)await bizGoogleLoadCalendars(true);
     const calendarId=bizGoogleCalendarId;if(!calendarId)throw new Error('同期カレンダーを選択してください。');
     bizGoogleSetStatus('同期中…',true);
-    const {timeMin,timeMax}=bizGoogleMonthRange(month);let pageToken='',all=[];
-    do{
-      const u=new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calendarId)+'/events');
-      for(const [k,v] of Object.entries({singleEvents:'true',orderBy:'startTime',maxResults:'2500',showDeleted:'true',timeMin,timeMax}))u.searchParams.set(k,v);
-      if(pageToken)u.searchParams.set('pageToken',pageToken);
-      const j=await bizGoogleFetch(u.toString());all.push(...(j.items||[]));pageToken=j.nextPageToken||'';
-    }while(pageToken);
-    // Request tombstones and retain linked formal records while excluding them from new monthly invoices.
-    for(const g of all.filter(g=>g.status==='cancelled'&&g.id)){
-      const old=bizState.calendar.find(e=>e.googleEventId===g.id&&(e.googleCalendarId||e.calendarId)===calendarId);
-      if(old)bizGoogleMergeEvent({...old,title:old.googleLatestTitle??old.title,description:old.googleOriginalDescription??old.description,googleStatus:'cancelled',updated:g.updated||new Date().toISOString()});
-    }
-    const normalized=all.filter(g=>g.status!=='cancelled'&&g.id&&g.start).map(g=>bizGoogleNormalizeEvent(g,calendarId));
-    const events=normalized.filter(e=>!bizShouldIgnoreCalendarEvent(e));let added=0,updated=0;
-    for(const e of events)bizGoogleMergeEvent(e)==='added'?added++:updated++;
+    const {timeMin,timeMax}=bizGoogleMonthRange(month);
+    const {added,updated,ignored}=await bizGoogleImportWindow(calendarId,timeMin,timeMax);
     // Filtering only applies to incoming data. Never delete prior business records.
-    bizAudit('Google日程同期',`${month} 新規${added}・更新${updated}・除外${normalized.length-events.length}`);
+    bizAudit('Google日程同期',`${month} 新規${added}・更新${updated}・除外${ignored}`);
     bizPersist();renderCalendarEvents();
     const pending=bizState.calendar.filter(e=>e.googlePatchPending&&e.googleCalendarId===calendarId&&bizMonth(e.date)===month);
     for(const e of pending)await bizGooglePatchEvent(e);
     const failures=pending.filter(e=>e.googlePatchPending).length;
     bizGoogleSetStatus(failures?'反映待ち '+failures+'件':'同期済',!failures);
-    alert(`${month} のGoogle日程を同期しました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${normalized.length-events.length}件除外\n同期先: ${calendarId}`+(failures?`\n帳票の反映待ち ${failures}件。共有の編集権限を確認し、再同期してください。`:''));
+    alert(`${month} のGoogle日程を同期しました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${ignored}件除外\n同期先: ${calendarId}`+(failures?`\n帳票の反映待ち ${failures}件。共有の編集権限を確認し、再同期してください。`:''));
     bizOpenDeepLinkedEvent();
   }catch(e){bizGoogleSetStatus('Google反映待ち：'+e.message);alert('Google同期失敗：'+e.message+'（システム保存済み）');}
   finally{bizGoogleSyncing=false;if(syncButton)syncButton.disabled=false;bizGoogleRefreshAuthUI();}
+}
+// 過去（と先）の日程をまとめて取り込む: the same import-only path over a month range. Imported events are kept for good.
+const BIZ_GOOGLE_IMPORT_MAX_MONTHS=36;
+function bizAddMonths(month,n){const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1+n,1));return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0');}
+function bizCalendarImportDefaults(){
+  const from=document.getElementById('calendarImportFrom'),to=document.getElementById('calendarImportTo'),now=bizNowMonth();
+  if(from&&!from.value)from.value=bizAddMonths(now,-24);if(to&&!to.value)to.value=bizAddMonths(now,12);
+}
+async function bizGoogleImportRange(){
+  if(bizGoogleSyncing||!bizGoogleEnabled())return;
+  bizCalendarImportDefaults();
+  const from=document.getElementById('calendarImportFrom')?.value,to=document.getElementById('calendarImportTo')?.value;
+  const button=document.getElementById('googleCalendarImport');
+  try{
+    const first=bizGoogleMonthRange(from),last=bizGoogleMonthRange(to);
+    if(from>to)throw new Error('取込期間の開始月は終了月以前にしてください。');
+    const months=(Number(to.slice(0,4))-Number(from.slice(0,4)))*12+Number(to.slice(5))-Number(from.slice(5))+1;
+    if(months>BIZ_GOOGLE_IMPORT_MAX_MONTHS)throw new Error('一度に取り込めるのは'+BIZ_GOOGLE_IMPORT_MAX_MONTHS+'か月までです。期間を分けてください。');
+    if(!confirm(`${from} 〜 ${to}（${months}か月）のGoogle日程をこの日程ページに取り込みます。\n取り込んだ日程は削除されません（Googleで削除・変更しても残ります）。\n続けますか？`))return;
+    bizGoogleSyncing=true;if(button)button.disabled=true;
+    await bizGoogleEnsureToken();if(!bizGoogleCalendarsLoaded)await bizGoogleLoadCalendars(true);
+    const calendarId=bizGoogleCalendarId;if(!calendarId)throw new Error('同期カレンダーを選択してください。');
+    bizGoogleSetStatus('取込中…',true);
+    const {added,updated,ignored}=await bizGoogleImportWindow(calendarId,first.timeMin,last.timeMax);
+    bizAudit('Google日程取込',`${from}〜${to} 新規${added}・更新${updated}・除外${ignored}`);
+    bizPersist();renderCalendarEvents();bizGoogleSetStatus('取込済',true);
+    alert(`${from} 〜 ${to} のGoogle日程を取り込みました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${ignored}件除外\n取り込んだ日程は削除されません。クラウドへの保存は順に進みます（画面上部の「未同期」が0件になるまでお待ちください）。\n取込元: ${calendarId}`);
+  }catch(e){bizGoogleSetStatus('取込失敗：'+e.message);alert('Google日程の取込に失敗しました：'+e.message+'（すでに取り込んだ分は保存されます）');}
+  finally{bizGoogleSyncing=false;if(button)button.disabled=false;bizGoogleRefreshAuthUI();}
 }
 function bizGoogleSystemDescription(e,description=e.googleOriginalDescription??e.description??''){
   const base=String(description).replace(/\n?--- 月輪システム ---[\s\S]*?(?:--- 月輪システム終了 ---|$)/g,'').trim();
