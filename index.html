@@ -1439,6 +1439,13 @@ body.dd #ddSalesMetrics .biz-kpi::after,body.dd #ddExpenseMetrics .biz-kpi::afte
 body.dd #ddSalesList{margin-top:0}
 }
 /*==== end page:sales ====*/
+/*==== page:expense ====*/
+@media screen and (min-width:801px){
+/*== 支出・現金 ==*/
+body.dd #ddExpenseMetrics{margin-bottom:12px}
+body.dd #ddExpenseToolbar #ddExpenseMonth{min-width:150px}
+}
+/*==== end page:expense ====*/
 /*==== end pages ====*/
 </style>
 </head>
@@ -1538,7 +1545,7 @@ body.dd #ddSalesList{margin-top:0}
 </div>
 
 <div id="pageExpenses" class="biz-page app-page">
- <div class="biz-title"><div><h1>支出・現金</h1><div class="biz-muted">材料費・交通費は案件に無理に紐付けません。</div></div></div>
+ <div class="biz-title"><div><h1>支出・現金</h1><div class="biz-muted"><span class="dd-hide">材料費・交通費は案件に無理に紐付けません。</span><span class="dd-only">単票入力・同じ内容で再登録・CSV明細確認</span></div></div></div>
  <div class="biz-section"><div class="biz-section-head"><h2>支出登録</h2></div><div class="biz-form-grid"><div class="biz-field"><label>日付</label><input type="date" id="expDate"></div><div class="biz-field"><label>科目</label><select id="expCategory"><option>材料仕入</option><option>旅費交通費</option><option>外注費</option><option>給与</option><option>地代家賃</option><option>車両費</option><option>通信費</option><option>消耗品費</option><option>租税公課</option><option>その他</option></select></div><div class="biz-field"><label>支払方法</label><select id="expMethod"><option>現金</option><option>代表者立替（交通系IC）</option><option>法人カード決済</option><option>銀行振込</option><option>口座振替</option><option>その他</option></select></div><div class="biz-field"><label>金額</label><input type="number" id="expAmount"></div><div class="biz-field span2"><label>取引先</label><input id="expVendor"></div><div class="biz-field span2"><label>内容・備考</label><input id="expMemo" placeholder="駐車場、ゴミ処理、10月材料前払 等"></div><div class="biz-field"><label>&nbsp;</label><button class="biz-btn primary" style="width:100%" onclick="addExpense()">支出登録</button></div></div></div>
  <div class="biz-section expense-ledger"><div class="biz-section-head"><h2>支出台帳</h2><button type="button" class="biz-btn" id="expenseCsvExport" onclick="accountingExport('expenses')">CSV出力</button><input type="month" id="expenseMonth" onchange="renderExpenses()"></div><div class="biz-table-wrap"><table class="biz-table"><thead><tr><th>日付</th><th>科目</th><th>取引先</th><th>内容</th><th>方法</th><th class="biz-money">金額</th><th></th></tr></thead><tbody id="expenseRows"></tbody></table></div></div>
 </div>
@@ -4239,7 +4246,7 @@ function renderSalesMetrics(){
 }
 // ---------- 支出・現金: metric cards for the selected month (same register as the ledger/home) ----------
 function renderExpenseMetrics(){
- const box=$('ddExpenseMetrics');if(!box||!desktop())return;
+ const box=$('ddExpenseMetrics');if(!box||!desktop())return;renderExpenseList();
  const month=$('expenseMonth')?.value||bizNowMonth();let rows=[];
  try{rows=A_().expenseRegister(U_().homeData().expenses||[],month);}catch{}
  const by=re=>rows.filter(e=>re.test(String(e.paymentMethod||e.method||''))).reduce((n,e)=>n+(Number(e.amount)||0),0);
@@ -4342,7 +4349,8 @@ function showDesktopPreview(){
 // Structural pass: the design's page anatomy (header buttons, KPI row, list panels, dialogs) built from the existing data and handlers.
 // Sections that the design keeps off the page open in a dialog hosted by parkDialog(): the same nodes (same ids and handlers) are moved in
 // while the dialog is open and put back on close. Only desktop (>=801px) hides them; mobile keeps the previous layout.
-const SETUPS=[],HOOKS=[],parks=new Map();
+const SETUPS=[],HOOKS=[],parks=new Map(),ACT={};
+const act=name=>()=>ACT[name]?.();
 const tagPark=(...els)=>els.flat().filter(Boolean).forEach(e=>e.classList.add('dd-parked'));
 function parkDialog(key,title,resolve,opts={}){
  let p=parks.get(key);if(p)return p;
@@ -4438,6 +4446,51 @@ function renderSalesList(){
 }
 SETUPS.push(setupSales);
 // ==== end page:sales ====
+// ==== page:expense ====
+// ---------- 支出・現金: header (＋ 支出登録 / CSVインポート open dialogs), 3 KPIs, 支出一覧 (7 columns, 編集 / 同じ支出), CSV取込待ち; 台帳・現金帳 in a dialog ----------
+const expUi={};
+const sectionBy=(pageId,title)=>[...document.querySelectorAll('#'+pageId+' .biz-section')].find(s=>s.querySelector(':scope>.biz-section-head h2')?.textContent.trim().startsWith(title));
+function setupExpense(){
+ const page=$('pageExpenses');if(!page)return;
+
+ tagExpenseSections();
+ const formSection=sectionBy('pageExpenses','支出登録');
+ if(formSection&&!formSection.querySelector('.dd-only.dd-note')){const n=document.createElement('p');n.className='biz-muted dd-only dd-note';n.textContent='材料費・交通費は案件に無理に紐付けません。';formSection.querySelector(':scope>.biz-section-head')?.after(n);}
+ const form=parkDialog('expenseForm','支出登録',()=>[sectionBy('pageExpenses','支出登録')],{narrow:true});
+ const csv=parkDialog('expenseCsv','支出CSV取込',()=>[sectionBy('pageExpenses','支出CSV取込')],{narrow:true});
+ const ledger=parkDialog('expenseLedger','支出台帳・学習ルール・現金帳',()=>['支出台帳','支出科目の学習ルール','現金帳'].map(t=>sectionBy('pageExpenses',t)));
+ expUi.form=form;
+ const box=$('ddExpenseMetrics');
+ const bar=ensure('ddExpenseToolbar','dd-toolbar-row',n=>box.after(n));
+ bar.innerHTML='<input type="month" id="ddExpenseMonth" aria-label="対象月"><button type="button" class="biz-btn" id="ddExpenseLedgerOpen">台帳・現金帳・学習ルール</button>';
+ bar.querySelector('#ddExpenseMonth').addEventListener('change',e=>{const m=$('expenseMonth');if(m&&e.target.value){m.value=e.target.value;window.renderExpenses?.();}});
+ bar.querySelector('#ddExpenseLedgerOpen').addEventListener('click',ledger.open);
+ ensure('ddExpenseList','',n=>bar.after(n)).addEventListener('click',e=>{
+  const b=e.target.closest('[data-dd-exp]');if(!b)return;const id=b.dataset.ddExpId,kind=b.dataset.ddExp;
+  if(kind==='edit'){window.accountingEditExpense?.(id);if(!document.querySelector('dialog[open]'))form.open();}
+  else if(kind==='same'){
+   const r=expUi.rows?.find(x=>(x.id||x.expenseId)===id);window.accountingResetExpenseForm?.({expenseDate:todayISO(),category:r?.category,paymentMethod:r?.paymentMethod||r?.method,vendor:r?.vendor,description:r?.description||r?.memo,amount:r?.amount,bankAccount:r?.bankAccount,receiptAttachmentRef:r?.receiptAttachmentRef});form.open();}
+  else if(kind==='cancel')window.deleteExpense?.(id);
+ });
+ // header buttons (wired in the shell through act()): ＋ 支出登録 starts a new expense in the dialog; CSVインポート opens the existing 支出CSV取込
+ ACT['expense-new']=()=>{window.accountingResetExpenseForm?.();form.open();};
+ ACT['expense-csv']=csv.open;
+ const add=window.addExpense;
+ if(typeof add==='function')window.addExpense=function(){const r=add.apply(this,arguments);Promise.resolve(r).then(()=>{if(!$('expAmount')?.value)form.close();},()=>{});return r;};
+}
+function tagExpenseSections(){for(const t of ['支出登録','支出CSV取込','支出台帳','支出科目の学習ルール','現金帳'])tagPark(sectionBy('pageExpenses',t));}
+function renderExpenseList(){
+ tagExpenseSections();
+ const box=$('ddExpenseList');if(!box||!desktop())return;
+ const m=$('expenseMonth')?.value||bizNowMonth();let rows=[];
+ try{rows=A_().expenseRegister(U_().homeData().expenses||[],m);}catch{}
+ expUi.rows=rows;
+ const status=e=>{const t=(A_().expenseStatus?A_().expenseStatus(e):'支払済');return tag(t,/^支払済( \/ 照合済)?$/.test(t)?'green':'');};
+ box.innerHTML='<section class="dd-panel"><h3>支出一覧</h3>'+dataTable(['日付','支払先','科目','支払方法','金額','状態','操作'],rows.slice().reverse().map(e=>{const id=esc(e.id||e.expenseId||'');return dataRow([[esc(e.expenseDate||e.date)],[esc(e.vendor||'—')],[esc(e.category||'')],[esc(e.paymentMethod||e.method||'')],[esc(yenS(e.amount)),'dd-right'],[status(e)]],'<div class="dd-btns"><button type="button" class="biz-btn" data-dd-exp="edit" data-dd-exp-id="'+id+'">編集</button><button type="button" class="biz-btn" data-dd-exp="same" data-dd-exp-id="'+id+'">同じ支出</button><button type="button" class="biz-btn danger" data-dd-exp="cancel" data-dd-exp-id="'+id+'">取消</button></div>');}).join(''),'対象月の支出はありません。')+'</section>';
+ const mi=$('ddExpenseMonth');if(mi)mi.value=m;
+}
+SETUPS.push(setupExpense);
+// ==== end page:expense ====
 // ---------- build ----------
  function build(){
   if(!$('bizNav')||document.body.classList.contains('dd'))return;
@@ -4447,7 +4500,7 @@ SETUPS.push(setupSales);
   for(const [k,label] of THEME_NAMES){const b=document.createElement('button');b.type='button';b.dataset.theme=k;b.textContent=label;b.addEventListener('click',()=>{try{localStorage.setItem(THEME_KEY,k)}catch{}applyTheme(k)});themes.append(b);}
   const sync=$('bizSyncState');if(sync)sync.before(crumb,themes);else top.append(crumb,themes);
   // Home
-  addHeaderActions('pageDashboard',[button('＋ 予定登録','',()=>{bizSwitchPage('calendar');openLocalEvent('');}),button('売上登録','',()=>{bizSwitchPage('sales');if(typeof openManualSale==='function')openManualSale();}),button('支出登録','',()=>{bizSwitchPage('expenses');scrollToEl('expDate')();}),button('＋ 帳票作成','primary',go('chohyo'))]);
+  addHeaderActions('pageDashboard',[button('＋ 予定登録','',()=>{bizSwitchPage('calendar');openLocalEvent('');}),button('売上登録','',()=>{bizSwitchPage('sales');if(typeof openManualSale==='function')openManualSale();}),button('支出登録','',()=>{bizSwitchPage('expenses');act('expense-new')();}),button('＋ 帳票作成','primary',go('chohyo'))]);
   const note=document.querySelector('#pageDashboard>p.biz-muted');
   if(note){const a=document.createElement('div');a.id='ddHomeAnalytics';a.className='dd-only';note.after(a);
    a.addEventListener('change',e=>{const k=e.target.dataset?.dd;if(!k)return;ui[k]=/^(compareMetric|compareMode)$/.test(k)?e.target.value:+e.target.value;renderHomeAnalytics();});
@@ -4469,7 +4522,7 @@ SETUPS.push(setupSales);
   document.querySelector('#pageSales>.biz-title>.biz-actions>button[onclick="openManualSale()"]')?.classList.add('dd-hide');
   addHeaderActions('pageSales',[button('＋ 売上登録','primary',()=>{if(typeof openManualSale==='function')openManualSale();})]);
   const salesRegister=document.querySelector('#pageSales>.sales-register');if(salesRegister)ensure('ddSalesMetrics','biz-grid dd-metrics3',n=>salesRegister.before(n));
-  addHeaderActions('pageExpenses',[button('＋ 支出登録','primary',scrollToEl('expDate')),button('CSVインポート','',()=>openFile('expenses','expenseFile'))]);
+  addHeaderActions('pageExpenses',[button('＋ 支出登録','primary',act('expense-new')),button('CSVインポート','',act('expense-csv'))]);
   const expFirst=document.querySelector('#pageExpenses>.biz-section');if(expFirst)ensure('ddExpenseMetrics','biz-grid dd-metrics3',n=>expFirst.before(n));
   addHeaderActions('pageBank',[button('銀行CSVインポート','primary',()=>openFile('bank','bankFile'))]);
   const bankFirst=document.querySelector('#pageBank>.biz-section');

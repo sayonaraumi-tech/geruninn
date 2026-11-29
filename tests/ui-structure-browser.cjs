@@ -57,6 +57,35 @@ pages.sales=async(page)=>{
  await closeDialogs(page);
  assert.equal(await business(page),before,'売上・入金 reads only');
 };
+// ---- 支出・現金 ----
+pages.expense=async(page)=>{
+ await page.evaluate(()=>bizSwitchPage('expenses'));
+ assert.deepEqual(await headerButtons(page),['＋ 支出登録','CSVインポート']);
+ assert.deepEqual(await visible(page,'#pageExpenses .biz-title .biz-muted'),['単票入力・同じ内容で再登録・CSV明細確認']);
+ assert.deepEqual(await visible(page,'#ddExpenseMetrics .biz-card h3'),['現金支出','法人カード','代表者立替']);
+ assert.deepEqual(await visible(page,'#ddExpenseList>section>h3'),['支出一覧']);
+ assert.deepEqual(await cols(page,'#ddExpenseList'),['日付','支払先','科目','支払方法','金額','状態','操作']);
+ assert.deepEqual(await page.locator('#ddExpenseList tbody tr:first-child td:last-child button').allInnerTexts(),['編集','同じ支出','取消']);
+ assert.equal(await page.locator('#ddExpenseList tbody tr').count(),3);
+ for(const sel of ['#expDate','#expenseFile','#expenseRows','#cashRows','#expenseCategoryRules','#cashAdjustAmount'])assert.equal(await page.locator(sel).isVisible(),false,sel+' is off the page');
+ const before=await business(page);
+ await page.locator('.app-page.active>.biz-title button',{hasText:'＋ 支出登録'}).click();
+ assert(await page.locator('#ddPark_expenseForm #expDate').isVisible(),'＋ 支出登録 opens the existing form');
+ for(const id of ['expCategory','expMethod','expVendor','expAmount','expMemo','expBankAccount','expAttachment','expenseLearnCategory'])assert.equal(await page.locator('#ddPark_expenseForm #'+id).count(),1,id);
+ assert(await page.locator('#ddPark_expenseForm button',{hasText:'支出登録'}).isVisible());
+ await closeDialogs(page);
+ // 同じ支出: prefilled as a NEW expense (date = today)
+ await page.locator('#ddExpenseList tbody tr',{hasText:'材料商店'}).locator('[data-dd-exp="same"]').click();
+ assert.equal(await page.locator('#ddPark_expenseForm #expVendor').inputValue(),'材料商店');assert.equal(await page.locator('#ddPark_expenseForm #expAmount').inputValue(),'24200');assert.equal(await page.locator('#ddPark_expenseForm #expDate').inputValue(),'2026-11-28');
+ await closeDialogs(page);
+ await page.locator('.app-page.active>.biz-title button',{hasText:'CSVインポート'}).click();
+ assert(await page.locator('#ddPark_expenseCsv #expenseFile').isVisible());assert(await page.locator('#ddPark_expenseCsv button',{hasText:'取込前確認'}).isVisible());
+ await closeDialogs(page);
+ await page.locator('#ddExpenseLedgerOpen').click();
+ for(const sel of ['#expenseRows','#expenseCsvExport','#cashRows','#cashAdjustAmount','#expenseMonth'])assert.equal(await page.locator('#ddPark_expenseLedger '+sel).count(),1,sel+' in 台帳 dialog');
+ await closeDialogs(page);
+ assert.equal(await business(page),before,'支出・現金 reads only');
+};
 (async()=>{
  const server=F.serve(root);await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await F.chromium.launch({headless:true});
  try{
