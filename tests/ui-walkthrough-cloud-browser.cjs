@@ -43,6 +43,18 @@ const PAGES=process.env.WALK_PAGES?process.env.WALK_PAGES.split(','):['dashboard
   assert.equal(await desk.evaluate(()=>document.querySelector('.app-page.active').id),'pageDashboard');
   if(out)await desk.screenshot({path:path.join(out,'cloud-home-after-payment.png')});
   console.log('PASS cloud: ホーム 入金確認 opens 入金登録 in place, prefilled, saved, row → 入金済');
+  // 対象売上 switched after the amount was prefilled (or a typo): an amount above the open amount is refused before it reaches the
+  // outbox, so it cannot become a refused command that holds every later write (正式保存 included)
+  await desk.locator('#ddRecentSales tbody tr',{hasText:'クラウド山田様'}).locator('[data-dd-sale-pay]').click();
+  assert.equal(Number(await desk.locator('#paymentAmount').inputValue()),55000);
+  await desk.locator('#paymentAmount').fill('55001');const n0=dst.msgs.length;
+  await desk.locator('#paymentSubmit').click();
+  await desk.waitForFunction(()=>!document.getElementById('paymentSubmit').disabled);
+  assert.match(dst.msgs.slice(n0).join('\n'),/未収金額を超える入金です/);
+  assert.equal(await desk.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().filter(x=>x.command.type==='payment').length),0,'nothing queued');
+  assert(await desk.locator('#ddPark_payment').isVisible(),'the dialog stays open to correct the amount');
+  await desk.locator('#paymentAmount').fill('');await desk.evaluate(()=>document.getElementById('ddPark_payment').close());
+  console.log('PASS cloud: 入金登録 above the open amount is refused in the app (nothing queued, later saves are not held)');
   // 支出・現金 → 台帳・現金帳・学習ルール → 訂正 opens the 支出登録 dialog filled with that expense (desktop)
   await desk.evaluate(()=>bizSwitchPage('expenses'));await desk.locator('#ddExpenseLedgerOpen').click();
   await desk.locator('#ddPark_expenseLedger button',{hasText:'訂正'}).first().click();

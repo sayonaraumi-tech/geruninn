@@ -181,6 +181,10 @@ async function registerPayment(value){
   if(!enabled){const sale=bizState.sales.find(s=>s.id===value.saleId);if(!sale||bizOutstanding(sale)<=0)throw Error('有効な未入金の対象売上を選択してください。');bizState.payments.push({...value,id:'pay_'+uuid(),date:value.paymentDate,confirmation:value.method==='現金'?'cash-received':'bank-confirmed',createdAt:new Date().toISOString()});bizAudit('入金登録',`${sale.customer} ${value.amount}円`);bizPersist();bizRefreshAll();return true;}
   if(!ready())return false;
   if(sync.getQueue().some(x=>x.command.type==='payment'&&x.command.saleId===value.saleId))throw Error('前の入金が未同期です。同期完了後に登録してください。');
+  // The server refuses a payment above the open amount, and a refused command holds every later write (正式保存 included) until it is
+  // resolved. Refuse it here before it reaches the outbox (e.g. 対象売上 switched after the amount was prefilled for another sale).
+  const target=(root.TsukinowaAccountingUI?.getData?.().sales||[]).find(s=>s.id===value.saleId);
+  if(target&&Number(value.amount)>bizOutstanding(target))throw Error('未収金額を超える入金です。既存入金を確認してください。');
   // Persist both IDs in the existing outbox before sending. Retries replay this command.
   if(!command({...value,type:'payment',paymentId:'pay_'+uuid(),operationId:uuid(),manualConfirmed:true}))return false;
   await sync.flush();return !sync.getQueue().some(x=>x.command.type==='payment'&&x.command.saleId===value.saleId);

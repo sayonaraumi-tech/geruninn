@@ -39,10 +39,12 @@ async function walk(page,st,target,width,dead){
     const rows=[];const pageId=await page.evaluate(()=>document.querySelector('.app-page.active').id);const first=await list(page,'page'),total=first.length;if(process.env.WALK_DEBUG)console.log('LIST',width,target,first.map(x=>x.label).join(' | '));
  for(let i=0;i<total;i++){
   await reset(page,target,pageId);const fresh=await list(page,'page');if(i>=fresh.length){rows.push(['(list shrank)','—']);break;}const c=fresh[i];
+  const queued=()=>page.evaluate(()=>window.TsukinowaBusinessUI?.isEnabled?.()?(window.TsukinowaBusinessUI.getSync?.()?.getQueue?.()?.length||0):0).catch(()=>0);
+  const q0=await queued();
   let fx=await fire(page,st,c);
-  // cloud: let a write started by this control finish syncing before the next control (a second click on a save that is still
+  // cloud: let a write queued by this control finish syncing before the next control (a second click on a save that is still
   // queued is deduplicated by design and would look like a dead button)
-  await page.waitForFunction(()=>!(window.TsukinowaBusinessUI?.isEnabled?.()&&window.TsukinowaBusinessUI.getSync?.()?.getQueue?.()?.length),null,{timeout:8000}).catch(()=>{});
+  if(await queued()>q0)await page.waitForFunction(n=>(window.TsukinowaBusinessUI.getSync?.()?.getQueue?.()?.length||0)<=n,q0,{timeout:8000}).catch(()=>{});
   // cloud snapshots can re-render a list between listing and clicking: list again and retry once
   if(/CLICK-FAILED/.test(fx)){await page.waitForTimeout(700);await reset(page,target,pageId);const again=(await list(page,'page'))[i];if(again&&again.label===c.label)fx=await fire(page,st,again);}
   rows.push([c.label||c.tag,fx]);
@@ -51,7 +53,7 @@ async function walk(page,st,target,width,dead){
    const inner=await list(page,'dlg');
    for(const d of inner.slice(0,25)){if(!(await page.locator(`[data-wk="${d.k}"]`).count())||!(await page.locator(`[data-wk="${d.k}"]`).isVisible()))continue;const f2=await fire(page,st,d);rows.push(['  ↳ '+(d.label||d.tag),f2]);if(f2==='NO-EFFECT'&&!QUIET[d.label])dead.push(`${width} ${target} [${c.label}] › ${d.label}`);if(!(await page.locator('dialog[open]').count()))break;}
   }
-  if(fx==='NO-EFFECT'&&process.env.WALK_DEBUG)console.log('DEAD-STATE',c.label,JSON.stringify(await page.evaluate(()=>({q:window.TsukinowaBusinessUI?.getSync?.()?.getQueue?.().map(x=>x.command.type),btn:[...document.querySelectorAll('[data-formal-edit]')].map(b=>b.textContent+':'+b.disabled)}))));
+  if(fx==='NO-EFFECT'&&process.env.WALK_DEBUG)console.log('DEAD-STATE',c.label,JSON.stringify(await page.evaluate(()=>({q:window.TsukinowaBusinessUI?.getSync?.()?.getQueue?.().map(x=>[x.command.type,x.blocked,x.error,x.command.saleId||x.command.documentId||'']),btn:[...document.querySelectorAll('[data-formal-edit]')].map(b=>b.textContent+':'+b.disabled)}))));
   if(fx==='NO-EFFECT'&&!QUIET[c.label])dead.push(`${width} ${target} ${c.label||c.tag}`);
   if(/CLICK-FAILED/.test(fx))dead.push(`${width} ${target} ${c.label} ${fx}`);
  }
