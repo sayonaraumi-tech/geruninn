@@ -4527,6 +4527,8 @@ function setupExpense(){
  bar.innerHTML='<input type="month" id="ddExpenseMonth" aria-label="対象月"><button type="button" class="biz-btn" id="ddExpenseLedgerOpen">台帳・現金帳・学習ルール</button>';
  bar.querySelector('#ddExpenseMonth').addEventListener('change',e=>{const m=$('expenseMonth');if(m&&e.target.value){m.value=e.target.value;window.renderExpenses?.();}});
  bar.querySelector('#ddExpenseLedgerOpen').addEventListener('click',ledger.open);
+ // 支出台帳 → 訂正 (inline accountingEditExpense) fills the 支出登録 form: on desktop show that form in its dialog instead of the hidden page form
+ document.addEventListener('click',e=>{const b=e.target.closest?.('button[onclick^="accountingEditExpense"]');if(!b||!desktop())return;ledger.close();form.open();$('expAmount')?.focus();});
  ensure('ddExpenseList','',n=>bar.after(n)).addEventListener('click',e=>{
   const b=e.target.closest('[data-dd-exp]');if(!b)return;const id=b.dataset.ddExpId,kind=b.dataset.ddExp;
   if(kind==='edit'){window.accountingEditExpense?.(id);if(!document.querySelector('dialog[open]'))form.open();}

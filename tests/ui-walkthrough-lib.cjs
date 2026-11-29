@@ -13,17 +13,19 @@ const SEL='button,summary,select,input[type=checkbox],a.biz-btn';
 const list=(page,scope)=>page.evaluate(([scope,SEL])=>{document.querySelectorAll('[data-wk^="'+scope+'"]').forEach(e=>{delete e.dataset.wk;});const s=scope==='page'?document.querySelector('.app-page.active'):document.querySelector('dialog[open]');if(!s)return [];
  return [...s.querySelectorAll(SEL)].filter(e=>e.getClientRects().length&&e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&(()=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1;})()&&!e.disabled&&!e.closest('#appNav,#ddThemes,.dd-theme,[data-park-close]')&&!(e.matches('[data-park-close]'))&&getComputedStyle(e).visibility!=='hidden').map((e,i)=>{e.dataset.wk=scope+i;return {k:scope+i,tag:e.tagName,label:(e.innerText||e.getAttribute('aria-label')||e.title||e.id||e.name||'').replace(/\s+/g,' ').trim().slice(0,40),id:e.id}});},[scope,SEL]);
 async function fire(page,st,c){
- const before={mut:await page.evaluate(()=>window.__mut),native:st.native,chooser:st.chooser,download:st.download,popup:st.popup,active:await page.evaluate(()=>document.querySelector('.app-page.active')?.id),dlg:await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join())};
+ const before={mut:await page.evaluate(()=>window.__mut),native:st.native,chooser:st.chooser,download:st.download,popup:st.popup,active:await page.evaluate(()=>document.querySelector('.app-page.active')?.id),scroll:await page.evaluate(()=>window.scrollY),vals:await page.evaluate(()=>[...document.querySelectorAll('.app-page.active input,.app-page.active select,.app-page.active textarea,dialog[open] input,dialog[open] select,dialog[open] textarea')].map(e=>e.type==='checkbox'?e.checked:e.value).join('\u0001')),dlg:await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join())};
  const loc=page.locator(`[data-wk="${c.k}"]`);
  const val=()=>loc.evaluate(e=>e.type==='checkbox'?String(e.checked):e.value).catch(()=>null);const v0=await val();
  try{
   if(c.tag==='SELECT'){const opts=await loc.evaluate(s=>[...s.options].map(o=>o.value));const cur=await loc.inputValue();const next=opts.find(v=>v!==cur&&v!=='')??opts.find(v=>v!==cur);if(next===undefined)return 'single-option';await loc.selectOption(next);}
-  else await loc.click({timeout:3000});
- }catch(e){return 'CLICK-FAILED '+e.message.split('\n')[0].slice(0,80);}
+  else{if(await loc.isDisabled())return 'disabled-now';await loc.click({timeout:3000});}
+ }catch(e){const why=(e.message.match(/(<[^>]{0,120}> (?:from <[^>]{0,80}> subtree )?intercepts pointer events|element is not (?:visible|enabled|stable)|element is outside of the viewport)/)||[''])[0];return 'CLICK-FAILED '+e.message.split('\n')[0].slice(0,60)+' '+why;}
  await page.waitForTimeout(120);
  const after={mut:await page.evaluate(()=>window.__mut),active:await page.evaluate(()=>document.querySelector('.app-page.active')?.id),dlg:await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join())};
  const fx=[];if(after.dlg!==before.dlg&&after.dlg)fx.push('dialog:'+after.dlg);if(st.native>before.native)fx.push('native-dialog「'+st.msgs.slice(before.native).join(' / ')+'」');if(st.chooser>before.chooser)fx.push('file-chooser');if(st.download>before.download)fx.push('download');if(st.popup>before.popup)fx.push('new-window');if(after.active!==before.active)fx.push('page:'+after.active);if(!fx.length&&after.mut>before.mut)fx.push('dom');
  // a form field (select / checkbox) whose only job is to hold a value counts when the value changed
+ if(!fx.length&&(await page.evaluate(()=>[...document.querySelectorAll('.app-page.active input,.app-page.active select,.app-page.active textarea,dialog[open] input,dialog[open] select,dialog[open] textarea')].map(e=>e.type==='checkbox'?e.checked:e.value).join('\u0001')))!==before.vals&&c.tag==='BUTTON')fx.push('form-filled');
+ if(!fx.length){await page.waitForTimeout(400);if((await page.evaluate(()=>window.scrollY))!==before.scroll)fx.push('scroll');}
  if(!fx.length&&(c.tag==='SELECT'||c.tag==='INPUT')&&(await val())!==v0)fx.push('field-value');
  return fx.join(',')||'NO-EFFECT';
 }
