@@ -75,7 +75,7 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
 
   // 期間まとめて取込: the same import-only path over a month range; everything already in the app is kept.
   assert.equal(await page.locator('#calendarImportFrom').inputValue(),'2024-09','default: 24 months before the month the page was opened');
-  assert.equal(await page.locator('#calendarImportTo').inputValue(),'2027-09','default: 12 months ahead');
+  assert.equal(await page.locator('#calendarImportTo').inputValue(),'2027-08','default: 11 months ahead, so the default range is exactly the 36-month import limit');
   page.removeAllListeners('dialog');const dialogs=[];page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
   const keptBefore=await page.evaluate(()=>JSON.stringify(bizState.calendar.find(e=>e.id==='kept')));
   await page.locator('#calendarImportFrom').fill('2020-01');await page.locator('#calendarImportTo').fill('2026-10');
