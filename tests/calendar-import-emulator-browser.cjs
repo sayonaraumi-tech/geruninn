@@ -65,6 +65,8 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  assert.match(alerts.at(-1),/新規 \d+件/);
  assert.equal(requests.filter(u=>u.pathname.endsWith('/events')).length,2,'45 events come in 2 pages for the whole range');
  await drained();assert.deepEqual(await queue(),[]);
+ // the app's own list (what the 日程 page renders) converges on all 45 events
+ await p.waitForFunction(()=>bizState.calendar.filter(e=>e.googleEventId).length===45,null,{timeout:20000});
  const rows=await p.evaluate(async()=>(await TsukinowaBusinessUI.getClient().listRecords('calendarLinks')).map(r=>({id:r.id,g:r.payload.googleEventId,title:r.payload.title,d:r.payload.date,del:r.payload.deletedAt||''})));
  const imported=rows.filter(r=>r.g);assert.equal(imported.length,45,'all 45 Google events are in the app');assert.equal(new Set(imported.map(r=>r.g)).size,45,'no duplicates');
  assert.equal(rows.filter(r=>r.g==='gev5').length,1,'the legacy row is updated, not duplicated');assert.equal(rows.find(r=>r.g==='gev5').id,'legacy_gev5');
@@ -77,7 +79,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  await p.locator('#calendarMonth').fill('2026-10');await p.locator('#calendarMonth').dispatchEvent('change');
  assert.ok((await p.evaluate(()=>bizCalendarVisibleRows().length))>0,'2026-10 shows its events');
  // Google deletes gev7 and returns nothing else: everything stays, only gev7 is flagged (never deleted, never hidden by deletion)
- tombstone=true;await p.locator('#googleCalendarImport').click();await p.waitForFunction(()=>!bizGoogleSyncing,null,{timeout:30000});await drained();
+ tombstone=true;await p.locator('#googleCalendarImport').click();await p.waitForFunction(()=>!bizGoogleSyncing,null,{timeout:30000});await drained();await p.waitForFunction(()=>bizState.calendar.find(e=>e.googleEventId==='gev7')?.googleStatus==='cancelled',null,{timeout:20000});
  const after=await p.evaluate(async()=>(await TsukinowaBusinessUI.getClient().listRecords('calendarLinks')).filter(r=>r.payload.googleEventId).map(r=>({g:r.payload.googleEventId,del:r.payload.deletedAt||'',s:r.payload.googleStatus,title:r.payload.title})));
  assert.equal(after.length,45);assert.ok(after.every(r=>!r.del));assert.equal(after.find(r=>r.g==='gev7').s,'cancelled');assert.equal(after.filter(r=>r.s==='cancelled').length,1);assert.match(after.find(r=>r.g==='gev7').title,/試験顧客7/);
  assert.deepEqual(errors,[]);console.log('calendar import + 削除済み outbox emulator browser test passed');

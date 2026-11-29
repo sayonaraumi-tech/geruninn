@@ -143,7 +143,7 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
   return flush();
  }
  function archiveBlocked(){const first=queue.findIndex(x=>x.blocked);if(first<0)return;const key=prefix+'conflicts_'+Date.now();storage.setItem(key,JSON.stringify(queue[first]));const next=queue.filter((_,i)=>i!==first);storage.setItem(queueKey,JSON.stringify(next));queue=next;error=next.find(x=>x.blocked)?.error||null;status();return key;}
- return {start,enqueue,flush,reload,retryBlocked,archiveBlocked,heldBy,holderFor,isReady:()=>serverSeen.size===collections.length&&!error&&!queue.length,getRows:()=>rows,getQueue:()=>queue.map(x=>JSON.parse(JSON.stringify(x))),getRevision:(name,id)=>rows[name]?.find(r=>r.id===id)?.revision||0,stop:()=>{stopped=true;clearTimeout(dataTimer);for(const stop of stops)stop();},service};
+ return {start,enqueue,flush,hasServerData:()=>serverSeen.size===collections.length,reload,retryBlocked,archiveBlocked,heldBy,holderFor,isReady:()=>serverSeen.size===collections.length&&!error&&!queue.length,getRows:()=>rows,getQueue:()=>queue.map(x=>JSON.parse(JSON.stringify(x))),getRevision:(name,id)=>rows[name]?.find(r=>r.id===id)?.revision||0,stop:()=>{stopped=true;clearTimeout(dataTimer);for(const stop of stops)stop();},service};
 }
 async function migrateLegacy({client,storage,onStatus=()=>{}}){
  if(client.getState().role!=='admin')throw Error('移行は管理者のみ実行できます。');
