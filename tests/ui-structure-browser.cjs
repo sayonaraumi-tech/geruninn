@@ -86,6 +86,28 @@ pages.expense=async(page)=>{
  await closeDialogs(page);
  assert.equal(await business(page),before,'支出・現金 reads only');
 };
+// ---- 銀行照合 ----
+pages.bank=async(page)=>{
+ await page.evaluate(()=>bizSwitchPage('bank'));
+ assert.deepEqual(await headerButtons(page),['銀行CSVインポート']);
+ assert.deepEqual(await visible(page,'#pageBank .biz-title .biz-muted'),['銀行明細の照合は確認後に確定します。未照合は月別で確認できます']);
+ assert.deepEqual(await visible(page,'#ddBankMetrics .biz-card h3'),['銀行明細','照合済・除外','未照合']);
+ assert.deepEqual(await visible(page,'#ddBankList>section>h3, #ddBankMonthly>section>h3'),['銀行明細','月別未照合明細']);
+ assert.deepEqual(await txt(page,'#ddBankFilter option'),['すべて','未照合','照合済']);
+ assert.deepEqual(await cols(page,'#ddBankList'),['日付','摘要','出入金','状態','操作']);
+ assert.equal(await page.locator('#ddBankList tbody tr').count(),2);
+ await page.locator('#ddBankFilter').selectOption('open');assert.equal(await page.locator('#ddBankList tbody tr').count(),1);assert.equal(await page.locator('#ddBankList tbody tr button').innerText(),'照合・補録');
+ await page.locator('#ddBankFilter').selectOption('done');assert.equal(await page.locator('#ddBankList tbody tr').count(),1);await page.locator('#ddBankFilter').selectOption('all');
+ for(const sel of ['#pageBank .bank-import','#pageBank .bank-transactions','#bankRows','#supplierChoice','#bankRuleKey'])assert.equal(await page.locator(sel).isVisible(),false,sel+' is off the page');
+ const before=await business(page);
+ await page.locator('.app-page.active>.biz-title button',{hasText:'銀行CSVインポート'}).click();
+ for(const sel of ['#bankFile','#bankAccountName'])assert.equal(await page.locator('#ddPark_bankCsv '+sel).count(),1,sel);assert(await page.locator('#ddPark_bankCsv button',{hasText:'読込'}).isVisible());
+ await closeDialogs(page);
+ await page.locator('#ddBankList [data-dd-bank-work]').click();assert(await page.locator('#ddPark_bankWork #bankRows').isVisible(),'照合・補録 opens the working table');await closeDialogs(page);
+ await page.locator('#ddBankMonthly [data-dd-bank]').click();assert(await page.locator('#ddPark_bankWork').isVisible(),'確認 opens the working table');await closeDialogs(page);
+ await page.locator('#ddBankManageOpen').click();for(const sel of ['#supplierChoice','#bankRuleKey'])assert.equal(await page.locator('#ddPark_bankManage '+sel).count(),1,sel);await closeDialogs(page);
+ assert.equal(await business(page),before,'銀行照合 reads only');
+};
 (async()=>{
  const server=F.serve(root);await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await F.chromium.launch({headless:true});
  try{

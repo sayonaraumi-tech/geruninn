@@ -1446,6 +1446,20 @@ body.dd #ddExpenseMetrics{margin-bottom:12px}
 body.dd #ddExpenseToolbar #ddExpenseMonth{min-width:150px}
 }
 /*==== end page:expense ====*/
+/*==== page:bank ====*/
+@media screen and (min-width:801px){
+/*== 銀行照合 ==*/
+body.dd #pageBank>#ddBankList{grid-column:1;order:2}
+body.dd #pageBank>#ddBankMetrics{margin-bottom:12px}
+body.dd #ddBankList .dd-toolbar-row{margin:0;padding-bottom:0}
+body.dd #ddBankList .dd-pad{padding:15px 15px 12px}
+}
+@media screen and (min-width:801px){
+body.dd #ddBankList td,body.dd #ddBankList th{text-align:left}
+body.dd #ddBankList td.dd-right{text-align:right}
+body.dd .dd-note{margin:0 0 10px;font-size:11px;line-height:1.6}
+}
+/*==== end page:bank ====*/
 /*==== end pages ====*/
 </style>
 </head>
@@ -1552,9 +1566,9 @@ body.dd #ddExpenseToolbar #ddExpenseMonth{min-width:150px}
 
 
 <div id="pageBank" class="biz-page app-page">
- <div class="biz-title"><div><h1>銀行照合</h1><div class="biz-muted">GMO あおぞらのCSVを読み込み、請求入金と既存支出を照合します。銀行明細だけで費用は追加しません。</div></div></div>
+ <div class="biz-title"><div><h1>銀行照合</h1><div class="biz-muted"><span class="dd-hide">GMO あおぞらのCSVを読み込み、請求入金と既存支出を照合します。銀行明細だけで費用は追加しません。</span><span class="dd-only">銀行明細の照合は確認後に確定します。未照合は月別で確認できます</span></div></div></div>
  <div class="biz-section bank-import"><div class="biz-section-head"><h2>CSV取込</h2></div><div class="biz-form-grid"><div class="biz-field span2"><label>銀行CSV</label><input type="file" id="bankFile" accept=".csv,text/csv"></div><div class="biz-field"><label>&nbsp;</label><button class="biz-btn primary" style="width:100%" onclick="importBankCsv()">読込</button></div></div></div>
- <div class="biz-section bank-transactions"><div class="biz-section-head"><h2>銀行取引</h2></div><div class="biz-table-wrap"><table class="biz-table"><thead><tr><th>日付</th><th>摘要</th><th class="biz-money">入金</th><th class="biz-money">出金</th><th>候補</th><th>状態</th></tr></thead><tbody id="bankRows"></tbody></table></div></div>
+ <div class="biz-section bank-transactions"><div class="biz-section-head"><h2>銀行取引</h2></div><p class="biz-muted dd-only dd-note">GMO あおぞらのCSVを読み込み、請求入金と既存支出を照合します。銀行明細だけで費用は追加しません。</p><div class="biz-table-wrap"><table class="biz-table"><thead><tr><th>日付</th><th>摘要</th><th class="biz-money">入金</th><th class="biz-money">出金</th><th>候補</th><th>状態</th></tr></thead><tbody id="bankRows"></tbody></table></div></div>
 </div>
 
 <div id="pageSettings" class="biz-page app-page">
@@ -4255,18 +4269,14 @@ function renderExpenseMetrics(){
 // ---------- 銀行照合: metric cards + 月別未照合明細 ----------
 const bankDone=b=>['照合済','除外'].includes(b.status)||!b.status&&!!b.matched;
 function renderBankViews(){
- const m=$('ddBankMetrics'),g=$('ddBankMonthly');if(!m||!g||!desktop())return;
+ const m=$('ddBankMetrics'),g=$('ddBankMonthly');if(!m||!g||!desktop())return;renderBankList();
  const rows=(bizState.bank||[]).filter(live),open=rows.filter(b=>!bankDone(b));
  m.innerHTML=metricCards([['銀行明細',rows.length+' 件','all'],['照合済・除外',(rows.length-open.length)+' 件','done'],['未照合',open.length+' 件','open']]);
  const groups=new Map();for(const b of open){const k=String(b.date||b.bankTransactionDate||'').slice(0,7)||'日付未設定';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
  const amt=(b,k)=>Number(b[k])||0;
  g.innerHTML='<section class="dd-panel"><h3>月別未照合明細</h3><div class="dd-pad">'+([...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,list])=>'<div class="dd-bank-month"><b>'+esc(k)+'　'+list.length+' 件</b><div class="biz-muted">入金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'incoming'),0)))+' / 出金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'outgoing'),0)))+'</div>'+list.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(b=>'<div class="dd-bank-item"><span>'+esc(b.date||'')+'　'+esc(b.desc||b.description||'')+'　'+(amt(b,'incoming')?'＋'+esc(bizMoney(amt(b,'incoming'))):'−'+esc(bizMoney(amt(b,'outgoing'))))+'</span><button type="button" class="biz-btn" data-dd-bank="'+esc(b.id)+'">確認</button></div>').join('')+'</div>').join('')||'<span class="biz-muted">未照合明細はありません。</span>')+'</div></section>';
 }
-function focusBank(id){
- if(typeof accountingBankView==='function')accountingBankView('todo');
- const d=[...document.querySelectorAll('#bankRows [data-bank-detail]')].find(x=>x.dataset.bankDetail===id);
- if(d){d.open=true;d.closest('tr')?.scrollIntoView({behavior:'smooth',block:'center'});}else $('bankRows')?.scrollIntoView({behavior:'smooth',block:'start'});
-}
+function focusBank(id){ACT['bank-work'](id);}
 // ---------- 見積履歴 / 保存帳票: desktop list presenter (called by renderEstimates / renderAllSavedDocs / cloud renderDocuments) ----------
 // The renderers own the rows, handlers and permissions; this only filters by 会計年度/発行月/書類/状態, groups by month and draws
 // the design panels (filter bar in the section head, month panels, 状態 badge, 操作▾ menu, empty state).
@@ -4491,6 +4501,38 @@ function renderExpenseList(){
 }
 SETUPS.push(setupExpense);
 // ==== end page:expense ====
+// ==== page:bank ====
+// ---------- 銀行照合: header (銀行CSVインポート opens the CSV取込 dialog), 3 KPIs, 銀行明細 (5 columns, 照合・補録) | 月別未照合明細;
+// the full 銀行取引 working table (候補 / 照合確定 / 除外 …) opens in a dialog from 照合・補録 / 確認; 前渡金・ルール・重複確認 in a second dialog ----------
+const bankUi={filter:'all'};
+const bankSections=()=>[...document.querySelectorAll('#pageBank>.biz-section')];
+const bankKind=s=>s.classList.contains('bank-import')?'csv':s.classList.contains('bank-transactions')?'work':'manage';
+function tagBankSections(){tagPark(bankSections());}
+function setupBank(){
+ const page=$('pageBank');if(!page)return;
+ tagBankSections();
+ const pick=kind=>()=>bankSections().filter(s=>bankKind(s)===kind);
+ const csv=parkDialog('bankCsv','銀行CSV取込',pick('csv'),{narrow:true});
+ const work=parkDialog('bankWork','銀行取引の照合・補録',pick('work'));
+ const manage=parkDialog('bankManage','前渡金・確認済みルール・重複確認',pick('manage'));
+ ACT['bank-csv']=csv.open;
+ ACT['bank-work']=id=>{work.open();if(typeof accountingBankView==='function')accountingBankView('all');const d=[...document.querySelectorAll('#bankRows [data-bank-detail]')].find(x=>x.dataset.bankDetail===id);if(d){d.open=true;d.closest('tr')?.scrollIntoView({block:'center'});}};
+ const list=ensure('ddBankList','',n=>$('ddBankMonthly').before(n));
+ list.addEventListener('change',e=>{if(e.target.id==='ddBankFilter'){bankUi.filter=e.target.value;renderBankList();}});
+ list.addEventListener('click',e=>{if(e.target.closest('#ddBankManageOpen')){manage.open();return;}if(e.target.closest('#ddBankWorkOpen')){work.open();return;}const b=e.target.closest('[data-dd-bank-work]');if(b)ACT['bank-work'](b.dataset.ddBankWork);});
+}
+function renderBankList(){
+ tagBankSections();
+ const box=$('ddBankList');if(!box||!desktop())return;
+ let rows=(bizState.bank||[]).filter(live).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+ rows=rows.filter(b=>bankUi.filter==='all'||(bankUi.filter==='done'?bankDone(b):!bankDone(b)));
+ const amt=(b,k)=>Number(b[k])||0;
+ box.innerHTML='<section class="dd-panel"><h3>銀行明細</h3><div class="dd-pad dd-toolbar-row"><select id="ddBankFilter" aria-label="照合状態"><option value="all">すべて</option><option value="open">未照合</option><option value="done">照合済</option></select><button type="button" class="biz-btn" id="ddBankWorkOpen">銀行取引の処理画面</button><button type="button" class="biz-btn" id="ddBankManageOpen">前渡金・ルール・重複確認</button></div>'
+ +dataTable(['日付','摘要','出入金','状態','操作'],rows.map(b=>{const done=bankDone(b);return dataRow([[esc(b.date||'')],[esc(b.desc||b.description||'')],[(amt(b,'incoming')?'＋'+esc(yenS(amt(b,'incoming'))):'−'+esc(yenS(amt(b,'outgoing')))),'dd-right'],[tag(b.status==='除外'?'除外':done?'照合済':'未照合',b.status==='除外'?'gray':done?'green':'')]],done?'—':'<button type="button" class="biz-btn" data-dd-bank-work="'+esc(b.id)+'">照合・補録</button>');}).join(''),'該当する明細はありません')+'</section>';
+ const sel=$('ddBankFilter');if(sel)sel.value=bankUi.filter;
+}
+SETUPS.push(setupBank);
+// ==== end page:bank ====
 // ---------- build ----------
  function build(){
   if(!$('bizNav')||document.body.classList.contains('dd'))return;
@@ -4524,7 +4566,7 @@ SETUPS.push(setupExpense);
   const salesRegister=document.querySelector('#pageSales>.sales-register');if(salesRegister)ensure('ddSalesMetrics','biz-grid dd-metrics3',n=>salesRegister.before(n));
   addHeaderActions('pageExpenses',[button('＋ 支出登録','primary',act('expense-new')),button('CSVインポート','',act('expense-csv'))]);
   const expFirst=document.querySelector('#pageExpenses>.biz-section');if(expFirst)ensure('ddExpenseMetrics','biz-grid dd-metrics3',n=>expFirst.before(n));
-  addHeaderActions('pageBank',[button('銀行CSVインポート','primary',()=>openFile('bank','bankFile'))]);
+  addHeaderActions('pageBank',[button('銀行CSVインポート','primary',act('bank-csv'))]);
   const bankFirst=document.querySelector('#pageBank>.biz-section');
   if(bankFirst){ensure('ddBankMetrics','biz-grid dd-metrics3',n=>bankFirst.before(n));const g=ensure('ddBankMonthly','',n=>bankFirst.before(n));g.addEventListener('click',e=>{const b=e.target.closest('[data-dd-bank]');if(b)focusBank(b.dataset.ddBank);});}
   // 設定: read-only company info + import shortcuts
