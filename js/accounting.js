@@ -100,13 +100,15 @@ function expenseInput(e){
  return {...e,expenseDate:date(e.expenseDate),amount:money(e.amount),paymentMethod,vendor:String(e.vendor||'').trim(),description:String(e.description||'').trim()};
 }
 function expenseKey(e){const p=expenseInput({...e,expenseDate:e.expenseDate||e.date,paymentMethod:e.paymentMethod||e.method,description:e.description??e.memo});return JSON.stringify([p.expenseDate,p.category,p.amount,p.vendor,p.paymentMethod,p.description,...(creditExpense(p)||p.paymentMethod==='法人銀行デビット'?[classificationKey(p.bankAccount)]:[])]);}
-function expensePreview(text,existing=[],rules=[]){
+// categories: 科目 chosen in the preview for a CSV line ({line: category}); the same validation applies. errorRows keep the raw values of
+// a refused line so it can be shown (and its 科目 fixed) instead of disappearing from the list.
+function expensePreview(text,existing=[],rules=[],categories={}){
  const rows=parseCSV(text.replace(/^\uFEFF/,'')),headers=rows.shift()||[],required=['日付','科目','支払方法','金額','取引先','内容・備考'];
  if(required.some(h=>!headers.includes(h)))throw Error('CSV列: '+required.join(', '));
  const seen=new Set();for(const e of existing.filter(live)){try{seen.add(expenseKey(e));}catch(_){/* Unsupported legacy rows remain readable. */}}
- const records=[],errors=[];let duplicates=0,total=0;
- rows.forEach((r,i)=>{try{if(r.length!==headers.length)throw Error('列数が一致しません。');const v=Object.fromEntries(headers.map((h,j)=>[h,r[j]])),classification=classifyExpense(v['取引先'],v['科目'],rules),expense=expenseInput({expenseDate:v['日付'],category:classification.category||'その他',paymentMethod:v['支払方法'],amount:v['金額'],vendor:v['取引先'],description:v['内容・備考'],bankAccount:v['カード識別名']||v['銀行口座']||''}),key=expenseKey(expense),duplicate=seen.has(key);seen.add(key);if(duplicate)duplicates++;else total+=expense.amount;records.push({expense,key,duplicate,classification,line:i+2});}catch(e){errors.push((i+2)+'行: '+e.message);}});
- if(!rows.length)errors.push('支出明細がありません。');return {records,errors,duplicates,total,count:rows.length};
+ const records=[],errors=[],errorRows=[];let duplicates=0,total=0;
+ rows.forEach((r,i)=>{let v=null;try{if(r.length!==headers.length)throw Error('列数が一致しません。');v=Object.fromEntries(headers.map((h,j)=>[h,r[j]]));const chosen=categories[i+2],classification=chosen?{category:chosen,source:'手動選択',review:false}:classifyExpense(v['取引先'],v['科目'],rules),expense=expenseInput({expenseDate:v['日付'],category:classification.category||'その他',paymentMethod:v['支払方法'],amount:v['金額'],vendor:v['取引先'],description:v['内容・備考'],bankAccount:v['カード識別名']||v['銀行口座']||''}),key=expenseKey(expense),duplicate=seen.has(key);seen.add(key);if(duplicate)duplicates++;else total+=expense.amount;records.push({expense,key,duplicate,classification,line:i+2});}catch(e){errors.push((i+2)+'行: '+e.message);errorRows.push({line:i+2,message:e.message,values:v,category:/科目/.test(e.message)});}});
+ if(!rows.length)errors.push('支出明細がありません。');return {records,errors,errorRows,duplicates,total,count:rows.length};
 }
 const creditExpense=e=>['法人信用カード','クレジットカード'].includes(e.paymentMethod);
 const bankExpense=e=>['銀行振込','口座振替','GMO銀行','法人銀行デビット'].includes(e.paymentMethod);

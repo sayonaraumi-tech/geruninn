@@ -1010,6 +1010,8 @@ body{padding-top:72px}
 .biz-table{line-height:var(--biz-line)}
 .biz-table th{font-weight:700}
 .biz-btn{line-height:var(--biz-line);font-weight:400}
+/* t90u: a disabled button looked like an active one, so a disabled 確認した支出を取込 seemed to do nothing */
+.biz-btn:disabled{opacity:.45;cursor:not-allowed}
 :is(.app-page:not(.editor),dialog,#bizEventModal) :is(input,select,textarea):not([type=checkbox]):not([type=radio]){font-family:inherit;font-size:var(--biz-font);line-height:var(--biz-line);font-weight:400;padding:var(--biz-control-pad);border:1px solid #dfe3e8;border-radius:8px;max-width:100%;min-width:0;background:#fff;color:inherit}
 :is(.app-page,dialog,#bizEventModal) button{font-family:inherit}
 .sales-filters :is(input,select){width:100%}
@@ -1390,6 +1392,16 @@ html:not(.dd-show-parked) body.dd .dd-parked:not(.dd-unparked){display:none!impo
 body.dd dialog.dd-park{position:fixed;inset:0;margin:auto;height:fit-content;width:min(1120px,94vw);max-height:88vh;padding:0;border:1px solid var(--dd-line);border-radius:10px;background:var(--dd-bg);color:var(--dd-fg);box-shadow:0 18px 50px #0d172233;overflow:auto}
 body.dd dialog.dd-park::backdrop{background:#0d172266}
 body.dd dialog.dd-park.narrow{width:min(720px,94vw)}
+/* 支出CSV取込 (t90u): the preview table fits the dialog (no sideways scroll); 行・日付・支払方法・金額 on one line, 科目・取引先・内容・取込 wrap */
+body.dd #ddPark_expenseCsv{width:min(1040px,94vw)}
+body.dd #expenseImportRows .biz-table-wrap{overflow-x:visible}
+body.dd #expenseImportRows table{width:100%;table-layout:auto;font-size:12px}
+body.dd #expenseImportRows :is(th,td){padding:7px 6px;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+body.dd #expenseImportRows :is(th,td):is(:nth-child(1),:nth-child(2),:nth-child(4),:nth-child(6)){white-space:nowrap;overflow-wrap:normal}
+body.dd #expenseImportRows td:nth-child(6){text-align:right}
+body.dd #expenseImportRows tr.expense-import-error td{background:#fbe9e9;color:#a02f2f}
+body.dd #expenseImportRows select{max-width:100%;font-size:12px}
+body.dd #expenseImportRows .expense-import-was{display:block;margin-top:3px;font-size:10px}
 body.dd dialog.dd-park.narrow .dd-park-body>.biz-section>.biz-section-head>h2:only-child{display:none}
 body.dd .dd-park-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:12px 16px;background:var(--dd-panel);border-bottom:1px solid var(--dd-line)}
 body.dd .dd-park-head h3{margin:0 auto 0 0;font-size:14px;font-weight:700}
