@@ -1434,6 +1434,23 @@ body.dd .balance-stats small{display:block;margin-top:5px;font-size:9px;color:va
 body.dd .balance-stats small i{font-style:normal;color:var(--dd-fg)}
 body.dd .compare-note b{color:var(--dd-fg)}
 }
+/* ホーム 未収金 reminder (t88u): unpaid / partly paid sales, oldest first; desktop table in the panel style, phone card list */
+#ddHomeUnpaid .home-unpaid-sum{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px}
+#ddHomeUnpaid .home-unpaid-sum b{font-size:15px}
+#ddHomeUnpaid .home-unpaid-late{color:#a02f2f;font-weight:700}
+#ddHomeUnpaid tr.home-unpaid-overdue td:nth-child(6){color:#a02f2f;font-weight:700}
+#ddHomeUnpaid .home-unpaid-list{list-style:none;margin:0;padding:0}
+#ddHomeUnpaid .home-unpaid-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-top:1px solid #e6e9ee;font-size:13px}
+#ddHomeUnpaid .home-unpaid-item .meta{color:#6b7280;font-size:12px}
+#ddHomeUnpaid .home-unpaid-item .amt{text-align:right;font-weight:700;white-space:nowrap}
+#ddHomeUnpaid .home-unpaid-item.home-unpaid-overdue .days{color:#a02f2f;font-weight:700}
+#ddHomeUnpaid .home-unpaid-item .biz-btn{justify-self:end}
+#ddHomeUnpaid .home-unpaid-more{margin-top:8px}
+@media screen and (min-width:801px){
+body.dd #ddHomeUnpaid{margin:0 0 12px}
+body.dd #ddHomeUnpaid .home-unpaid-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 13px;border-bottom:1px solid var(--dd-line)}
+body.dd #ddHomeUnpaid .home-unpaid-late,body.dd #ddHomeUnpaid tr.home-unpaid-overdue td:nth-child(6){color:var(--dd-amt-out,#a02f2f)}
+}
 /*==== end page:home ====*/
 /*==== page:sales ====*/
 @media screen and (min-width:801px){
@@ -4563,6 +4580,39 @@ function setupHome(){
  const p=parkDialog('home','期間・収支台帳・要確認',els,{extra:[refresh]});
  const trig=plainBtn('期間・収支台帳・要確認','dd-only',p.open);trig.id='ddHomeDetail';$('dashPeriod')?.after(trig);
 }
+// ---------- ホーム 未収金 (t88u): 未入金・一部入金 sales from the existing 売上台帳 (same outstanding as 売上・入金), oldest bill first ----------
+// Overdue: past the 支払期限 when the sale has one, otherwise more than 30 days since billing. Display only: no storage, no rule.
+const UNPAID_DAYS=30,UNPAID_SHOW=6;
+function homeUnpaidRows(){
+ const today=todayISO();let rows=[];
+ try{rows=U_().salesRegister(A_().periodFilter({start:'2000-01-01',end:today}),today).filter(r=>Number(r.outstanding)>0);}catch{rows=[];}
+ return rows.map(r=>{const billedOn=r.invoiceIssueDate||r.invoiceDate||r.salesDate||'';const days=billedOn?Math.max(0,Math.floor((Date.parse(today)-Date.parse(billedOn))/86400000)):0;const due=r.dueDate||'';return {...r,billedOn,days,due,overdue:due?today>due:days>UNPAID_DAYS};})
+  .sort((a,b)=>String(a.billedOn).localeCompare(String(b.billedOn))||String(a.id).localeCompare(String(b.id)));
+}
+function renderHomeUnpaid(){
+ const box=$('ddHomeUnpaid');if(!box)return;
+ const rows=homeUnpaidRows(),total=rows.reduce((n,r)=>n+Number(r.outstanding||0),0),late=rows.filter(r=>r.overdue).length,shown=rows.slice(0,UNPAID_SHOW);
+ const age=r=>r.days+'日'+(r.overdue?(r.due?'（期限超過）':'（30日超）'):'');
+ const sum='<div class="home-unpaid-sum"><span>未入金 <b data-dd-unpaid-count>'+rows.length+'</b> 件</span><span>合計 <b data-dd-unpaid-total>'+esc(yenS(total))+'</b></span>'+(late?'<span class="home-unpaid-late" data-dd-unpaid-late>期限超過・30日超 '+late+' 件</span>':'')+'</div>';
+ const all=rows.length?'<button type="button" class="biz-btn" data-dd-unpaid-all>すべて表示</button>':'';
+ if(desktop()){
+  box.innerHTML='<section class="dd-panel"><h3>未収金（未入金・一部入金）</h3><div class="home-unpaid-head">'+sum+all+'</div>'+dataTable(['請求日','取引先','工事内容','請求額','未入金','経過','操作'],shown.map(r=>dataRow([[esc(r.billedOn)],[esc(r.customer)],[esc(r.content)],[esc(yenS(r.amount)),'dd-right'],[esc(yenS(r.outstanding)),'dd-right'],[esc(age(r))]],'<div class="dd-btns"><button type="button" class="biz-btn" data-dd-sale-pay="'+esc(r.id)+'">入金確認</button></div>').replace('<tr>','<tr data-dd-unpaid="'+esc(r.id)+'"'+(r.overdue?' class="home-unpaid-overdue"':'')+'>')).join(''),'未入金の売上はありません。')+(rows.length>shown.length?'<p class="biz-muted home-unpaid-more" style="padding:0 13px 10px">ほか '+(rows.length-shown.length)+' 件（すべて表示）</p>':'')+'</section>';
+ }else{
+  box.innerHTML='<section class="biz-section"><div class="biz-section-head"><h2>未収金（未入金・一部入金）</h2></div>'+sum+(rows.length?'<ul class="home-unpaid-list">'+shown.map(r=>'<li class="home-unpaid-item'+(r.overdue?' home-unpaid-overdue':'')+'" data-dd-unpaid="'+esc(r.id)+'"><div><div>'+esc(r.customer)+'</div><div class="meta">'+esc(r.billedOn)+'　'+esc(r.content||'')+'</div><div class="meta days">'+esc(age(r))+'</div></div><div><div class="amt">'+esc(yenS(r.outstanding))+'</div><div class="meta" style="text-align:right">請求 '+esc(yenS(r.amount))+'</div></div><button type="button" class="biz-btn" data-dd-sale-pay="'+esc(r.id)+'" style="grid-column:2">入金確認</button></li>').join('')+'</ul>':'<p class="biz-muted">未入金の売上はありません。</p>')+(rows.length>shown.length?'<p class="biz-muted home-unpaid-more">ほか '+(rows.length-shown.length)+' 件</p>':'')+(all?'<div class="home-unpaid-more">'+all+'</div>':'')+'</section>';
+ }
+}
+// すべて表示: 売上・入金 with the period widened to the oldest open bill and the 未入金 filter (display state only)
+function showAllUnpaid(){
+ const rows=homeUnpaidRows();bizSwitchPage('sales');
+ if($('salesPeriodMode')&&rows.length){$('salesPeriodMode').value='custom';if($('salesStart'))$('salesStart').value=rows[0].billedOn<rows[0].salesDate?rows[0].billedOn:rows[0].salesDate;if($('salesEnd'))$('salesEnd').value=todayISO();}
+ salesUi.filter='open';window.renderSales?.();
+}
+function setupHomeUnpaid(){
+ const page=$('pageDashboard'),note=page?.querySelector(':scope>p.biz-muted');if(!page||$('ddHomeUnpaid'))return;
+ const box=document.createElement('div');box.id='ddHomeUnpaid';if(note)note.before(box);else page.append(box);
+ box.addEventListener('click',e=>{if(e.target.closest('[data-dd-unpaid-all]'))showAllUnpaid();});
+}
+SETUPS.push(setupHomeUnpaid);HOOKS.push(['renderDashboard',renderHomeUnpaid]);
 function renderHomeDetailButton(){const t=$('ddHomeDetail'),n=Number($('kpiAttention')?.textContent)||0;if(t)t.textContent='期間・収支台帳・要確認'+(n>0?'（要確認 '+n+' 件）':'');}
 SETUPS.push(setupHome);HOOKS.push(['renderDashboard',renderHomeDetailButton]);
 // ==== end page:home ====
