@@ -2303,7 +2303,8 @@ function setDocType(type) {
   const estimateConvertWrap = document.getElementById('estimateConvertWrap');
   if (estimateConvertWrap) estimateConvertWrap.style.display = isEstimate ? '' : 'none';
   // 支払方法は見積書以外すべて表示（入金状態の自動判定に使用）
-  document.getElementById('paymentMethodRow').style.display = isEstimate ? 'none' : '';
+  // 小野田月次請求（dynast合同会社）は常に銀行振込のため、選択欄は出さない（collectFormState で銀行振込に固定）。
+  document.getElementById('paymentMethodRow').style.display = (isEstimate || isOnoda) ? 'none' : '';
   document.getElementById('itemsCard').style.display = isReceipt ? 'none' : '';
   document.getElementById('travelFeeRow').style.display = (isReceipt || isOnoda) ? 'none' : '';
   const ds = document.getElementById('discountSection'); if (ds) ds.style.display = (docType === 'invoice') ? '' : 'none';
@@ -2373,6 +2374,9 @@ function setDocType(type) {
 
   // 小野田タブを開いた時だけ、当月の作業途中データを復元する。
   if (type === 'onoda' && oldType !== 'onoda' && !_simpleRestoring && !_simpleArchiveMode) {
+    // 小野田月次請求は常に銀行振込。前の帳票（現金の領収書・日程からの読込など）の支払方法を引き継がない。
+    const pm = document.getElementById('paymentMethod');
+    if (pm) { pm.value = '銀行振込'; recalc(); }
     restoreOnodaDraft();
   }
 }
@@ -3074,7 +3078,8 @@ function collectFormState() {
     bizJobMemo: v('bizJobMemo'),
     invoiceNo: v('invoiceNo'),
     invoiceRegNo: registrationSnapshotLocked ? v('invoiceRegNo') : COMPANY_INVOICE_REG_NO,
-    paymentMethod: v('paymentMethod'),
+    // 小野田月次請求（dynast合同会社）は常に銀行振込。前の帳票の選択が残っていても引き継がない。
+    paymentMethod: docType === 'onoda' ? '銀行振込' : v('paymentMethod'),
     remarks: v('remarks'),
     tadashi: v('tadashi'),
     receiptTotal: v('receiptTotal'),
@@ -3114,7 +3119,7 @@ function applyFormState(state, forceType) {
     setv('invoiceNo', state.invoiceNo);
     registrationSnapshotLocked = !!(state.historyId || state.cloudRevision);
     setv('invoiceRegNo', registrationSnapshotLocked ? (state.invoiceRegNo ?? '') : COMPANY_INVOICE_REG_NO);
-    setv('paymentMethod', state.paymentMethod);
+    setv('paymentMethod', targetType === 'onoda' ? '銀行振込' : state.paymentMethod);
     setv('remarks', state.remarks);
     setv('tadashi', state.tadashi);
     setv('receiptTotal', state.receiptTotal);
