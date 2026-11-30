@@ -1010,6 +1010,8 @@ body{padding-top:72px}
 .biz-table{line-height:var(--biz-line)}
 .biz-table th{font-weight:700}
 .biz-btn{line-height:var(--biz-line);font-weight:400}
+/* t90u: a disabled button looked like an active one, so a disabled 確認した支出を取込 seemed to do nothing */
+.biz-btn:disabled{opacity:.45;cursor:not-allowed}
 :is(.app-page:not(.editor),dialog,#bizEventModal) :is(input,select,textarea):not([type=checkbox]):not([type=radio]){font-family:inherit;font-size:var(--biz-font);line-height:var(--biz-line);font-weight:400;padding:var(--biz-control-pad);border:1px solid #dfe3e8;border-radius:8px;max-width:100%;min-width:0;background:#fff;color:inherit}
 :is(.app-page,dialog,#bizEventModal) button{font-family:inherit}
 .sales-filters :is(input,select){width:100%}
@@ -1162,6 +1164,10 @@ body.dd #pageChohyo.editor>button.biz-btn:not(.dd-only){grid-row:2;justify-self:
 body.dd #pageChohyo.editor>button.biz-btn:not(.dd-only)+button.biz-btn{justify-self:end}
 body.dd #pageChohyo.editor>#previewArea{grid-column:2;grid-row:2/span 40;position:sticky;top:calc(var(--dd-top-h) + 12px);max-height:calc(100vh - var(--dd-top-h) - 24px);overflow:auto;border:1px solid var(--dd-line);border-radius:7px;padding:12px;background:var(--dd-bg);justify-content:center}
 body.dd #previewArea .invoice{zoom:.76;box-shadow:0 2px 12px #0002;color:#1a1a1a;background:#fff}
+/* t88u: the preview frame is a height-limited flex box; the default align-items:stretch clamped the page to the frame's line so a
+   page taller than its 297mm min-height spilled its 合計・お振込先・備考 past the white page. The page now keeps its own height and
+   the frame scrolls to it. Preview only: the PDF renders from a clone outside #previewArea. */
+body.dd #pageChohyo.editor>#previewArea{align-items:flex-start}
 body.dd #pageChohyo .editor-card{background:var(--dd-panel);border:1px solid var(--dd-line);box-shadow:none;border-radius:7px;padding:15px;margin-bottom:12px;color:var(--dd-fg)}
 body.dd #pageChohyo .editor-card>h2,body.dd #pageChohyo .editor-card>.subtitle{display:none}
 body.dd #pageChohyo .tabs{background:var(--dd-bg)}
@@ -1386,6 +1392,16 @@ html:not(.dd-show-parked) body.dd .dd-parked:not(.dd-unparked){display:none!impo
 body.dd dialog.dd-park{position:fixed;inset:0;margin:auto;height:fit-content;width:min(1120px,94vw);max-height:88vh;padding:0;border:1px solid var(--dd-line);border-radius:10px;background:var(--dd-bg);color:var(--dd-fg);box-shadow:0 18px 50px #0d172233;overflow:auto}
 body.dd dialog.dd-park::backdrop{background:#0d172266}
 body.dd dialog.dd-park.narrow{width:min(720px,94vw)}
+/* 支出CSV取込 (t90u): the preview table fits the dialog (no sideways scroll); 行・日付・支払方法・金額 on one line, 科目・取引先・内容・取込 wrap */
+body.dd #ddPark_expenseCsv{width:min(1040px,94vw)}
+body.dd #expenseImportRows .biz-table-wrap{overflow-x:visible}
+body.dd #expenseImportRows table{width:100%;table-layout:auto;font-size:12px}
+body.dd #expenseImportRows :is(th,td){padding:7px 6px;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+body.dd #expenseImportRows :is(th,td):is(:nth-child(1),:nth-child(2),:nth-child(4),:nth-child(6)){white-space:nowrap;overflow-wrap:normal}
+body.dd #expenseImportRows td:nth-child(6){text-align:right}
+body.dd #expenseImportRows tr.expense-import-error td{background:#fbe9e9;color:#a02f2f}
+body.dd #expenseImportRows select{max-width:100%;font-size:12px}
+body.dd #expenseImportRows .expense-import-was{display:block;margin-top:3px;font-size:10px}
 body.dd dialog.dd-park.narrow .dd-park-body>.biz-section>.biz-section-head>h2:only-child{display:none}
 body.dd .dd-park-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:12px 16px;background:var(--dd-panel);border-bottom:1px solid var(--dd-line)}
 body.dd .dd-park-head h3{margin:0 auto 0 0;font-size:14px;font-weight:700}
@@ -1429,6 +1445,23 @@ body.dd #ddRecentSales{margin-top:12px}
 body.dd .balance-stats small{display:block;margin-top:5px;font-size:9px;color:var(--dd-mut);white-space:nowrap}
 body.dd .balance-stats small i{font-style:normal;color:var(--dd-fg)}
 body.dd .compare-note b{color:var(--dd-fg)}
+}
+/* ホーム 未収金 reminder (t88u): unpaid / partly paid sales, oldest first; desktop table in the panel style, phone card list */
+#ddHomeUnpaid .home-unpaid-sum{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px}
+#ddHomeUnpaid .home-unpaid-sum b{font-size:15px}
+#ddHomeUnpaid .home-unpaid-late{color:#a02f2f;font-weight:700}
+#ddHomeUnpaid tr.home-unpaid-overdue td:nth-child(6){color:#a02f2f;font-weight:700}
+#ddHomeUnpaid .home-unpaid-list{list-style:none;margin:0;padding:0}
+#ddHomeUnpaid .home-unpaid-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-top:1px solid #e6e9ee;font-size:13px}
+#ddHomeUnpaid .home-unpaid-item .meta{color:#6b7280;font-size:12px}
+#ddHomeUnpaid .home-unpaid-item .amt{text-align:right;font-weight:700;white-space:nowrap}
+#ddHomeUnpaid .home-unpaid-item.home-unpaid-overdue .days{color:#a02f2f;font-weight:700}
+#ddHomeUnpaid .home-unpaid-item .biz-btn{justify-self:end}
+#ddHomeUnpaid .home-unpaid-more{margin-top:8px}
+@media screen and (min-width:801px){
+body.dd #ddHomeUnpaid{margin:0 0 12px}
+body.dd #ddHomeUnpaid .home-unpaid-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 13px;border-bottom:1px solid var(--dd-line)}
+body.dd #ddHomeUnpaid .home-unpaid-late,body.dd #ddHomeUnpaid tr.home-unpaid-overdue td:nth-child(6){color:var(--dd-amt-out,#a02f2f)}
 }
 /*==== end page:home ====*/
 /*==== page:sales ====*/
@@ -2303,7 +2336,8 @@ function setDocType(type) {
   const estimateConvertWrap = document.getElementById('estimateConvertWrap');
   if (estimateConvertWrap) estimateConvertWrap.style.display = isEstimate ? '' : 'none';
   // 支払方法は見積書以外すべて表示（入金状態の自動判定に使用）
-  document.getElementById('paymentMethodRow').style.display = isEstimate ? 'none' : '';
+  // 小野田月次請求（dynast合同会社）は常に銀行振込のため、選択欄は出さない（collectFormState で銀行振込に固定）。
+  document.getElementById('paymentMethodRow').style.display = (isEstimate || isOnoda) ? 'none' : '';
   document.getElementById('itemsCard').style.display = isReceipt ? 'none' : '';
   document.getElementById('travelFeeRow').style.display = (isReceipt || isOnoda) ? 'none' : '';
   const ds = document.getElementById('discountSection'); if (ds) ds.style.display = (docType === 'invoice') ? '' : 'none';
@@ -2373,6 +2407,9 @@ function setDocType(type) {
 
   // 小野田タブを開いた時だけ、当月の作業途中データを復元する。
   if (type === 'onoda' && oldType !== 'onoda' && !_simpleRestoring && !_simpleArchiveMode) {
+    // 小野田月次請求は常に銀行振込。前の帳票（現金の領収書・日程からの読込など）の支払方法を引き継がない。
+    const pm = document.getElementById('paymentMethod');
+    if (pm) { pm.value = '銀行振込'; recalc(); }
     restoreOnodaDraft();
   }
 }
@@ -3074,7 +3111,8 @@ function collectFormState() {
     bizJobMemo: v('bizJobMemo'),
     invoiceNo: v('invoiceNo'),
     invoiceRegNo: registrationSnapshotLocked ? v('invoiceRegNo') : COMPANY_INVOICE_REG_NO,
-    paymentMethod: v('paymentMethod'),
+    // 小野田月次請求（dynast合同会社）は常に銀行振込。前の帳票の選択が残っていても引き継がない。
+    paymentMethod: docType === 'onoda' ? '銀行振込' : v('paymentMethod'),
     remarks: v('remarks'),
     tadashi: v('tadashi'),
     receiptTotal: v('receiptTotal'),
@@ -3114,7 +3152,7 @@ function applyFormState(state, forceType) {
     setv('invoiceNo', state.invoiceNo);
     registrationSnapshotLocked = !!(state.historyId || state.cloudRevision);
     setv('invoiceRegNo', registrationSnapshotLocked ? (state.invoiceRegNo ?? '') : COMPANY_INVOICE_REG_NO);
-    setv('paymentMethod', state.paymentMethod);
+    setv('paymentMethod', targetType === 'onoda' ? '銀行振込' : state.paymentMethod);
     setv('remarks', state.remarks);
     setv('tadashi', state.tadashi);
     setv('receiptTotal', state.receiptTotal);
@@ -4554,6 +4592,39 @@ function setupHome(){
  const p=parkDialog('home','期間・収支台帳・要確認',els,{extra:[refresh]});
  const trig=plainBtn('期間・収支台帳・要確認','dd-only',p.open);trig.id='ddHomeDetail';$('dashPeriod')?.after(trig);
 }
+// ---------- ホーム 未収金 (t88u): 未入金・一部入金 sales from the existing 売上台帳 (same outstanding as 売上・入金), oldest bill first ----------
+// Overdue: past the 支払期限 when the sale has one, otherwise more than 30 days since billing. Display only: no storage, no rule.
+const UNPAID_DAYS=30,UNPAID_SHOW=6;
+function homeUnpaidRows(){
+ const today=todayISO();let rows=[];
+ try{rows=U_().salesRegister(A_().periodFilter({start:'2000-01-01',end:today}),today).filter(r=>Number(r.outstanding)>0);}catch{rows=[];}
+ return rows.map(r=>{const billedOn=r.invoiceIssueDate||r.invoiceDate||r.salesDate||'';const days=billedOn?Math.max(0,Math.floor((Date.parse(today)-Date.parse(billedOn))/86400000)):0;const due=r.dueDate||'';return {...r,billedOn,days,due,overdue:due?today>due:days>UNPAID_DAYS};})
+  .sort((a,b)=>String(a.billedOn).localeCompare(String(b.billedOn))||String(a.id).localeCompare(String(b.id)));
+}
+function renderHomeUnpaid(){
+ const box=$('ddHomeUnpaid');if(!box)return;
+ const rows=homeUnpaidRows(),total=rows.reduce((n,r)=>n+Number(r.outstanding||0),0),late=rows.filter(r=>r.overdue).length,shown=rows.slice(0,UNPAID_SHOW);
+ const age=r=>r.days+'日'+(r.overdue?(r.due?'（期限超過）':'（30日超）'):'');
+ const sum='<div class="home-unpaid-sum"><span>未入金 <b data-dd-unpaid-count>'+rows.length+'</b> 件</span><span>合計 <b data-dd-unpaid-total>'+esc(yenS(total))+'</b></span>'+(late?'<span class="home-unpaid-late" data-dd-unpaid-late>期限超過・30日超 '+late+' 件</span>':'')+'</div>';
+ const all=rows.length?'<button type="button" class="biz-btn" data-dd-unpaid-all>すべて表示</button>':'';
+ if(desktop()){
+  box.innerHTML='<section class="dd-panel"><h3>未収金（未入金・一部入金）</h3><div class="home-unpaid-head">'+sum+all+'</div>'+dataTable(['請求日','取引先','工事内容','請求額','未入金','経過','操作'],shown.map(r=>dataRow([[esc(r.billedOn)],[esc(r.customer)],[esc(r.content)],[esc(yenS(r.amount)),'dd-right'],[esc(yenS(r.outstanding)),'dd-right'],[esc(age(r))]],'<div class="dd-btns"><button type="button" class="biz-btn" data-dd-sale-pay="'+esc(r.id)+'">入金確認</button></div>').replace('<tr>','<tr data-dd-unpaid="'+esc(r.id)+'"'+(r.overdue?' class="home-unpaid-overdue"':'')+'>')).join(''),'未入金の売上はありません。')+(rows.length>shown.length?'<p class="biz-muted home-unpaid-more" style="padding:0 13px 10px">ほか '+(rows.length-shown.length)+' 件（すべて表示）</p>':'')+'</section>';
+ }else{
+  box.innerHTML='<section class="biz-section"><div class="biz-section-head"><h2>未収金（未入金・一部入金）</h2></div>'+sum+(rows.length?'<ul class="home-unpaid-list">'+shown.map(r=>'<li class="home-unpaid-item'+(r.overdue?' home-unpaid-overdue':'')+'" data-dd-unpaid="'+esc(r.id)+'"><div><div>'+esc(r.customer)+'</div><div class="meta">'+esc(r.billedOn)+'　'+esc(r.content||'')+'</div><div class="meta days">'+esc(age(r))+'</div></div><div><div class="amt">'+esc(yenS(r.outstanding))+'</div><div class="meta" style="text-align:right">請求 '+esc(yenS(r.amount))+'</div></div><button type="button" class="biz-btn" data-dd-sale-pay="'+esc(r.id)+'" style="grid-column:2">入金確認</button></li>').join('')+'</ul>':'<p class="biz-muted">未入金の売上はありません。</p>')+(rows.length>shown.length?'<p class="biz-muted home-unpaid-more">ほか '+(rows.length-shown.length)+' 件</p>':'')+(all?'<div class="home-unpaid-more">'+all+'</div>':'')+'</section>';
+ }
+}
+// すべて表示: 売上・入金 with the period widened to the oldest open bill and the 未入金 filter (display state only)
+function showAllUnpaid(){
+ const rows=homeUnpaidRows();bizSwitchPage('sales');
+ if($('salesPeriodMode')&&rows.length){$('salesPeriodMode').value='custom';if($('salesStart'))$('salesStart').value=rows[0].billedOn<rows[0].salesDate?rows[0].billedOn:rows[0].salesDate;if($('salesEnd'))$('salesEnd').value=todayISO();}
+ salesUi.filter='open';window.renderSales?.();
+}
+function setupHomeUnpaid(){
+ const page=$('pageDashboard'),note=page?.querySelector(':scope>p.biz-muted');if(!page||$('ddHomeUnpaid'))return;
+ const box=document.createElement('div');box.id='ddHomeUnpaid';if(note)note.before(box);else page.append(box);
+ box.addEventListener('click',e=>{if(e.target.closest('[data-dd-unpaid-all]'))showAllUnpaid();});
+}
+SETUPS.push(setupHomeUnpaid);HOOKS.push(['renderDashboard',renderHomeUnpaid]);
 function renderHomeDetailButton(){const t=$('ddHomeDetail'),n=Number($('kpiAttention')?.textContent)||0;if(t)t.textContent='期間・収支台帳・要確認'+(n>0?'（要確認 '+n+' 件）':'');}
 SETUPS.push(setupHome);HOOKS.push(['renderDashboard',renderHomeDetailButton]);
 // ==== end page:home ====
