@@ -1162,6 +1162,10 @@ body.dd #pageChohyo.editor>button.biz-btn:not(.dd-only){grid-row:2;justify-self:
 body.dd #pageChohyo.editor>button.biz-btn:not(.dd-only)+button.biz-btn{justify-self:end}
 body.dd #pageChohyo.editor>#previewArea{grid-column:2;grid-row:2/span 40;position:sticky;top:calc(var(--dd-top-h) + 12px);max-height:calc(100vh - var(--dd-top-h) - 24px);overflow:auto;border:1px solid var(--dd-line);border-radius:7px;padding:12px;background:var(--dd-bg);justify-content:center}
 body.dd #previewArea .invoice{zoom:.76;box-shadow:0 2px 12px #0002;color:#1a1a1a;background:#fff}
+/* t88u: the preview frame is a height-limited flex box; the default align-items:stretch clamped the page to the frame's line so a
+   page taller than its 297mm min-height spilled its 合計・お振込先・備考 past the white page. The page now keeps its own height and
+   the frame scrolls to it. Preview only: the PDF renders from a clone outside #previewArea. */
+body.dd #pageChohyo.editor>#previewArea{align-items:flex-start}
 body.dd #pageChohyo .editor-card{background:var(--dd-panel);border:1px solid var(--dd-line);box-shadow:none;border-radius:7px;padding:15px;margin-bottom:12px;color:var(--dd-fg)}
 body.dd #pageChohyo .editor-card>h2,body.dd #pageChohyo .editor-card>.subtitle{display:none}
 body.dd #pageChohyo .tabs{background:var(--dd-bg)}
