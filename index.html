@@ -944,42 +944,42 @@ body{padding-top:72px}
 #pageDashboard .home-secondary h3{margin:0;white-space:nowrap}
 #pageDashboard .home-period .biz-form-grid{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
 #pageDashboard .biz-field{margin:0;min-width:140px}#pageDashboard .biz-field[hidden]{display:none}
-#pageBank .biz-table:has(#bankRows){table-layout:fixed;min-width:960px}
-#pageBank .biz-table:has(#bankRows) th:first-child{width:105px}#pageBank .biz-table:has(#bankRows) th:nth-child(2){width:25%}
-#pageBank .biz-table:has(#bankRows) th:nth-child(3),#pageBank .biz-table:has(#bankRows) th:nth-child(4){width:105px}#pageBank .biz-table:has(#bankRows) th:last-child{width:145px}
-#pageBank td{vertical-align:top;overflow-wrap:anywhere;white-space:normal}
-#pageBank td:first-child,#pageBank td:nth-child(3),#pageBank td:nth-child(4){white-space:nowrap}
-#pageBank td:nth-child(3){color:#187258;text-align:right}#pageBank td:nth-child(4){color:#b83939;text-align:right}
-#pageBank select,#pageBank input{max-width:100%;box-sizing:border-box}
-#pageBank td select{width:100%;min-width:0;margin:8px 0}
-#pageBank .biz-section .biz-btn{margin:2px;white-space:normal}
-#pageBank details>summary{cursor:pointer;color:#65552d;padding:8px;border-radius:8px}
-#pageBank details[open]{background:#fafbfc;border:1px solid var(--biz-border);border-radius:9px;padding:10px}
-#pageBank .bank-candidate{display:block;color:#626865;font-size:12px;padding:3px 0 7px}
-#pageBank .bank-status{display:inline-block;border-radius:99px;padding:4px 7px;background:#f0f2f4;font-size:11px}
-#pageBank .bank-status.done{background:#eaf6f0;color:#24745a}
-#pageBank #bankRows td[colspan]{grid-column:1/-1;white-space:normal;min-width:0}
+ .bank-transactions .biz-table:has(#bankRows){table-layout:fixed;min-width:0;width:100%}
+ .bank-transactions .biz-table:has(#bankRows) th:first-child{width:105px} .bank-transactions .biz-table:has(#bankRows) th:nth-child(2){width:25%}
+ .bank-transactions .biz-table:has(#bankRows) th:nth-child(3), .bank-transactions .biz-table:has(#bankRows) th:nth-child(4){width:105px} .bank-transactions .biz-table:has(#bankRows) th:last-child{width:145px}
+#pageBank .bank-transactions td,.bank-transactions td{vertical-align:top;overflow-wrap:anywhere;white-space:normal}
+.bank-transactions td:first-child,.bank-transactions td:nth-child(3),.bank-transactions td:nth-child(4){white-space:nowrap}
+.bank-transactions td:nth-child(3){color:#187258;text-align:right}.bank-transactions td:nth-child(4){color:#b83939;text-align:right}
+#pageBank select,#pageBank input,.bank-transactions select,.bank-transactions input{max-width:100%;box-sizing:border-box}
+.bank-transactions td select{width:100%;min-width:0;margin:8px 0}
+.bank-transactions .biz-section .biz-btn,#pageBank .biz-section .biz-btn{margin:2px;white-space:normal}
+.bank-transactions details>summary{cursor:pointer;color:#65552d;padding:8px;border-radius:8px;line-height:1.5}
+.bank-transactions details[open]{background:#fafbfc;border:1px solid var(--biz-border);border-radius:9px;padding:10px}
+.bank-candidate{display:block;color:#626865;font-size:12px;line-height:1.5;padding:3px 0 7px}
+.bank-status{display:inline-block;border-radius:99px;padding:4px 7px;background:#f0f2f4;font-size:11px;line-height:1.5}
+.bank-status.done{background:#eaf6f0;color:#24745a}
+#bankRows td[colspan]{grid-column:1/-1;white-space:normal;min-width:0}
 .bank-status-filter{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
 .bank-status-filter button[aria-pressed=true]{background:#edf7f2;border-color:#a9d3c1;color:#206c52}
 .biz-btn:focus-visible,summary:focus-visible{outline:2px solid #ad8b47;outline-offset:3px}
 @media(min-width:601px){
- #pageBank #bankRows tr{display:grid;grid-template-columns:105px minmax(180px,1.5fr) 105px 105px minmax(210px,2fr) 145px;border-bottom:1px solid #edf0f2}
- #pageBank #bankRows td{border:0}
- #pageBank #bankRows td:nth-child(5){display:contents}
- #pageBank #bankRows details{grid-column:5;grid-row:1;display:block}
- #pageBank #bankRows details[open]{grid-column:1/-1;grid-row:2;margin:0 10px 12px}
- #pageBank #bankRows td:last-child{grid-column:6;grid-row:1}
- #pageBank #bankRows summary{margin:3px 8px}
- #pageBank .bank-controls{padding:6px 0}
- #pageBank details:not([open]) .bank-controls{display:none}
- #pageBank details[open]>form{grid-column:1/-1;margin:0 10px 12px}
- #pageBank #bankRows{display:block}#pageBank .biz-table:has(#bankRows) thead{display:block}#pageBank .biz-table:has(#bankRows) thead tr{display:grid;grid-template-columns:105px minmax(180px,1.5fr) 105px 105px minmax(210px,2fr) 145px}#pageBank .biz-table:has(#bankRows) th{width:auto}
+ #bankRows tr{display:grid;grid-template-columns:105px minmax(180px,1.5fr) 105px 105px minmax(210px,2fr) 145px;border-bottom:1px solid #edf0f2}
+ #bankRows td{border:0}
+ #bankRows td:nth-child(5){display:contents}
+ #bankRows details{grid-column:5;grid-row:1;display:block}
+ #bankRows details[open]{grid-column:1/-1;grid-row:2;margin:0 10px 12px}
+ #bankRows td:last-child{grid-column:6;grid-row:1}
+ #bankRows summary{margin:3px 8px}
+ #bankRows .bank-controls{padding:6px 0}
+ .bank-transactions details:not([open]) .bank-controls{display:none}
+ .bank-transactions details[open]>form{grid-column:1/-1;margin:0 10px 12px}
+ #bankRows{display:block} .bank-transactions .biz-table:has(#bankRows) thead{display:block} .bank-transactions .biz-table:has(#bankRows) thead tr{display:grid;grid-template-columns:105px minmax(180px,1.5fr) 105px 105px minmax(210px,2fr) 145px} .bank-transactions .biz-table:has(#bankRows) th{width:auto}
 }
-@media(max-width:600px){#pageBank .biz-table:has(#bankRows){min-width:0;width:100%}#pageDashboard .home-period .biz-field{flex:1;min-width:130px}#pageBank .biz-table thead{display:none}#pageBank .biz-table,#pageBank .biz-table tbody,#pageBank .biz-table tr,#pageBank .biz-table td{display:block;min-width:0;width:auto}#pageBank .biz-table tr{border-bottom:1px solid #dfe3e8;padding:12px 0}#pageBank .biz-table td{border:0;padding:4px 0}#pageBank .biz-table td:empty{display:none}#pageBank .biz-table td:first-child{color:#68716c;font-size:12px}#pageBank .biz-table td:nth-child(2){font-weight:600}#pageBank .biz-table td:nth-child(3),#pageBank .biz-table td:nth-child(4){text-align:left}#pageBank .biz-table-wrap{overflow:visible}#pageBank .bank-status{margin-top:5px}}
+@media(max-width:600px){ .bank-transactions .biz-table:has(#bankRows){min-width:0;width:100%}#pageDashboard .home-period .biz-field{flex:1;min-width:130px}#pageBank .biz-table thead{display:none}#pageBank .biz-table,#pageBank .biz-table tbody,#pageBank .biz-table tr,#pageBank .biz-table td{display:block;min-width:0;width:auto}#pageBank .biz-table tr{border-bottom:1px solid #dfe3e8;padding:12px 0}#pageBank .biz-table td{border:0;padding:4px 0}#pageBank .biz-table td:empty{display:none}#pageBank .biz-table td:first-child{color:#68716c;font-size:12px}#pageBank .biz-table td:nth-child(2){font-weight:600}#pageBank .biz-table td:nth-child(3),#pageBank .biz-table td:nth-child(4){text-align:left}#pageBank .biz-table-wrap{overflow:visible}#pageBank .bank-status{margin-top:5px}}
 
 #pageBank .bank-import .biz-form-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) auto;align-items:start}
 #pageBank .bank-import .span2{grid-column:auto}
-#pageBank .biz-table:has(#bankRows) thead th:nth-child(n){width:auto}
+ .bank-transactions .biz-table:has(#bankRows) thead th:nth-child(n){width:auto}
 @media(max-width:600px){#pageBank .bank-import .biz-form-grid{grid-template-columns:1fr}}
 </style>
 
@@ -1254,10 +1254,15 @@ body.dd #pageExpenses>*{order:3}
 body.dd #pageExpenses>.biz-title{order:0}
 body.dd #pageExpenses>#ddExpenseMetrics{order:1}
 body.dd #pageExpenses>.expense-ledger{order:2;margin-top:0}
-body.dd .dd-bank-month{margin-bottom:14px;font-size:13px}
-body.dd .dd-bank-month>.biz-muted{margin:5px 0;font-size:11px}
-body.dd .dd-bank-item{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--dd-line)}
+body.dd .dd-bank-month{margin-bottom:14px;font-size:13px;line-height:1.5}
+body.dd .dd-bank-month>b{display:block;font-family:inherit;font-size:13px;font-weight:700;line-height:1.5;letter-spacing:normal;font-feature-settings:normal;margin:0 0 2px}
+body.dd .dd-bank-month>.biz-muted{margin:5px 0;font-size:11px;line-height:1.5}
+body.dd .dd-bank-item{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;line-height:1.5;border-bottom:1px solid var(--dd-line)}
 body.dd .dd-bank-item .biz-btn{font-size:11px;padding:5px 8px}
+/* Working table typography (also when parked in #ddPark_bankWork): same 12px / line-height 1.5 / cell padding as 売上・入金 / 支出一覧. */
+body.dd .bank-transactions .biz-table:has(#bankRows) th,body.dd #bankRows td{font-family:inherit;font-size:12px;line-height:1.5;padding:11px;font-feature-settings:normal}
+body.dd #bankRows td:nth-child(2){white-space:normal;overflow-wrap:break-word;min-width:8em;line-height:1.5}
+body.dd #bankRows td:first-child,body.dd #bankRows td:nth-child(3),body.dd #bankRows td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 /* 設定: 会社情報 + 取込機能 */
 body.dd #ddCompanyInfo{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:13px;margin-bottom:13px}
 body.dd .dd-formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -1521,8 +1526,8 @@ body.dd #ddBankList td:nth-child(3),body.dd #ddBankList td:nth-child(4){color:va
 body.dd #ddBankList th:nth-child(3){text-align:right}
 }
 @media screen and (min-width:801px) and (max-width:1279px){
-body.dd .biz-table.dd-fit th,body.dd .biz-table.dd-fit td{padding-left:7px;padding-right:7px}
-body.dd .biz-table.dd-fit td .biz-btn{padding:5px 7px}
+body.dd .biz-table.dd-fit th,body.dd .biz-table.dd-fit td,body.dd .bank-transactions .biz-table:has(#bankRows) th,body.dd #bankRows td{padding-left:7px;padding-right:7px}
+body.dd .biz-table.dd-fit td .biz-btn,body.dd #bankRows td .biz-btn{padding:5px 7px}
 body.dd .biz-table.dd-fit td :is(.biz-actions,.dd-btns){gap:4px}
 }
 @media screen and (min-width:801px) and (max-width:1199px){
@@ -4438,13 +4443,15 @@ function renderExpenseMetrics(){
 }
 // ---------- 銀行照合: metric cards + 月別未照合明細 ----------
 const bankDone=b=>['照合済','除外'].includes(b.status)||!b.status&&!!b.matched;
+function bankSettings(){return window.TsukinowaAccountingUI?.getData?.().settings||[];}
+function visibleBank(){const rows=bizState.bank||[],A=window.TsukinowaAccounting;return A?.bankDisplayRows?A.bankDisplayRows(rows,bankSettings()).map(b=>({...b,date:b.date||b.bankTransactionDate,desc:b.desc||b.description,matched:b.status==='照合済'||!!b.matched})):rows.filter(live);}
 function renderBankViews(){
  const m=$('ddBankMetrics'),g=$('ddBankMonthly');if(!m||!g||!desktop())return;renderBankList();
- const rows=(bizState.bank||[]).filter(live),open=rows.filter(b=>!bankDone(b));
+ const rows=visibleBank(),open=rows.filter(b=>!bankDone(b));
  m.innerHTML=metricCards([['銀行明細',rows.length+' 件','all'],['照合済・除外',(rows.length-open.length)+' 件','done'],['未照合',open.length+' 件','open']]);
  const groups=new Map();for(const b of open){const k=String(b.date||b.bankTransactionDate||'').slice(0,7)||'日付未設定';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
  const amt=(b,k)=>Number(b[k])||0;
- g.innerHTML='<section class="dd-panel"><h3>月別未照合明細</h3><div class="dd-pad">'+([...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,list])=>'<div class="dd-bank-month"><b>'+esc(k)+'　'+list.length+' 件</b><div class="biz-muted">入金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'incoming'),0)))+' / 出金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'outgoing'),0)))+'</div>'+list.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(b=>'<div class="dd-bank-item"><span>'+esc(b.date||'')+'　'+esc(b.desc||b.description||'')+'　'+(amt(b,'incoming')?'<b class="dd-amt-in">＋'+esc(bizMoney(amt(b,'incoming')))+'</b>':'<b class="dd-amt-out">−'+esc(bizMoney(amt(b,'outgoing')))+'</b>')+'</span><button type="button" class="biz-btn small" data-dd-bank="'+esc(b.id)+'">確認</button></div>').join('')+'</div>').join('')||'<span class="biz-muted">未照合明細はありません。</span>')+'</div></section>';
+ g.innerHTML='<section class="dd-panel"><h3>月別未照合明細</h3><div class="dd-pad">'+([...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,list])=>'<div class="dd-bank-month"><b>'+esc(monthTitle(k))+'　'+list.length+' 件</b><div class="biz-muted">入金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'incoming'),0)))+' / 出金 '+esc(bizMoney(list.reduce((n,b)=>n+amt(b,'outgoing'),0)))+'</div>'+list.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(b=>'<div class="dd-bank-item"><span>'+esc(b.date||'')+'　'+esc(b.desc||b.description||'')+'　'+(amt(b,'incoming')?'<b class="dd-amt-in">＋'+esc(bizMoney(amt(b,'incoming')))+'</b>':'<b class="dd-amt-out">−'+esc(bizMoney(amt(b,'outgoing')))+'</b>')+'</span><button type="button" class="biz-btn small" data-dd-bank="'+esc(b.id)+'">確認</button></div>').join('')+'</div>').join('')||'<span class="biz-muted">未照合明細はありません。</span>')+'</div></section>';
 }
 function focusBank(id){ACT['bank-work'](id);}
 // ---------- 見積履歴 / 保存帳票: desktop list presenter (called by renderEstimates / renderAllSavedDocs / cloud renderDocuments) ----------
@@ -4744,7 +4751,7 @@ function setupBank(){
 function renderBankList(){
  tagBankSections();
  const box=$('ddBankList');if(!box||!desktop())return;
- let rows=(bizState.bank||[]).filter(live).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+ let rows=visibleBank().slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
  rows=rows.filter(b=>bankUi.filter==='all'||(bankUi.filter==='done'?bankDone(b):!bankDone(b)));
  const amt=(b,k)=>Number(b[k])||0;
  box.innerHTML='<section class="dd-panel"><h3>銀行明細</h3><div class="dd-pad dd-toolbar-row"><select id="ddBankFilter" aria-label="照合状態"><option value="all">すべて</option><option value="open">未照合</option><option value="done">照合済</option></select><button type="button" class="biz-btn" id="ddBankWorkOpen">銀行取引の処理画面</button><button type="button" class="biz-btn" id="ddBankManageOpen">前渡金・ルール・重複確認</button></div><div id="ddBankRuleBanner" class="dd-rule-banner" role="status" hidden></div>'
