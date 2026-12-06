@@ -1463,6 +1463,15 @@ body.dd #ddHomeUnpaid{margin:0 0 12px}
 body.dd #ddHomeUnpaid .home-unpaid-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 13px;border-bottom:1px solid var(--dd-line)}
 body.dd #ddHomeUnpaid .home-unpaid-late,body.dd #ddHomeUnpaid tr.home-unpaid-overdue td:nth-child(6){color:var(--dd-amt-out,#a02f2f)}
 }
+
+/* t93 D: receivable aging (one definition, A.aging): 経過N日 chip next to 状態, 売上の詳細 summary without a stray horizontal scroll */
+.dd-aging{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#eef1f4;color:#4a5560;font-size:11px;font-weight:600;white-space:nowrap;vertical-align:middle}
+.dd-aging.over{background:#fbe9e9;color:#a02f2f;font-weight:700}
+.sale-aging{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;margin:10px 0}
+.sale-aging div{min-width:0}.sale-aging dt{font-size:11px;color:#667085}.sale-aging dd{margin:2px 0 0;font-weight:700}.sale-aging .over{color:#a02f2f}
+.sale-ids{overflow-wrap:anywhere;font-size:11px;color:#667085}
+#salesDetails{overflow-x:hidden}#salesDetails .biz-table{min-width:0}#salesDetails .biz-table-wrap{overflow-x:visible}
+@media(max-width:600px){.sale-aging{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /*==== end page:home ====*/
 /*==== page:sales ====*/
 @media screen and (min-width:801px){
@@ -4398,11 +4407,14 @@ const A_=()=>window.TsukinowaAccounting,U_=()=>window.TsukinowaAccountingUI;
 const live=r=>A_()?.live?A_().live(r):!r.deletedAt;
 function metricCards(items){return items.map(([label,value,attr])=>'<div class="biz-card"><h3>'+esc(label)+'</h3><div class="biz-kpi"'+(attr?' data-dd-metric="'+attr+'"':'')+'>'+esc(value)+'</div></div>').join('');}
 function ensure(id,cls,place){let n=$(id);if(!n){n=document.createElement('div');n.id=id;n.className=cls+' dd-only';place(n);}return n;}
+// Aging text/badge from the shared definition (A.aging): 経過N日 (+ 期限超過M日 / 30日超); only for sales that still have an open amount.
+function agingText(r){const g=r.aging||(r.outstanding!==undefined&&A_()?.aging?A_().aging(r,todayISO()):null);if(!g||!(g.open>0)||g.days===null)return '';return '経過'+g.days+'日'+(g.lateDays>0?'（期限超過'+g.lateDays+'日）':g.overdue?'（30日超）':'');}
+function agingBadge(r){const t=agingText(r);if(!t)return '';const g=r.aging;return '<span class="dd-aging'+(g.overdue?' over':'')+'" data-dd-aging title="'+esc(g.billedOn?'請求日 '+g.billedOn+(g.due?' ／ 支払期限 '+g.due:' ／ 支払期限 未設定'):'')+'">'+esc(t)+'</span>';}
 // ---------- Home: 最近の売上 (existing sales register, newest first) ----------
 function renderRecentSales(){
  const box=$('ddRecentSales');if(!box||!desktop())return;
  let rows=[];try{const U=U_(),A=A_();if(U?.salesRegister)rows=U.salesRegister(A.periodFilter({year:currentFY()}),todayISO(),true).slice(0,5);}catch{}
- box.innerHTML='<section class="dd-panel"><h3>最近の売上</h3>'+dataTable(['日付','取引先','工事内容','金額','支払方法','状態','操作'],rows.map(r=>dataRow([[esc(r.salesDate)],[esc(r.customer)],[esc(r.content)],[esc(yenS(r.amount)),'dd-right'],[esc(r.paymentMethod||'—')],[tag(r.status,r.status==='入金済'?'green':'')]],saleActionsHtml(r.id,r.outstanding).replace('data-dd-sale-edit=','data-dd-date="'+esc(r.salesDate)+'" data-dd-sale-edit='))).join(''),'今年度の売上はまだありません。')+'</section>';
+ box.innerHTML='<section class="dd-panel"><h3>最近の売上</h3>'+dataTable(['日付','取引先','工事内容','金額','支払方法','状態','操作'],rows.map(r=>dataRow([[esc(r.salesDate)],[esc(r.customer)],[esc(r.content)],[esc(yenS(r.amount)),'dd-right'],[esc(r.paymentMethod||'—')],[tag(r.status,r.status==='入金済'?'green':'')+agingBadge(r)]],saleActionsHtml(r.id,r.outstanding).replace('data-dd-sale-edit=','data-dd-date="'+esc(r.salesDate)+'" data-dd-sale-edit='))).join(''),'今年度の売上はまだありません。')+'</section>';
 }
 // ---------- 売上・入金: metric cards from the rendered register ----------
 function renderSalesMetrics(){
@@ -4598,18 +4610,18 @@ function setupHome(){
  const trig=plainBtn('期間・収支台帳・要確認','dd-only',p.open);trig.id='ddHomeDetail';$('dashPeriod')?.after(trig);
 }
 // ---------- ホーム 未収金 (t88u): 未入金・一部入金 sales from the existing 売上台帳 (same outstanding as 売上・入金), oldest bill first ----------
-// Overdue: past the 支払期限 when the sale has one, otherwise more than 30 days since billing. Display only: no storage, no rule.
-const UNPAID_DAYS=30,UNPAID_SHOW=6;
+// Aging comes from TsukinowaAccounting.aging (shared with 最近の売上 / 売上一覧 / 売上台帳 / 売上の詳細): overdue = past 支払期限, or (no 支払期限) more than 30 days since billing.
+const UNPAID_SHOW=6;
 function homeUnpaidRows(){
  const today=todayISO();let rows=[];
  try{rows=U_().salesRegister(A_().periodFilter({start:'2000-01-01',end:today}),today).filter(r=>Number(r.outstanding)>0);}catch{rows=[];}
- return rows.map(r=>{const billedOn=r.invoiceIssueDate||r.invoiceDate||r.salesDate||'';const days=billedOn?Math.max(0,Math.floor((Date.parse(today)-Date.parse(billedOn))/86400000)):0;const due=r.dueDate||'';return {...r,billedOn,days,due,overdue:due?today>due:days>UNPAID_DAYS};})
+ return rows.map(r=>{const g=r.aging||A_().aging(r,today);return {...r,billedOn:g.billedOn,days:g.days??0,due:g.due,lateDays:g.lateDays,overdue:g.overdue};})
   .sort((a,b)=>String(a.billedOn).localeCompare(String(b.billedOn))||String(a.id).localeCompare(String(b.id)));
 }
 function renderHomeUnpaid(){
  const box=$('ddHomeUnpaid');if(!box)return;
  const rows=homeUnpaidRows(),total=rows.reduce((n,r)=>n+Number(r.outstanding||0),0),late=rows.filter(r=>r.overdue).length,shown=rows.slice(0,UNPAID_SHOW);
- const age=r=>r.days+'日'+(r.overdue?(r.due?'（期限超過）':'（30日超）'):'');
+ const age=r=>agingText(r);
  const sum='<div class="home-unpaid-sum"><span>未入金 <b data-dd-unpaid-count>'+rows.length+'</b> 件</span><span>合計 <b data-dd-unpaid-total>'+esc(yenS(total))+'</b></span>'+(late?'<span class="home-unpaid-late" data-dd-unpaid-late>期限超過・30日超 '+late+' 件</span>':'')+'</div>';
  const all=rows.length?'<button type="button" class="biz-btn" data-dd-unpaid-all>すべて表示</button>':'';
  if(desktop()){
@@ -4650,7 +4662,7 @@ function renderSalesList(){
  const box=$('ddSalesList');if(!box||!desktop())return;
  const v=U_()?.salesRegisterView?.()||{sales:[]};
  const sales=(v.sales||[]).filter(s=>salesUi.filter==='all'||(salesUi.filter==='paid'?s.outstanding<=0:s.outstanding>0));
- box.innerHTML='<section class="dd-panel"><h3>売上一覧</h3>'+dataTable(['日付','取引先','工事内容','金額','支払方法','状態','操作'],sales.map(s=>dataRow([[esc(s.salesDate)],[esc(s.customer)],[esc(s.content)],[esc(yenS(s.amount)),'dd-right'],[esc(s.paymentMethod||'—')],[tag(s.status||(s.outstanding>0?'未入金':'入金済'),s.outstanding<=0?'green':'')]],saleActionsHtml(s.id,s.outstanding).replace('data-dd-sale-edit=','data-dd-date="'+esc(s.salesDate)+'" data-dd-sale-edit='))).join(''),'該当するデータがありません')+'</section>';
+ box.innerHTML='<section class="dd-panel"><h3>売上一覧</h3>'+dataTable(['日付','取引先','工事内容','金額','支払方法','状態','操作'],sales.map(s=>dataRow([[esc(s.salesDate)],[esc(s.customer)],[esc(s.content)],[esc(yenS(s.amount)),'dd-right'],[esc(s.paymentMethod||'—')],[tag(s.status||(s.outstanding>0?'未入金':'入金済'),s.outstanding<=0?'green':'')+agingBadge(s)]],saleActionsHtml(s.id,s.outstanding).replace('data-dd-sale-edit=','data-dd-date="'+esc(s.salesDate)+'" data-dd-sale-edit='))).join(''),'該当するデータがありません')+'</section>';
  const st=$('ddSalesPeriod'),src=$('salesViewStatus');if(st&&src)st.textContent=src.textContent;
  const sel=$('ddSaleFilter');if(sel)sel.value=salesUi.filter;
 }

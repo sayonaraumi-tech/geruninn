@@ -39,8 +39,17 @@ function salesRegister(data,period,asOf,descending=false){
   const linked=documents.filter(d=>d.saleId===s.id||d.snapshot?.saleId===s.id||d.receivableId===s.id||!!s.documentId&&(d.id===s.documentId||d.documentId===s.documentId));
   const dates=types=>linked.filter(d=>types.includes(d.docType)).map(d=>d.issueDate||d.invoiceDate||d.snapshot?.issueDate||d.snapshot?.invoiceDate||'').filter(v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&v<=asOf).sort();
   const invoiceDates=dates(['invoice','onoda']);
-  return {...s,invoiceIssueDate:invoiceDates.at(-1)||s.invoiceDate||'',receiptIssueDate:dates(['receipt']).at(-1)||'',ageDays:s.invoiceDate?s.ageDays:''};
+  const row={...s,invoiceIssueDate:invoiceDates.at(-1)||s.invoiceDate||'',receiptIssueDate:dates(['receipt']).at(-1)||'',ageDays:s.invoiceDate?s.ageDays:''};return {...row,aging:aging(row,asOf)};
  }).sort((a,b)=>(descending?-1:1)*a.salesDate.localeCompare(b.salesDate)||String(a.id).localeCompare(String(b.id)));
+}
+// Receivable aging: the single definition used by ホーム 未収金, 最近の売上, 売上一覧, 売上台帳 and 売上の詳細 (display only; no storage, no rule).
+// billedOn = 請求書発行日, else 請求日, else 売上日 (日程売上 have no 請求書). days = days since billing; lateDays = days past 支払期限 (0 without one);
+// overdue = still open and past its 支払期限; without a 支払期限, more than AGING_WARN_DAYS since billing.
+const AGING_WARN_DAYS=30;
+function aging(s,asOf){
+ const billedOn=[s.invoiceIssueDate,s.invoiceDate,s.salesDate,s.saleDate].find(v=>/^\d{4}-\d{2}-\d{2}/.test(v||''))||'',due=/^\d{4}-\d{2}-\d{2}/.test(s.dueDate||'')?s.dueDate.slice(0,10):'';
+ const day=86400000,open=Math.max(0,Number(s.outstanding)||0),days=billedOn?Math.max(0,Math.floor((Date.parse(asOf)-Date.parse(billedOn.slice(0,10)))/day)):null,lateDays=open>0&&due&&asOf>due?Math.floor((Date.parse(asOf)-Date.parse(due))/day):0;
+ return {billedOn:billedOn.slice(0,10),days,due,lateDays,open,overdue:open>0&&(due?lateDays>0:days!==null&&days>AGING_WARN_DAYS)};
 }
 function receivables(sales,payments,asOf=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'})){
  return ledger(sales,payments,asOf).sales.map(s=>{const ageDays=s.invoiceDate?Math.max(0,Math.floor((Date.parse(asOf)-Date.parse(s.invoiceDate))/86400000)):0;return {...s,ageDays,status:!Number.isFinite(ageDays)?'要確認':s.status};});
@@ -209,5 +218,5 @@ function bankEvidence(p,data){return (data.bankTransactions||[]).some(b=>live(b)
 const knownSupplierAdvance=b=>b?.bankTransactionDate==='2026-10-13'&&b.outgoing===1000000&&/東鵬/.test(b.description||'');
 function bankMatch(bank,data){if(!live(bank))return {status:'取消済',candidates:[]};if(['照合済','除外'].includes(bank.status))return {status:bank.status,candidates:[]};if(bank.outgoing)return expenseMatch(bank,data);const candidates=suggestions(bank,data);return {status:candidates.length?'要確認':'未一致',candidates};}
 function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
-return {expenseRegister,expenseExport,salesRegister,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
+return {expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
 });
