@@ -121,7 +121,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     await page.locator('#pageExpenses .biz-title button',{hasText:'CSVインポート'}).click();assert.equal(await page.locator('dialog.dd-park[open] #expenseFile').count(),1,'CSVインポート opens the existing 支出CSV取込 (file input expenseFile) in a dialog');await page.keyboard.press('Escape');
     // 銀行照合: counts and 月別未照合明細 from the existing bank rows.
     await page.evaluate(()=>bizSwitchPage('bank'));assert.deepEqual(await page.locator('#ddBankMetrics [data-dd-metric]').allInnerTexts(),['2 件','1 件','1 件']);
-    assert.match(await page.locator('#ddBankMonthly').innerText(),/2026-11　1 件[\s\S]*ヤマダ サマ/);assert.doesNotMatch(await page.locator('#ddBankMonthly').innerText(),/カード引落/);
+    assert.match(await page.locator('#ddBankMonthly').innerText(),/2026年11月　1 件[\s\S]*ヤマダ サマ/);assert.doesNotMatch(await page.locator('#ddBankMonthly').innerText(),/カード引落/);
     assert(await page.evaluate(()=>{const a=document.getElementById('ddBankList').getBoundingClientRect(),b=document.getElementById('ddBankMonthly').getBoundingClientRect();return Math.abs(a.top-b.top)<1&&a.right<b.left;}),'銀行取引 | 月別未照合明細 side by side');
     await page.locator('#ddBankMonthly [data-dd-bank="b1"]').click();await page.keyboard.press('Escape');
     // 設定: design heading and read-only company info from the 帳票 template.

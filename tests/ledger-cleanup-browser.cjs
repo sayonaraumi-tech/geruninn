@@ -48,7 +48,7 @@ await require("./legacy-ui.cjs").showParked(page);
  const result=await page.evaluate(()=>{
   renderSales();renderDashboard();renderAllSavedDocs();
   const csv=kind=>TsukinowaAccounting.parseCSV(TsukinowaAccounting.csv(TsukinowaAccountingUI.exportRows(kind)).replace(/^\uFEFF/,''));
-  const rs=csv('salesRegister'),table=id=>[...document.querySelectorAll('#'+id+(id==='salesRows'?' tr':' tbody tr'))].map(r=>[...r.cells].map(c=>c.textContent));
+  const rs=csv('salesRegister'),noAging=c=>{if(!c.querySelector('[data-aging]'))return c.textContent;const x=c.cloneNode(true);x.querySelectorAll('[data-aging]').forEach(e=>e.remove());return x.textContent.trim();},table=id=>[...document.querySelectorAll('#'+id+(id==='salesRows'?' tr':' tbody tr'))].map(r=>[...r.cells].map(noAging));
   const receivablePage=table('salesRows').map(r=>r.slice(0,-1));
   const hp=TsukinowaAccountingUI.homePeriod(),asOf=document.getElementById('receivableAsOf').value||todayISO();
   return {rs,receivablePage,balance:TsukinowaBusinessUI.invoiceBalance('active'),home:document.getElementById('kpiReceivable').textContent,homeCsvBasis:bizMoney(TsukinowaAccountingUI.salesRegister(hp,asOf).reduce((n,r)=>n+r.outstanding,0)),periodEndReceivables:bizMoney(TsukinowaAccounting.aggregate(TsukinowaAccountingUI.homeData(),hp).receivables)};

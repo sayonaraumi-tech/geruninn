@@ -2,7 +2,7 @@
 'use strict';
 const COLLECTIONS=['expenses','cashLedger','suppliers','supplierTransactions','bankTransactions','settings'];
 const METHODS=['現金','代表者立替','代表者立替（交通系IC）','法人銀行デビット','法人信用カード','法人カード決済','銀行振込','口座振替','その他'];
-const CATEGORIES=['材料費','材料仕入','旅費交通費','地代家賃','租税公課','給与','家賃','交通費','車両費','通信費','消耗品費','外注費','支払手数料','その他'];
+const CATEGORIES=['材料費','材料仕入','旅費交通費','地代家賃','租税公課','給与','法定福利費','家賃','交通費','車両費','通信費','消耗品費','外注費','支払手数料','その他'];
 const live=r=>!r.deletedAt&&!['void','cancelled','duplicate','revised'].some(status=>[r.documentStatus,r.status].includes(status)),amount=r=>Number(r.amount)||0,sum=rs=>rs.reduce((n,r)=>n+amount(r),0);
 const confirmed=p=>live(p)&&['cash-received','bank-confirmed'].includes(p.confirmation);
 // Read legacy methods without rewriting historical records. Confirmation remains authoritative.
@@ -39,8 +39,17 @@ function salesRegister(data,period,asOf,descending=false){
   const linked=documents.filter(d=>d.saleId===s.id||d.snapshot?.saleId===s.id||d.receivableId===s.id||!!s.documentId&&(d.id===s.documentId||d.documentId===s.documentId));
   const dates=types=>linked.filter(d=>types.includes(d.docType)).map(d=>d.issueDate||d.invoiceDate||d.snapshot?.issueDate||d.snapshot?.invoiceDate||'').filter(v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&v<=asOf).sort();
   const invoiceDates=dates(['invoice','onoda']);
-  return {...s,invoiceIssueDate:invoiceDates.at(-1)||s.invoiceDate||'',receiptIssueDate:dates(['receipt']).at(-1)||'',ageDays:s.invoiceDate?s.ageDays:''};
+  const row={...s,invoiceIssueDate:invoiceDates.at(-1)||s.invoiceDate||'',receiptIssueDate:dates(['receipt']).at(-1)||'',ageDays:s.invoiceDate?s.ageDays:''};return {...row,aging:aging(row,asOf)};
  }).sort((a,b)=>(descending?-1:1)*a.salesDate.localeCompare(b.salesDate)||String(a.id).localeCompare(String(b.id)));
+}
+// Receivable aging: the single definition used by ホーム 未収金, 最近の売上, 売上一覧, 売上台帳 and 売上の詳細 (display only; no storage, no rule).
+// billedOn = 請求書発行日, else 請求日, else 売上日 (日程売上 have no 請求書). days = days since billing; lateDays = days past 支払期限 (0 without one);
+// overdue = still open and past its 支払期限; without a 支払期限, more than AGING_WARN_DAYS since billing.
+const AGING_WARN_DAYS=30;
+function aging(s,asOf){
+ const billedOn=[s.invoiceIssueDate,s.invoiceDate,s.salesDate,s.saleDate].find(v=>/^\d{4}-\d{2}-\d{2}/.test(v||''))||'',due=/^\d{4}-\d{2}-\d{2}/.test(s.dueDate||'')?s.dueDate.slice(0,10):'';
+ const day=86400000,open=Math.max(0,Number(s.outstanding)||0),days=billedOn?Math.max(0,Math.floor((Date.parse(asOf)-Date.parse(billedOn.slice(0,10)))/day)):null,lateDays=open>0&&due&&asOf>due?Math.floor((Date.parse(asOf)-Date.parse(due))/day):0;
+ return {billedOn:billedOn.slice(0,10),days,due,lateDays,open,overdue:open>0&&(due?lateDays>0:days!==null&&days>AGING_WARN_DAYS)};
 }
 function receivables(sales,payments,asOf=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'})){
  return ledger(sales,payments,asOf).sales.map(s=>{const ageDays=s.invoiceDate?Math.max(0,Math.floor((Date.parse(asOf)-Date.parse(s.invoiceDate))/86400000)):0;return {...s,ageDays,status:!Number.isFinite(ageDays)?'要確認':s.status};});
@@ -100,13 +109,15 @@ function expenseInput(e){
  return {...e,expenseDate:date(e.expenseDate),amount:money(e.amount),paymentMethod,vendor:String(e.vendor||'').trim(),description:String(e.description||'').trim()};
 }
 function expenseKey(e){const p=expenseInput({...e,expenseDate:e.expenseDate||e.date,paymentMethod:e.paymentMethod||e.method,description:e.description??e.memo});return JSON.stringify([p.expenseDate,p.category,p.amount,p.vendor,p.paymentMethod,p.description,...(creditExpense(p)||p.paymentMethod==='法人銀行デビット'?[classificationKey(p.bankAccount)]:[])]);}
-function expensePreview(text,existing=[],rules=[]){
+// categories: 科目 chosen in the preview for a CSV line ({line: category}); the same validation applies. errorRows keep the raw values of
+// a refused line so it can be shown (and its 科目 fixed) instead of disappearing from the list.
+function expensePreview(text,existing=[],rules=[],categories={}){
  const rows=parseCSV(text.replace(/^\uFEFF/,'')),headers=rows.shift()||[],required=['日付','科目','支払方法','金額','取引先','内容・備考'];
  if(required.some(h=>!headers.includes(h)))throw Error('CSV列: '+required.join(', '));
  const seen=new Set();for(const e of existing.filter(live)){try{seen.add(expenseKey(e));}catch(_){/* Unsupported legacy rows remain readable. */}}
- const records=[],errors=[];let duplicates=0,total=0;
- rows.forEach((r,i)=>{try{if(r.length!==headers.length)throw Error('列数が一致しません。');const v=Object.fromEntries(headers.map((h,j)=>[h,r[j]])),classification=classifyExpense(v['取引先'],v['科目'],rules),expense=expenseInput({expenseDate:v['日付'],category:classification.category||'その他',paymentMethod:v['支払方法'],amount:v['金額'],vendor:v['取引先'],description:v['内容・備考'],bankAccount:v['カード識別名']||v['銀行口座']||''}),key=expenseKey(expense),duplicate=seen.has(key);seen.add(key);if(duplicate)duplicates++;else total+=expense.amount;records.push({expense,key,duplicate,classification,line:i+2});}catch(e){errors.push((i+2)+'行: '+e.message);}});
- if(!rows.length)errors.push('支出明細がありません。');return {records,errors,duplicates,total,count:rows.length};
+ const records=[],errors=[],errorRows=[];let duplicates=0,total=0;
+ rows.forEach((r,i)=>{let v=null;try{if(r.length!==headers.length)throw Error('列数が一致しません。');v=Object.fromEntries(headers.map((h,j)=>[h,r[j]]));const chosen=categories[i+2],classification=chosen?{category:chosen,source:'手動選択',review:false}:classifyExpense(v['取引先'],v['科目'],rules),expense=expenseInput({expenseDate:v['日付'],category:classification.category||'その他',paymentMethod:v['支払方法'],amount:v['金額'],vendor:v['取引先'],description:v['内容・備考'],bankAccount:v['カード識別名']||v['銀行口座']||''}),key=expenseKey(expense),duplicate=seen.has(key);seen.add(key);if(duplicate)duplicates++;else total+=expense.amount;records.push({expense,key,duplicate,classification,line:i+2});}catch(e){errors.push((i+2)+'行: '+e.message);errorRows.push({line:i+2,message:e.message,values:v,category:/科目/.test(e.message)});}});
+ if(!rows.length)errors.push('支出明細がありません。');return {records,errors,errorRows,duplicates,total,count:rows.length};
 }
 const creditExpense=e=>['法人信用カード','クレジットカード'].includes(e.paymentMethod);
 const bankExpense=e=>['銀行振込','口座振替','GMO銀行','法人銀行デビット'].includes(e.paymentMethod);
@@ -121,6 +132,38 @@ function expenseMatch(bank,data){
  const candidates=unique(data.expenses||[]).filter(e=>live(e)&&expenseBankEligible(bank,e)&&!e.bankTxnId).flatMap(e=>{const score=bankMatchScore(bank,e.amount,e.expenseDate,e.vendor);if(!score)return [];if(nameMatch(bank.description,e.description)&&score.score<100){score.score=100;score.reasons.push('内容一致');}return [{kind:'expense',id:e.expenseId||e.id,paymentId:'',...score}];});
  const certain=candidates.length===1&&candidates[0].score===100;
  return {status:certain?'要確認':candidates.length?'候補':'未一致',candidates};
+}
+// 出金の「摘要→科目」: a reviewed expenseCategoryRule (settings) whose key is contained in the 摘要. Substring matching is used ONLY to
+// suggest and to preview a bulk 支出登録 that the admin confirms; classifyExpense (CSV / manual entry) and the CSV import stay exact-match.
+// Longest key wins; two different 科目 at the same length is ambiguous and is never suggested.
+function bankExpenseRule(bank,rules=[]){
+ if(!bank||!bank.outgoing||bank.incoming)return null;
+ const text=classificationKey(bank.description);if(!text)return null;
+ const hits=(rules||[]).filter(r=>r.type==='expenseCategoryRule'&&!r.deletedAt&&r.enabled!==false&&typeof r.key==='string'&&r.key.length>=2&&CATEGORIES.includes(r.category)&&text.includes(r.key));
+ if(!hits.length)return null;
+ const longest=Math.max(...hits.map(r=>r.key.length)),top=hits.filter(r=>r.key.length===longest);
+ if(new Set(top.map(r=>r.category)).size!==1)return {ambiguous:true,keys:top.map(r=>r.key)};
+ return {category:top[0].category,key:top[0].key,ruleId:top[0].id,review:['給与','外注費'].includes(top[0].category)};
+}
+const bankPaymentMethod=b=>/デビット|debit/i.test(String(b.description||'').normalize('NFKC'))?'法人銀行デビット':'銀行振込';
+// What the reviewed rules would do to rows that are still 未照合. Nothing here writes; the UI previews it and the admin confirms.
+// income: reviewed bankPartyAlias + exactly one equal-amount open sale (autoBankTarget, otherwise the row only shows suggestions).
+// expense: 出金 whose 摘要 matches one reviewed 科目 rule and which has no existing 支出 candidate / duplicate (idempotent: a matched row is never listed).
+function bankRuleWork(data,rows){
+ const banks=(rows||data.bankTransactions||[]).filter(b=>live(b)&&!['照合済','除外'].includes(b.status)),income=[],expense=[],skipped=[],seen=new Set();
+ const existing=unique(data.expenses||[]).filter(live);
+ for(const b of banks){
+  if(b.incoming){const target=autoBankTarget(b,data);if(target)income.push({bank:b,target});continue;}
+  if(!b.outgoing||!String(b.description||'').trim()||cardSettlement(b)||knownSupplierAdvance(b))continue;
+  const rule=bankExpenseRule(b,data.settings);if(!rule)continue;
+  if(rule.ambiguous){skipped.push({bank:b,reason:'複数の科目ルールに一致（要確認）'});continue;}
+  if(expenseMatch(b,data).candidates.length){skipped.push({bank:b,reason:'既存の支出候補あり（照合先から選択）'});continue;}
+  if(existing.some(x=>(creditExpense(x)||x.paymentMethod==='法人カード決済')&&x.amount===b.outgoing&&Math.abs(Date.parse(b.bankTransactionDate)-Date.parse(x.expenseDate))/86400000<=120)){skipped.push({bank:b,reason:'カード支出の候補あり'});continue;}
+  let key;try{key=expenseKey({expenseDate:b.bankTransactionDate,category:rule.category,amount:b.outgoing,vendor:b.description,description:b.description,paymentMethod:bankPaymentMethod(b)});}catch(_){skipped.push({bank:b,reason:'支出内容を確認してください'});continue;}
+  if(seen.has(key)||existing.some(x=>{try{return expenseKey(x)===key;}catch(_){return false;}})){skipped.push({bank:b,reason:'同じ内容の支出が既にあります'});continue;}
+  seen.add(key);expense.push({bank:b,category:rule.category,key:rule.key,review:rule.review,paymentMethod:bankPaymentMethod(b)});
+ }
+ return {income,expense,skipped};
 }
 // Names used for fuzzy recommendations only; learning uses stricter exact keys.
 function partyName(v){return normalize(v).replace(/株式会社|有限会社|合同会社|[（(](?:カ|ド|ユ)[）)]?|(?:カ|ド|ユ)[）)]/g,'').replace(/[\s()（）・.,、]/g,'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));}
@@ -159,8 +202,32 @@ function classifyExpense(vendor,category,rules=[]){
  if(key.length>=2&&matches.length===1)return {category:matches[0].category,source:'学習ルール',review:['給与','外注費'].includes(matches[0].category)};
  return {category:'',source:'要確認',review:true};
 }
-// Identity is explicit and audited; two accounts at the same bank are distinct.
-function bankAccountKey(account,rules=[]){const key=classificationKey(account),rs=rules.filter(r=>r.type==='bankAccountAlias'&&r.key===key&&r.enabled!==false&&live(r));return rs.length===1?rs[0].canonical:key;}
+// Identity is explicit and audited; two accounts at the same bank stay distinct,
+// except the company's known labels for its one GMOあおぞら ordinary deposit (import default「メイン口座」and the bank's own name).
+// A reviewed bankAccountAlias still wins. Stored bankAccount strings are not rewritten.
+const gmoAccountKey=v=>classificationKey(v).replace(/ /g,'');
+const GMO_ACCOUNT_KEYS=new Set(['メイン口座','gmoあおぞら','gmoあおぞらネット銀行','gmo(あおぞらネット銀行)','gmoあおぞらネット銀行'].map(gmoAccountKey));
+const GMO_ACCOUNT_CANONICAL='gmoあおぞら',GMO_ACCOUNT_LABEL='GMOあおぞらネット銀行';
+function isGmoAccountName(account){return GMO_ACCOUNT_KEYS.has(gmoAccountKey(account||''));}
+function isGmoBankCsv(text){const n=String(text||'').normalize('NFKC');return /gmoあおぞら/i.test(n)||/あおぞらネット銀行/.test(n);}
+function bankAccountKey(account,rules=[]){
+ const key=classificationKey(account),rs=(rules||[]).filter(r=>r.type==='bankAccountAlias'&&r.key===key&&r.enabled!==false&&live(r));
+ const raw=rs.length===1?rs[0].canonical:key;
+ return isGmoAccountName(raw)||isGmoAccountName(account)?GMO_ACCOUNT_CANONICAL:raw;
+}
+function bankAccountLabel(account,rules=[]){const key=bankAccountKey(account,rules);return key===GMO_ACCOUNT_CANONICAL||isGmoAccountName(account)?GMO_ACCOUNT_LABEL:(String(account||'').trim()||key);}
+// One visible row per strong identity (original records kept). Used by the working table, 月別未照合明細 and KPI counts.
+function bankDisplayRows(rows,settings){
+ const list=[],groups=new Map();
+ for(const b of (rows||[]).filter(live)){const key=bankIdentity(b,settings);if(!key){list.push(b);continue;}if(!groups.has(key))groups.set(key,[]);groups.get(key).push(b);}
+ for(const group of groups.values()){
+  const matched=group.filter(b=>b.status==='照合済');
+  if(matched.length>1||group.some(b=>b.incoming!==group[0].incoming||b.outgoing!==group[0].outgoing||b.bankTransactionDate!==group[0].bankTransactionDate||classificationKey(b.description)!==classificationKey(group[0].description))){list.push(...group.map(b=>({...b,duplicateNotice:'重複・照合競合：要確認'})));continue;}
+  const b=matched[0]||group[0];
+  list.push({...b,duplicateNotice:group.length>1?'同一証拠 '+group.length+'件をまとめて表示（原記録保持）':'',accountLabel:bankAccountLabel(b.bankAccount,settings)});
+ }
+ return list.sort((a,b)=>String(b.bankTransactionDate||b.date||'').localeCompare(String(a.bankTransactionDate||a.date||'')));
+}
 function bankIdentity(b,rules=[]){
  const account=bankAccountKey(b.bankAccount,rules);
  if(b.externalId)return JSON.stringify([account,'external',b.externalId]);
@@ -173,7 +240,7 @@ function bankCancellationReview(b,k,data){
  if(!b||!k||b.id===k.id)return {reasons:['別々の記録を選択してください。'],refs};
  if(!live(b)||!live(k))reasons.push('有効な銀行明細を選択してください。');
  if(classificationKey(b.bankAccount)!=='メイン口座'||classificationKey(k.bankAccount).replace(/ /g,'')!=='gmoあおぞら')reasons.push('メイン口座を取消、GMO あおぞらを保留してください。');
- if(!(data.settings||[]).some(r=>r.type==='bankAccountAlias'&&r.key===classificationKey(b.bankAccount)&&r.reviewedBy&&r.enabled!==false&&live(r)&&r.canonical===bankAccountKey(k.bankAccount,data.settings)))reasons.push('管理者が確認した同一実口座の別名ルールが必要です。');
+ if(!(data.settings||[]).some(r=>r.type==='bankAccountAlias'&&r.key===classificationKey(b.bankAccount)&&r.reviewedBy&&r.enabled!==false&&live(r)&&bankAccountKey(r.canonical)===bankAccountKey(k.bankAccount,data.settings)))reasons.push('管理者が確認した同一実口座の別名ルールが必要です。');
  const key=bankIdentity(b,data.settings);
  if(!key||key!==bankIdentity(k,data.settings)||!bankAccountKey(b.bankAccount,data.settings))reasons.push('確認済み同一口座・取引番号または残高の強い証拠が必要です。');
  if(['bankTransactionDate','incoming','outgoing','amount'].some(f=>b[f]!==k[f])||classificationKey(b.description)!==classificationKey(k.description))reasons.push('取引内容が一致しません。');
@@ -207,5 +274,5 @@ function bankEvidence(p,data){return (data.bankTransactions||[]).some(b=>live(b)
 const knownSupplierAdvance=b=>b?.bankTransactionDate==='2026-10-13'&&b.outgoing===1000000&&/東鵬/.test(b.description||'');
 function bankMatch(bank,data){if(!live(bank))return {status:'取消済',candidates:[]};if(['照合済','除外'].includes(bank.status))return {status:bank.status,candidates:[]};if(bank.outgoing)return expenseMatch(bank,data);const candidates=suggestions(bank,data);return {status:candidates.length?'要確認':'未一致',candidates};}
 function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
-return {expenseRegister,expenseExport,salesRegister,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
+return {expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankAccountLabel,isGmoAccountName,isGmoBankCsv,bankDisplayRows,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankExpenseRule,bankRuleWork,bankPaymentMethod,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
 });

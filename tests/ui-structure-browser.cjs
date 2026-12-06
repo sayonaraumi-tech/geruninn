@@ -127,7 +127,9 @@ pages.bank=async(page)=>{
  await page.locator('.app-page.active>.biz-title button',{hasText:'銀行CSVインポート'}).click();
  for(const sel of ['#bankFile','#bankAccountName'])assert.equal(await page.locator('#ddPark_bankCsv '+sel).count(),1,sel);assert(await page.locator('#ddPark_bankCsv button',{hasText:'読込'}).isVisible());
  await closeDialogs(page);
+ const month=await page.locator('#ddBankMonthly .dd-bank-month>b').allInnerTexts();assert(month.every(t=>/\d{4}年\d{1,2}月/.test(t)),'月別 headings use 年/月: '+month.join(' / '));
  await page.locator('#ddBankList [data-dd-bank-work]').click();assert(await page.locator('#ddPark_bankWork #bankRows').isVisible(),'照合・補録 opens the working table');await closeDialogs(page);
+
  await page.locator('#ddBankMonthly [data-dd-bank]').click();assert(await page.locator('#ddPark_bankWork').isVisible(),'確認 opens the working table');await closeDialogs(page);
  await page.locator('#ddBankManageOpen').click();for(const sel of ['#supplierChoice','#bankRuleKey'])assert.equal(await page.locator('#ddPark_bankManage '+sel).count(),1,sel);await closeDialogs(page);
  assert.equal(await business(page),before,'銀行照合 reads only');
@@ -177,6 +179,10 @@ pages.saved=async(page)=>{
  await page.locator('#allSavedDocsList tbody tr:first-child summary').click();
  assert.match(await page.locator('#allSavedDocsList tbody tr:first-child .action-info').innerText(),/金額 [\d,]+ 円/,'amount moved into the 操作 menu');
  assert((await page.locator('#allSavedDocsList tbody tr:first-child .action-options button').allInnerTexts()).includes('開く'));
+ {const badges=await page.$$eval('#allSavedDocsList tbody tr [data-doc-type]',els=>els.map(e=>[e.dataset.docType,e.textContent.trim(),getComputedStyle(e).backgroundColor]));
+  assert.equal(badges.length,4,'every 保存帳票 row has a 種別 badge');
+  assert.deepEqual([...new Set(badges.map(b=>b[0]))].sort(),['estimate','invoice','receipt'],'invoice, receipt and estimate are told apart');
+  const colour=Object.fromEntries(badges.map(b=>[b[0],b[2]]));assert.equal(new Set(Object.values(colour)).size,3,'one distinct colour per type: '+JSON.stringify(colour));}
  await page.locator('#ddSavedFilters [data-ddf="kind"]').selectOption('receipt');assert.equal(await page.locator('#allSavedDocsList tbody tr').count(),1);
 };
 // ---- 帳票 ----

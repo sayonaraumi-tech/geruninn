@@ -19,7 +19,7 @@ async function handle(cmd,context){
  if(cmd.type==='saveBankRule'){
   if(!['bankAccountAlias','bankPartyAlias','bankSpecialPolicy'].includes(cmd.ruleType))throw Error('ルール区分を確認してください。');
   const key=A.classificationKey(required(cmd.key,'対象')),id=await stable('bank_rule',cmd.ruleType+'|'+key),old=await read('settings',id);
-  const payload={type:cmd.ruleType,key,enabled:cmd.enabled!==false,reviewedBy:who.uid,deletedAt:null};
+  const payload={type:cmd.ruleType,key,enabled:cmd.enabled!==false,reviewedBy:who.uid,deletedAt:cmd.deleted?now():null};
   if(cmd.ruleType==='bankAccountAlias'){payload.canonical=A.classificationKey(required(cmd.canonical,'同一口座の固定名'));if(payload.canonical===key)throw Error('別名と固定名を分けてください。');const target=await read('settings',await stable('bank_rule','bankAccountAlias|'+payload.canonical));if(payload.enabled&&target&&target.payload.enabled!==false)throw Error('固定名に別名は使えません。実口座の固定名を指定してください。');}
   if(cmd.ruleType==='bankPartyAlias')payload.customerKey=A.classificationKey(required(cmd.customer,'顧客名'));
   if(cmd.ruleType==='bankSpecialPolicy'){if(!['受取利息','支払手数料'].includes(key))throw Error('科目を確認してください。');payload.taxTreatment='要確認';}
