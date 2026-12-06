@@ -104,7 +104,8 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
     try{result=await service.execute(item.command);}
     catch(e){
       if(stopped)return;
-      const transient=['unavailable','deadline-exceeded','cancelled','network-request-failed'].some(x=>String(e.code||'').includes(x))||!online();
+      // resource-exhausted (Firestore quota) resets by itself: the command stays in the outbox, unblocked, and is sent again by the next flush; it must not be marked as refused for good.
+      const transient=['unavailable','deadline-exceeded','cancelled','network-request-failed','resource-exhausted'].some(x=>String(e.code||'').includes(x))||!online();
       error=(e.code?'['+e.code+'] ':'')+(e.message||'Firestore同期失敗');
       if(!transient&&supersededEdit(item.command,e.message)){
        try{storage.setItem(prefix+'superseded_'+item.command.operationId,JSON.stringify({...item,error:e.message,droppedAt:new Date().toISOString()}));}catch(_){}
