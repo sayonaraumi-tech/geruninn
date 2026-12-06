@@ -944,7 +944,7 @@ body{padding-top:72px}
 #pageDashboard .home-secondary h3{margin:0;white-space:nowrap}
 #pageDashboard .home-period .biz-form-grid{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
 #pageDashboard .biz-field{margin:0;min-width:140px}#pageDashboard .biz-field[hidden]{display:none}
- .bank-transactions .biz-table:has(#bankRows){table-layout:fixed;min-width:0;width:100%}
+ .bank-transactions .biz-table:has(#bankRows){table-layout:fixed;min-width:960px}
  .bank-transactions .biz-table:has(#bankRows) th:first-child{width:105px} .bank-transactions .biz-table:has(#bankRows) th:nth-child(2){width:25%}
  .bank-transactions .biz-table:has(#bankRows) th:nth-child(3), .bank-transactions .biz-table:has(#bankRows) th:nth-child(4){width:105px} .bank-transactions .biz-table:has(#bankRows) th:last-child{width:145px}
 #pageBank .bank-transactions td,.bank-transactions td{vertical-align:top;overflow-wrap:anywhere;white-space:normal}
@@ -1260,6 +1260,7 @@ body.dd .dd-bank-month>.biz-muted{margin:5px 0;font-size:11px;line-height:1.5}
 body.dd .dd-bank-item{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;line-height:1.5;border-bottom:1px solid var(--dd-line)}
 body.dd .dd-bank-item .biz-btn{font-size:11px;padding:5px 8px}
 /* Working table typography (also when parked in #ddPark_bankWork): same 12px / line-height 1.5 / cell padding as 売上・入金 / 支出一覧. */
+body.dd #ddPark_bankWork .bank-transactions .biz-table:has(#bankRows){min-width:0;width:100%}
 body.dd .bank-transactions .biz-table:has(#bankRows) th,body.dd #bankRows td{font-family:inherit;font-size:12px;line-height:1.5;padding:11px;font-feature-settings:normal}
 body.dd #bankRows td:nth-child(2){white-space:normal;overflow-wrap:break-word;min-width:8em;line-height:1.5}
 body.dd #bankRows td:first-child,body.dd #bankRows td:nth-child(3),body.dd #bankRows td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
