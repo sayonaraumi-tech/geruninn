@@ -310,8 +310,9 @@ function calendarSaleState(eventId){
  const e=bizState.calendar.find(x=>x.id===eventId&&!x.deletedAt),sale=e?saleForEvent(eventId):null,admin=!enabled||client?.getState().role==='admin';
  const own=!!sale&&sale.id==='calendar_cash_'+eventId&&['calendar-cash','calendar-manual'].includes(sale.sourceType)&&!sale.documentId;
  const attached=!!sale&&bizState.payments.some(p=>p.saleId===sale.id&&!p.deletedAt&&(p.id!=='pay_'+sale.id||p.bankTxnId||p.bankId));
+ const queued=!!eventId&&!!sync?.getQueue().some(x=>x.command.type==='registerCalendarSale'&&x.command.id===eventId);
  return {event:e||null,sale,paid:sale?bizPaid(sale):0,outstanding:sale?bizOutstanding(sale):0,admin,cloud:enabled,
-  cancelled:!sale&&!!e?.cancelledSaleId,canRegister:(eventId?!!e:true)&&!sale&&!e?.cancelledSaleId&&admin&&!(enabled&&client?.getState().phase!=='ready'),canChange:own&&admin&&!attached,attached};
+  cancelled:!sale&&!!e?.cancelledSaleId,queued,canRegister:(eventId?!!e:true)&&!sale&&!e?.cancelledSaleId&&!queued&&admin&&!(enabled&&client?.getState().phase!=='ready'),canChange:own&&admin&&!attached,attached};
 }
 // Why an operation is still in the outbox: its own error, an earlier refused operation that holds it (sync.heldBy), or offline.
 const COMMAND_LABELS={calendarLocal:'本地予定',calendarDismiss:'日程の削除',registerCalendarSale:'日程の売上登録',calendarSaleChange:'日程売上の修正・取消',calendar:'Google日程の同期',saveDocument:'帳票の保存',payment:'入金登録',archiveDocument:'履歴から削除',documentStatus:'帳票の状態変更'};

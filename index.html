@@ -4401,6 +4401,7 @@ function renderCalendarGrid(){
   fillSale({salesDate:$('ddLeDate').value,paymentMethod:'現金'});box.hidden=!st;if(!st)return;
   if(st.sale){const x=st.sale;$('ddLeSaleStatus').textContent='登録済：'+bizMoney(x.amount)+'円（税込）／'+(x.customer||'')+'／'+(x.paymentMethod||'')+'／'+(st.outstanding===0?'入金済':'未収 '+bizMoney(st.outstanding)+'円')+(st.canChange?'':st.attached?'（入金登録・銀行照合済みのため、ここでは修正できません）':!st.admin?'（修正・取消は管理者のみ）':'（帳票の売上は保存帳票から訂正）');$('ddLeSaleAdmin').hidden=!st.canChange;return;}
   if(st.cancelled){$('ddLeSaleStatus').textContent='この予定の売上は取消済みです（記録は取消済みとして残ります）。この予定からの再登録はできません。';return;}
+  if(st.queued){$('ddLeSaleStatus').textContent='売上・入金は同期待ちです。同期が回復すると自動で登録されます（もう一度登録する必要はありません）。';return;}
   if(st.canRegister){d.dataset.saleMode='new';$('ddLeSaleToggle').hidden=false;$('ddLeSaleStatus').textContent=st.cloud?'':'端末内保存（ローカルモード）に記録します。';return;}
   $('ddLeSaleStatus').textContent=st.cloud&&st.admin?'クラウドにログインすると売上も登録できます。':'売上の登録・修正は管理者のみです。';}
  async function copyToLocal(ids){if(!ids.length)return;if(!confirm(ids.length+'件のGoogle日程を本地日程としてコピーします。\n元のGoogle日程の記録は変更しません。コピー後はコピーした本地日程を表示します。'))return;try{const n=await bizCopyGoogleEventsToLocal(ids);renderCalendarGrid();alert(n+'件を本地日程にコピーしました。');}catch(e){alert(e.message);}}
