@@ -5,7 +5,7 @@
 //  4 resource-exhausted: one event, nothing written while failing, no duplicate after recovery
 //  5 銀行CSV取込 reads only what a row can use (listings per row), identical import result
 const {start,assert}=require('./emulator-ui-harness.cjs');
-const money=n=>n.toLocaleString('ja-JP');
+const money=n=>n.toLocaleString('ja-JP'),A_key=v=>require('../js/accounting.js').classificationKey(v);
 (async()=>{
  const h=await start();
  try{
@@ -70,6 +70,73 @@ const money=n=>n.toLocaleString('ja-JP');
   await page.locator('#bankExpenseForm select[name=category]').selectOption('支払手数料');await page.locator('#bankExpenseForm button[type=submit]').click();await h.drain(page);
   await page.waitForFunction(id=>TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.id===id)?.status==='照合済',fee.id);
   const exps=(await h.records(page,'expenses')).filter(e=>!e.deletedAt);assert.equal(exps.length,3);assert.equal(exps.find(e=>e.amount===100).category,'支払手数料');
+  // ---------- 3b 入金: 未照合の摘要を一度だけ顧客に登録 → 既存行を再評価 → 確認して照合 (唯一の同額未収のみ)
+  const calSale=async(date,title,amount)=>{await page.evaluate(()=>bizSwitchPage('calendar'));await page.locator('#pageCalendar button',{hasText:'＋ 本地予定'}).first().click();
+   await page.locator('#ddLeDate').fill(date);await page.locator('#ddLeTitle').fill(title);await page.locator('#ddLeSaleOn').check();await page.locator('#ddLsContent').fill('クロス張替');await page.locator('#ddLsAmount').fill(String(amount));await page.locator('#ddLsMethod').selectOption('銀行振込');
+   await page.locator('#ddLeSave').click();await page.waitForFunction(()=>!document.getElementById('ddLocalEvent').open);await h.drain(page);};
+  await calSale('2026-11-25','片平様 クロス張替',80000);
+  const sa=(await sales()).find(s=>s.amount===80000&&!s.deletedAt);assert.ok(sa,'売上 80,000');await page.waitForFunction(id=>bizState.sales.some(s=>s.id===id),sa.id);
+  const KANA='振込 ｶﾀﾋﾗ ｸﾙﾐ';
+  await importBank(`取引日,摘要,入金,出金,残高\n2026-11-26,${KANA},80000,,1180000\n2026-11-27,${KANA},12345,,1192345\n`);
+  const rowA=(await banks()).find(b=>b.incoming===80000&&b.description===KANA),rowB=(await banks()).find(b=>b.incoming===12345);assert.ok(rowA&&rowB);assert.equal(rowA.status,'未照合','no reviewed alias yet: nothing is guessed');
+  await page.evaluate(()=>bizSwitchPage('bank'));
+  assert.equal(await page.evaluate(()=>document.getElementById('ddBankRuleBanner').hidden),true,'no rule: no rule work offered');
+  await page.locator('[data-dd-bank-work="'+rowA.id+'"]').click();await page.locator('#bankRows details[open] [data-bank-alias-btn]').click();
+  await page.locator('#bankAliasForm select[name=customer]').selectOption({index:1});assert.match(await page.locator('#bankAliasForm select[name=customer] option').nth(1).innerText(),/^候補 \//,'the equal-amount open customer is offered first');
+  const picked=await page.locator('#bankAliasForm select[name=customer]').inputValue();assert.equal(picked,sa.customer);
+  await page.locator('#bankAliasForm input[name=reviewed]').check();await page.locator('#bankAliasForm button.primary').click();await h.drain(page);
+  const aliasRule=await until(async()=>(await h.records(page,'settings')).find(r=>r.type==='bankPartyAlias'&&r.key===A_key(KANA)&&!r.deletedAt),'alias saved');assert.equal(aliasRule.customerKey,A_key(sa.customer));
+  await page.evaluate(()=>document.getElementById('ddPark_bankWork').close());
+  await page.waitForFunction(()=>/入金 1件/.test(document.getElementById('ddBankRuleBanner').innerText));
+  assert.equal(await page.evaluate(id=>TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.id===id).status,rowA.id),'未照合','saving the rule does not write to existing rows by itself');
+  await page.screenshot({path:process.env.SHOT_DIR?process.env.SHOT_DIR+'/after-rule-panel-income-1440.png':'/tmp/rule-panel-income.png'});
+  await page.locator('#ddBankRuleOpen').click();assert.equal(await page.locator('#bankRuleDialog tbody tr').count(),1,'only the equal-amount row; the 12,345 row is not proposed');
+  await page.screenshot({path:process.env.SHOT_DIR?process.env.SHOT_DIR+'/after-rule-preview-income-1440.png':'/tmp/rule-preview-income.png'});
+  await page.locator('#bankRuleRun').click();await h.drain(page);
+  await page.waitForFunction(id=>TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.id===id)?.status==='照合済',rowA.id);
+  assert.equal(await outstanding(sa.id),0,'80,000 sale is 入金済 after the confirmed match');assert.equal((await payments()).filter(p=>p.saleId===sa.id&&!p.deletedAt&&p.amount>0).length,1,'one 入金, no duplicate');
+  assert.equal((await banks()).find(b=>b.id===rowB.id).status,'未照合','the unmatched amount only stays 未照合');
+  assert.equal(await page.evaluate(()=>document.getElementById('ddBankRuleBanner').hidden),true,'nothing left to apply (idempotent)');
+  // ---------- 3c 出金: 支出登録 with 科目 + 摘要ルール (法定福利費) → 同摘要の一括登録 (確認付き) → 重複なし → ルール削除
+  const expN=async()=>(await h.records(page,'expenses')).filter(e=>!e.deletedAt);const before=(await expN()).length;
+  await importBank('取引日,摘要,入金,出金,残高\n2026-11-28,ｼﾔｶｲﾎｹﾝﾘﾖｳ,,41000,1151345\n2026-11-29,ｼﾔｶｲﾎｹﾝﾘﾖｳ,,42000,1109345\n2026-11-30,Visaデビット OPENAI,,3000,1106345\n2026-11-30,振込 下請工務店,,90000,1016345\n');
+  const ob=async d=>(await banks()).find(b=>b.description===d&&b.outgoing);const byAmt=async n=>(await banks()).find(b=>b.outgoing===n);
+  const sj1=await byAmt(41000);await page.evaluate(()=>bizSwitchPage('bank'));await page.evaluate(id=>accountingExpenseFromBank(id),sj1.id);
+  assert.ok(await page.locator('#bankExpenseForm select[name=category] option',{hasText:'法定福利費'}).count(),'法定福利費 is offered as a 科目');
+  await page.locator('#bankExpenseForm select[name=category]').selectOption('法定福利費');await page.locator('#bankExpenseForm input[name=patternRule]').check();
+  await page.screenshot({path:process.env.SHOT_DIR?process.env.SHOT_DIR+'/after-expense-from-bank-rule-1440.png':'/tmp/rule-expense.png'});
+  await page.locator('#bankExpenseForm button[type=submit]').click();await h.drain(page);
+  await page.waitForFunction(id=>TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.id===id)?.status==='照合済',sj1.id);
+  const catRule=await until(async()=>(await h.records(page,'settings')).find(r=>r.type==='expenseCategoryRule'&&r.key===A_key('ｼﾔｶｲﾎｹﾝﾘﾖｳ')&&!r.deletedAt),'category rule saved');assert.equal(catRule.category,'法定福利費');
+  let e1=(await expN()).find(e=>e.amount===41000);assert.equal(e1.category,'法定福利費');assert.equal(e1.paymentMethod,'銀行振込');assert.equal((await expN()).length,before+1);
+  // two more rules through the same command the UI uses
+  await page.evaluate(()=>TsukinowaBusinessUI.enqueue({type:'saveExpenseCategoryRule',vendor:'OPENAI',category:'通信費',expectedRevision:0}));await page.evaluate(()=>TsukinowaBusinessUI.enqueue({type:'saveExpenseCategoryRule',vendor:'下請',category:'外注費',expectedRevision:0}));await h.drain(page);
+  await page.evaluate(()=>bizSwitchPage('bank'));await page.waitForFunction(()=>/出金 3件/.test(document.getElementById('ddBankRuleBanner').innerText));
+  await page.locator('#ddBankRuleOpen').click();
+  const checks=await page.evaluate(()=>[...document.querySelectorAll('#bankRuleDialog [data-bank-rule-row]')].map(c=>[c.closest('tr').innerText.replace(/\s+/g,' '),c.checked]));assert.equal(checks.length,3);
+  assert.deepEqual(checks.map(c=>c[1]).sort(),[false,true,true],'外注費 is not pre-selected: '+JSON.stringify(checks));assert.ok(checks.find(c=>/外注費/.test(c[0])&&!c[1]));
+  await page.screenshot({path:process.env.SHOT_DIR?process.env.SHOT_DIR+'/after-rule-preview-expense-1440.png':'/tmp/rule-preview-expense.png'});
+  const lists0=await page.evaluate(()=>window.__listCalls||0);
+  await page.locator('#bankRuleRun').click();await h.drain(page);
+  const run=await page.evaluate(()=>(window.__listCalls||0));
+  await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.filter(b=>b.outgoing&&b.status==='照合済').length>=4);
+  const after=await expN();assert.equal(after.length,before+3,'41,000 (rule row) + 42,000 + 3,000: exactly one 支出 each');
+  assert.equal(after.find(e=>e.amount===42000).category,'法定福利費');const op=after.find(e=>e.amount===3000);assert.equal(op.category,'通信費');assert.equal(op.paymentMethod,'法人銀行デビット');
+  assert.equal((await byAmt(90000)).status,'未照合','the unchecked 外注費 row is untouched');
+  assert.ok(run-lists0<=2*3,'one expense listing per registered row, nothing more: '+(run-lists0)+' listings for 2 rows');
+  // rerun: nothing is offered again, and applying again writes nothing
+  await page.evaluate(()=>{renderBank();});assert.match(await page.evaluate(()=>document.getElementById('ddBankRuleBanner').innerText),/出金 1件/,'only the 外注費 row is still offered');
+  const again=(await expN()).length;await page.locator('#ddBankRuleOpen').click();await page.evaluate(()=>{document.querySelector('#bankRuleDialog [data-bank-rule-row]').checked=false;});await page.locator('#bankRuleRun').click();
+  assert.match(await page.locator('#bankRuleError').innerText(),/選択/);await page.evaluate(()=>document.getElementById('bankRuleDialog').close());assert.equal((await expN()).length,again,'no duplicate 支出 on rerun');
+  // rules are visible and deletable; a deleted rule no longer proposes anything
+  await page.evaluate(()=>{bizSwitchPage('bank');});await page.locator('#ddBankManageOpen').click();
+  const ruleRows=await page.evaluate(()=>[...document.querySelectorAll('#bankRules tbody tr')].map(r=>r.innerText.replace(/\s+/g,' ')));assert.ok(ruleRows.some(t=>/摘要→顧客名/.test(t))&&ruleRows.some(t=>/出金の摘要→科目/.test(t)&&/法定福利費/.test(t)),'rules are listed: '+ruleRows.join(' | '));
+  await page.screenshot({path:process.env.SHOT_DIR?process.env.SHOT_DIR+'/after-rules-list-1440.png':'/tmp/rule-list.png',fullPage:false});
+  await page.evaluate(()=>[...document.querySelectorAll('#bankRules tbody tr')].find(r=>/下請/.test(r.innerText)).querySelectorAll('button')[1].click());await h.drain(page);
+  await until(async()=>(await h.records(page,'settings')).find(r=>r.type==='expenseCategoryRule'&&r.key===A_key('下請')&&r.deletedAt),'rule deleted');
+  await page.waitForFunction(()=>document.getElementById('ddBankRuleBanner').hidden);
+  await page.evaluate(()=>[...document.querySelectorAll('#bankRules tbody tr')].find(r=>/摘要→顧客名/.test(r.innerText)).querySelectorAll('button')[1].click());await h.drain(page);
+  await until(async()=>(await h.records(page,'settings')).find(r=>r.type==='bankPartyAlias'&&r.deletedAt),'alias deleted');await page.evaluate(()=>document.getElementById('ddPark_bankManage').close());
   // ---------- 4 resource-exhausted: one event, no writes while failing, no duplicate after recovery
   await page.evaluate(()=>{bizSwitchPage('calendar');window.__quota=true;window.__writes=0;});
   await page.locator('#pageCalendar button',{hasText:'＋ 本地予定'}).first().click();await page.locator('#ddLeDate').fill('2026-12-02');await page.locator('#ddLeTitle').fill('quota 予定');
