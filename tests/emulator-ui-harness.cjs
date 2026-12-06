@@ -1,4 +1,5 @@
 // Shared harness for the emulator UI regression tests (real Firestore emulator + repo rules; only Authentication is a test adapter).
+// window.__reads / __listCalls / __writes count Firestore document reads, collection listings and writes.
 // window.__quota=true makes every Firestore transaction fail with resource-exhausted (the sync-failure scenario); window.__writes counts document writes.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
@@ -8,8 +9,8 @@ const driver=`window.createTsukinowaFirebaseDriver=async()=>{
  return {initialize:async()=>{},observeAuth:next=>{cb=next;next(null);return()=>{}},claims:async u=>u.claims,
  signIn:async email=>{const role=email.startsWith('admin')?'admin':'staff';db=f.getFirestore(a.initializeApp({projectId:'demo-tsukinowa'},crypto.randomUUID()));f.connectFirestoreEmulator(db,'127.0.0.1',8080,{mockUserToken:{sub:'ui-'+role,role,companyId:'tsukinowa'}});await cb({uid:'ui-'+role,email,claims:{role,companyId:'tsukinowa'}})},signOut:async()=>cb(null),
  listen:(p,m,next,error)=>f.onSnapshot(m?f.collection(db,p):f.doc(db,p),{includeMetadataChanges:true},s=>next(m?s.docs.map(d=>({id:d.id,...d.data()})):s.exists()?{id:s.id,...s.data()}:null,{fromCache:s.metadata.fromCache}),error),
- list:async p=>(await f.getDocsFromServer(f.collection(db,p))).docs.map(d=>({id:d.id,...d.data()})),
- transaction:fn=>f.runTransaction(db,async tx=>{window.__txCount=(window.__txCount||0)+1;if(window.__quota)throw Object.assign(Error('Quota exceeded.'),{code:'resource-exhausted'});return fn({get:async p=>{const s=await tx.get(f.doc(db,p));return s.exists()?s.data():null},set:(p,v)=>{window.__writes=(window.__writes||0)+1;tx.set(f.doc(db,p),v)}})}),timestamp:f.serverTimestamp,
+ list:async p=>{const r=(await f.getDocsFromServer(f.collection(db,p))).docs.map(d=>({id:d.id,...d.data()}));window.__listCalls=(window.__listCalls||0)+1;window.__reads=(window.__reads||0)+r.length;return r;},
+ transaction:fn=>f.runTransaction(db,async tx=>{window.__txCount=(window.__txCount||0)+1;if(window.__quota)throw Object.assign(Error('Quota exceeded.'),{code:'resource-exhausted'});return fn({get:async p=>{window.__reads=(window.__reads||0)+1;const s=await tx.get(f.doc(db,p));return s.exists()?s.data():null},set:(p,v)=>{window.__writes=(window.__writes||0)+1;tx.set(f.doc(db,p),v)}})}),timestamp:f.serverTimestamp,
  digest:async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')};};`;
 const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;try{
  if(pathname==='/firebase-config.json'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({enabled:true,companyId:'tsukinowa',firebase:{apiKey:'test',projectId:'demo-tsukinowa',authDomain:'test',appId:'test'}}));}

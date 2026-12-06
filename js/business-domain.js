@@ -181,10 +181,19 @@ function createService(client,{now=()=>new Date()}={}){
  if(cmd.type==='historicalPdfImport'&&client.getState().role!=='admin')throw Error('過去帳票取込は管理者のみです。');
  if(cmd.type==='saveExpense'&&client.getState().role!=='admin')throw Error('この会計操作は管理者のみ実行できます。');
  const expenseSeed=(cmd.type==='expenseFromBank'||cmd.type==='saveExpense'&&cmd.skipDuplicate)?(await client.listRecords('expenses')).filter(r=>{try{return A.live(r.payload)&&(cmd.type==='expenseFromBank'||A.expenseKey(r.payload)===A.expenseKey(cmd.expense));}catch(_){return false;}}):[];
+ // 銀行CSV取込 reads once per row, so it only lists what that row can use (quota): every row needs settings + bankTransactions (duplicates, aliases);
+ // sales/receivables/payments/documents only when a reviewed bankPartyAlias exists for this 摘要 (autoBankTarget returns null without one);
+ // expenses only for a 支払手数料 row that has a reviewed bankSpecialPolicy. The result of the import is unchanged.
+ const importBankSeed=async bank=>{
+  const base=await readCollections(['settings','bankTransactions']),rules=(base.settings||[]).map(r=>({...r.payload,id:r.id})),key=A.classificationKey(bank?.description),special=A.bankSpecial(bank||{});
+  const alias=bank?.incoming>0&&rules.some(r=>r.type==='bankPartyAlias'&&A.live(r)&&r.enabled!==false&&r.key===key);
+  const policy=bank?.outgoing>0&&special&&rules.some(r=>r.type==='bankSpecialPolicy'&&r.key===special&&A.live(r)&&r.enabled!==false);
+  return {...base,sales:[],receivables:[],payments:[],documents:[],expenses:[],...(alias?await readCollections(['sales','receivables','payments','documents']):{}),...(policy?await readCollections(['expenses']):{})};
+ };
  const bankSeed=cmd.type==='supplierFromBank'
   ?await readCollections(['suppliers','supplierTransactions','expenses'])
   :cmd.type==='importBank'
-   ?await readCollections(['settings','bankTransactions','sales','receivables','payments','documents','expenses'])
+   ?await importBankSeed(cmd.bank)
    :null;
  const importSeed=cmd.type==='historicalPdfImport'?await readCollections(['documents','sales']):null;
  const repairing=receiptRepair||cmd.type==='repairFormalDocument';
