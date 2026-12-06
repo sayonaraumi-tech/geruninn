@@ -2,7 +2,7 @@
 'use strict';
 const COLLECTIONS=['expenses','cashLedger','suppliers','supplierTransactions','bankTransactions','settings'];
 const METHODS=['現金','代表者立替','代表者立替（交通系IC）','法人銀行デビット','法人信用カード','法人カード決済','銀行振込','口座振替','その他'];
-const CATEGORIES=['材料費','材料仕入','旅費交通費','地代家賃','租税公課','給与','家賃','交通費','車両費','通信費','消耗品費','外注費','支払手数料','その他'];
+const CATEGORIES=['材料費','材料仕入','旅費交通費','地代家賃','租税公課','給与','法定福利費','家賃','交通費','車両費','通信費','消耗品費','外注費','支払手数料','その他'];
 const live=r=>!r.deletedAt&&!['void','cancelled','duplicate','revised'].some(status=>[r.documentStatus,r.status].includes(status)),amount=r=>Number(r.amount)||0,sum=rs=>rs.reduce((n,r)=>n+amount(r),0);
 const confirmed=p=>live(p)&&['cash-received','bank-confirmed'].includes(p.confirmation);
 // Read legacy methods without rewriting historical records. Confirmation remains authoritative.
