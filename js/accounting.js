@@ -133,6 +133,38 @@ function expenseMatch(bank,data){
  const certain=candidates.length===1&&candidates[0].score===100;
  return {status:certain?'要確認':candidates.length?'候補':'未一致',candidates};
 }
+// 出金の「摘要→科目」: a reviewed expenseCategoryRule (settings) whose key is contained in the 摘要. Substring matching is used ONLY to
+// suggest and to preview a bulk 支出登録 that the admin confirms; classifyExpense (CSV / manual entry) and the CSV import stay exact-match.
+// Longest key wins; two different 科目 at the same length is ambiguous and is never suggested.
+function bankExpenseRule(bank,rules=[]){
+ if(!bank||!bank.outgoing||bank.incoming)return null;
+ const text=classificationKey(bank.description);if(!text)return null;
+ const hits=(rules||[]).filter(r=>r.type==='expenseCategoryRule'&&!r.deletedAt&&r.enabled!==false&&typeof r.key==='string'&&r.key.length>=2&&CATEGORIES.includes(r.category)&&text.includes(r.key));
+ if(!hits.length)return null;
+ const longest=Math.max(...hits.map(r=>r.key.length)),top=hits.filter(r=>r.key.length===longest);
+ if(new Set(top.map(r=>r.category)).size!==1)return {ambiguous:true,keys:top.map(r=>r.key)};
+ return {category:top[0].category,key:top[0].key,ruleId:top[0].id,review:['給与','外注費'].includes(top[0].category)};
+}
+const bankPaymentMethod=b=>/デビット|debit/i.test(String(b.description||'').normalize('NFKC'))?'法人銀行デビット':'銀行振込';
+// What the reviewed rules would do to rows that are still 未照合. Nothing here writes; the UI previews it and the admin confirms.
+// income: reviewed bankPartyAlias + exactly one equal-amount open sale (autoBankTarget, otherwise the row only shows suggestions).
+// expense: 出金 whose 摘要 matches one reviewed 科目 rule and which has no existing 支出 candidate / duplicate (idempotent: a matched row is never listed).
+function bankRuleWork(data,rows){
+ const banks=(rows||data.bankTransactions||[]).filter(b=>live(b)&&!['照合済','除外'].includes(b.status)),income=[],expense=[],skipped=[],seen=new Set();
+ const existing=unique(data.expenses||[]).filter(live);
+ for(const b of banks){
+  if(b.incoming){const target=autoBankTarget(b,data);if(target)income.push({bank:b,target});continue;}
+  if(!b.outgoing||!String(b.description||'').trim()||cardSettlement(b)||knownSupplierAdvance(b))continue;
+  const rule=bankExpenseRule(b,data.settings);if(!rule)continue;
+  if(rule.ambiguous){skipped.push({bank:b,reason:'複数の科目ルールに一致（要確認）'});continue;}
+  if(expenseMatch(b,data).candidates.length){skipped.push({bank:b,reason:'既存の支出候補あり（照合先から選択）'});continue;}
+  if(existing.some(x=>(creditExpense(x)||x.paymentMethod==='法人カード決済')&&x.amount===b.outgoing&&Math.abs(Date.parse(b.bankTransactionDate)-Date.parse(x.expenseDate))/86400000<=120)){skipped.push({bank:b,reason:'カード支出の候補あり'});continue;}
+  let key;try{key=expenseKey({expenseDate:b.bankTransactionDate,category:rule.category,amount:b.outgoing,vendor:b.description,description:b.description,paymentMethod:bankPaymentMethod(b)});}catch(_){skipped.push({bank:b,reason:'支出内容を確認してください'});continue;}
+  if(seen.has(key)||existing.some(x=>{try{return expenseKey(x)===key;}catch(_){return false;}})){skipped.push({bank:b,reason:'同じ内容の支出が既にあります'});continue;}
+  seen.add(key);expense.push({bank:b,category:rule.category,key:rule.key,review:rule.review,paymentMethod:bankPaymentMethod(b)});
+ }
+ return {income,expense,skipped};
+}
 // Names used for fuzzy recommendations only; learning uses stricter exact keys.
 function partyName(v){return normalize(v).replace(/株式会社|有限会社|合同会社|[（(](?:カ|ド|ユ)[）)]?|(?:カ|ド|ユ)[）)]/g,'').replace(/[\s()（）・.,、]/g,'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));}
 function nameMatch(a,b){a=partyName(a);b=partyName(b);return a.length>=2&&b.length>=2&&(a.includes(b)||b.includes(a));}
@@ -218,5 +250,5 @@ function bankEvidence(p,data){return (data.bankTransactions||[]).some(b=>live(b)
 const knownSupplierAdvance=b=>b?.bankTransactionDate==='2026-10-13'&&b.outgoing===1000000&&/東鵬/.test(b.description||'');
 function bankMatch(bank,data){if(!live(bank))return {status:'取消済',candidates:[]};if(['照合済','除外'].includes(bank.status))return {status:bank.status,candidates:[]};if(bank.outgoing)return expenseMatch(bank,data);const candidates=suggestions(bank,data);return {status:candidates.length?'要確認':'未一致',candidates};}
 function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
-return {expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
+return {expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankExpenseRule,bankRuleWork,bankPaymentMethod,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
 });

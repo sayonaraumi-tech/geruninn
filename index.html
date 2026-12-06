@@ -1499,6 +1499,7 @@ body.dd #ddExpenseToolbar #ddExpenseMonth{min-width:150px}
 body.dd #pageBank>#ddBankList{grid-column:1;order:2}
 body.dd #pageBank>#ddBankMetrics{margin-bottom:12px}
 body.dd #ddBankList .dd-toolbar-row{margin:0;padding-bottom:0}
+body.dd #ddBankList .dd-rule-banner{margin:10px 15px 0;padding:10px 12px;border:1px solid #f0d99a;background:#fff9e8;border-radius:10px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}body.dd #ddBankList .dd-rule-banner[hidden]{display:none}body.dd #ddBankList .dd-rule-banner p{flex-basis:100%;margin:0}
 body.dd #ddBankList .dd-pad{padding:15px 15px 12px}
 }
 @media screen and (min-width:801px){
@@ -4738,7 +4739,7 @@ function setupBank(){
  ACT['bank-work']=id=>{work.open();if(typeof accountingBankView==='function')accountingBankView('all');const d=[...document.querySelectorAll('#bankRows [data-bank-detail]')].find(x=>x.dataset.bankDetail===id);if(d){d.open=true;d.closest('tr')?.scrollIntoView({block:'center'});}};
  const list=ensure('ddBankList','',n=>$('ddBankMonthly').before(n));
  list.addEventListener('change',e=>{if(e.target.id==='ddBankFilter'){bankUi.filter=e.target.value;renderBankList();}});
- list.addEventListener('click',e=>{if(e.target.closest('#ddBankManageOpen')){manage.open();return;}if(e.target.closest('#ddBankWorkOpen')){work.open();return;}const b=e.target.closest('[data-dd-bank-work]');if(b)ACT['bank-work'](b.dataset.ddBankWork);});
+ list.addEventListener('click',e=>{if(e.target.closest('#ddBankManageOpen')){manage.open();return;}if(e.target.closest('#ddBankRuleOpen')){window.accountingBankRulePreview?.();return;}if(e.target.closest('#ddBankWorkOpen')){work.open();return;}const b=e.target.closest('[data-dd-bank-work]');if(b)ACT['bank-work'](b.dataset.ddBankWork);});
 }
 function renderBankList(){
  tagBankSections();
@@ -4746,9 +4747,10 @@ function renderBankList(){
  let rows=(bizState.bank||[]).filter(live).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
  rows=rows.filter(b=>bankUi.filter==='all'||(bankUi.filter==='done'?bankDone(b):!bankDone(b)));
  const amt=(b,k)=>Number(b[k])||0;
- box.innerHTML='<section class="dd-panel"><h3>銀行明細</h3><div class="dd-pad dd-toolbar-row"><select id="ddBankFilter" aria-label="照合状態"><option value="all">すべて</option><option value="open">未照合</option><option value="done">照合済</option></select><button type="button" class="biz-btn" id="ddBankWorkOpen">銀行取引の処理画面</button><button type="button" class="biz-btn" id="ddBankManageOpen">前渡金・ルール・重複確認</button></div>'
+ box.innerHTML='<section class="dd-panel"><h3>銀行明細</h3><div class="dd-pad dd-toolbar-row"><select id="ddBankFilter" aria-label="照合状態"><option value="all">すべて</option><option value="open">未照合</option><option value="done">照合済</option></select><button type="button" class="biz-btn" id="ddBankWorkOpen">銀行取引の処理画面</button><button type="button" class="biz-btn" id="ddBankManageOpen">前渡金・ルール・重複確認</button></div><div id="ddBankRuleBanner" class="dd-rule-banner" role="status" hidden></div>'
  +dataTable(['日付','摘要','出入金','状態','操作'],rows.map(b=>{const done=bankDone(b);return dataRow([[esc(b.date||'')],[esc(b.desc||b.description||'')],[(amt(b,'incoming')?'<span class="dd-amt-in">＋'+esc(yenS(amt(b,'incoming')))+'</span>':'<span class="dd-amt-out">−'+esc(yenS(amt(b,'outgoing')))+'</span>'),'dd-right dd-amt'],[tag(b.status==='除外'?'除外':done?'照合済':'未照合',b.status==='除外'?'gray':done?'green':'')]],done?'—':'<button type="button" class="biz-btn" data-dd-bank-work="'+esc(b.id)+'">照合・補録</button>');}).join(''),'該当する明細はありません')+'</section>';
  const sel=$('ddBankFilter');if(sel)sel.value=bankUi.filter;
+ window.TsukinowaAccountingUI?.renderBankRuleWork?.();
 }
 SETUPS.push(setupBank);
 // ==== end page:bank ====
