@@ -1472,6 +1472,10 @@ body.dd #ddHomeUnpaid .home-unpaid-late,body.dd #ddHomeUnpaid tr.home-unpaid-ove
 .sale-ids{overflow-wrap:anywhere;font-size:11px;color:#667085}
 #salesDetails{overflow-x:hidden}#salesDetails .biz-table{min-width:0}#salesDetails .biz-table-wrap{overflow-x:visible}
 @media(max-width:600px){.sale-aging{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* t93 A: 保存帳票 種別 badge, one colour per document type (the 書類 filter above the list selects a type) */
+.dd-type{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;background:#eef1f4;color:#4a5560}
+.dd-type-invoice{background:#e3effd;color:#17508f}.dd-type-receipt{background:#e2f5e9;color:#1b6a3a}.dd-type-estimate{background:#fff0d9;color:#8a5200}.dd-type-onoda{background:#ece6fb;color:#52349a}
 /*==== end page:home ====*/
 /*==== page:sales ====*/
 @media screen and (min-width:801px){
@@ -4031,7 +4035,7 @@ function renderAllSavedDocs(){
   const entry=r=>{const idx=history.findIndex(x=>x.historyId===r.historyId);return {r,idx,amount:r.docType==='receipt'?(Number(r.receiptTotal)||0):bizCalcDocumentTotal(r),saved:r.savedAt?new Date(r.savedAt).toLocaleString('ja-JP'):''};};
   // desktop (霧藍 design): month groups, 状態 badge, 操作▾ menu; same handlers and ids as the mobile cards
   const lists=window.TsukinowaDesktopLists;
-  if(lists?.active())return lists.render('saved',rows.map(entry).map(({r,idx,amount,saved})=>({date:r.invoiceDate,kind:r.docType,status:r.documentStatus||'active',row:lists.savedRow({id:r.historyId,attr:'data-history-id',date:r.invoiceDate,kind:docTypeLabel(r.docType),customer:r.customerName||'名称未入力',number:r.invoiceNo,amount,status:r.documentStatus||'active',info:['ID: '+(r.historyId||''),'保存 '+saved],actions:[{text:'開く',run:()=>openSavedDoc(idx)},{text:'再ダウンロード',run:()=>redownloadSavedDoc(idx)}]})})));
+  if(lists?.active())return lists.render('saved',rows.map(entry).map(({r,idx,amount,saved})=>({date:r.invoiceDate,kind:r.docType,status:r.documentStatus||'active',row:lists.savedRow({id:r.historyId,attr:'data-history-id',date:r.invoiceDate,docType:r.docType,kind:docTypeLabel(r.docType),customer:r.customerName||'名称未入力',number:r.invoiceNo,amount,status:r.documentStatus||'active',info:['ID: '+(r.historyId||''),'保存 '+saved],actions:[{text:'開く',run:()=>openSavedDoc(idx)},{text:'再ダウンロード',run:()=>redownloadSavedDoc(idx)}]})})));
   if(!rows.length){box.innerHTML='<div style="padding:18px;text-align:center;color:#999;border:1px dashed #d8dde3;border-radius:10px;">保存済み帳票はありません。</div>';return;}
   box.innerHTML=rows.map(entry).map(({r,idx,amount,saved})=>{
     return `<div data-saved-row data-history-id="${bizEsc(r.historyId||'')}" style="border:1px solid #e0e3e8;border-radius:10px;padding:12px 14px;margin-bottom:9px;background:#fafbfc;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;">
@@ -4469,7 +4473,7 @@ const DANGER=new Set(['誤登録を削除','履歴から削除','無効にする
 function savedRow(e){
  const tr=document.createElement('tr');tr.dataset.savedRow='';tr.setAttribute(e.attr||'data-document-id',e.id||'');
  const td=(html,cls)=>{const c=document.createElement('td');if(cls)c.className=cls;c.innerHTML=html;tr.append(c);return c;};
- td(esc(e.date||'—'));td(esc(e.kind||''));td(esc(e.customer||''));td(esc(e.number||''));
+ td(esc(e.date||'—'));td(e.docType?'<span class="dd-type dd-type-'+esc(e.docType)+'" data-doc-type="'+esc(e.docType)+'">'+esc(e.kind||'')+'</span>':esc(e.kind||''));td(esc(e.customer||''));td(esc(e.number||''));
  td('<span class="biz-badge '+(e.status==='active'?'ok':'warn')+'">'+esc(STATUS_LABEL[e.status]||e.status||'')+'</span>');
  const menu=document.createElement('details');menu.className='action-menu';menu.innerHTML='<summary aria-label="帳票の操作">操作 ▾</summary>';
  const box=document.createElement('div');box.className='action-options';

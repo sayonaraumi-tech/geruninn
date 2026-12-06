@@ -283,7 +283,7 @@ function renderDocuments(boxId,kind){
    add('入金履歴',()=>root.openInvoiceBalance(h.documentId));
    if(v.active&&v.outstandingAmount>0)add('未入金残高請求書',()=>root.openInvoiceBalance(h.documentId,'pdf'));
   }else if(typeof root.bizCalcDocumentTotal==='function'){amount=h.docType==='receipt'?(Number(h.receiptTotal)||0):root.bizCalcDocumentTotal(h);}
-  if(lists){items.push({date:h.invoiceDate,kind:h.docType,status:h.documentStatus,row:lists.savedRow({id:h.documentId,date:h.invoiceDate,kind:(h.sourceType==='historicalPdfImport'?'過去PDF ':'')+docTypeLabel(h.docType),customer:h.customerName||'',number:h.invoiceNo,amount,status:h.documentStatus,info:[detail.replace(/^過去PDF ｜ /,''),summary],actions:parts.filter(x=>x.text)})});return;}
+  if(lists){items.push({date:h.invoiceDate,kind:h.docType,status:h.documentStatus,row:lists.savedRow({id:h.documentId,date:h.invoiceDate,docType:h.docType,kind:(h.sourceType==='historicalPdfImport'?'過去PDF ':'')+docTypeLabel(h.docType),customer:h.customerName||'',number:h.invoiceNo,amount,status:h.documentStatus,info:[detail.replace(/^過去PDF ｜ /,''),summary],actions:parts.filter(x=>x.text)})});return;}
   const row=document.createElement('div');row.className='biz-card';row.dataset.documentId=h.documentId;row.dataset.savedRow='';row.style.cssText='padding:12px;margin-bottom:8px;border:1px solid #ddd';
   const strong=document.createElement('strong');strong.textContent=label;if(h.documentStatus!=='active')strong.style.color='#a23';row.append(strong);
   const p=document.createElement('p');p.textContent=detail;row.append(p);

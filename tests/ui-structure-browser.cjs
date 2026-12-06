@@ -177,6 +177,10 @@ pages.saved=async(page)=>{
  await page.locator('#allSavedDocsList tbody tr:first-child summary').click();
  assert.match(await page.locator('#allSavedDocsList tbody tr:first-child .action-info').innerText(),/金額 [\d,]+ 円/,'amount moved into the 操作 menu');
  assert((await page.locator('#allSavedDocsList tbody tr:first-child .action-options button').allInnerTexts()).includes('開く'));
+ {const badges=await page.$$eval('#allSavedDocsList tbody tr [data-doc-type]',els=>els.map(e=>[e.dataset.docType,e.textContent.trim(),getComputedStyle(e).backgroundColor]));
+  assert.equal(badges.length,4,'every 保存帳票 row has a 種別 badge');
+  assert.deepEqual([...new Set(badges.map(b=>b[0]))].sort(),['estimate','invoice','receipt'],'invoice, receipt and estimate are told apart');
+  const colour=Object.fromEntries(badges.map(b=>[b[0],b[2]]));assert.equal(new Set(Object.values(colour)).size,3,'one distinct colour per type: '+JSON.stringify(colour));}
  await page.locator('#ddSavedFilters [data-ddf="kind"]').selectOption('receipt');assert.equal(await page.locator('#allSavedDocsList tbody tr').count(),1);
 };
 // ---- 帳票 ----
