@@ -202,8 +202,32 @@ function classifyExpense(vendor,category,rules=[]){
  if(key.length>=2&&matches.length===1)return {category:matches[0].category,source:'学習ルール',review:['給与','外注費'].includes(matches[0].category)};
  return {category:'',source:'要確認',review:true};
 }
-// Identity is explicit and audited; two accounts at the same bank are distinct.
-function bankAccountKey(account,rules=[]){const key=classificationKey(account),rs=rules.filter(r=>r.type==='bankAccountAlias'&&r.key===key&&r.enabled!==false&&live(r));return rs.length===1?rs[0].canonical:key;}
+// Identity is explicit and audited; two accounts at the same bank stay distinct,
+// except the company's known labels for its one GMOあおぞら ordinary deposit (import default「メイン口座」and the bank's own name).
+// A reviewed bankAccountAlias still wins. Stored bankAccount strings are not rewritten.
+const gmoAccountKey=v=>classificationKey(v).replace(/ /g,'');
+const GMO_ACCOUNT_KEYS=new Set(['メイン口座','gmoあおぞら','gmoあおぞらネット銀行','gmo(あおぞらネット銀行)','gmoあおぞらネット銀行'].map(gmoAccountKey));
+const GMO_ACCOUNT_CANONICAL='gmoあおぞら',GMO_ACCOUNT_LABEL='GMOあおぞらネット銀行';
+function isGmoAccountName(account){return GMO_ACCOUNT_KEYS.has(gmoAccountKey(account||''));}
+function isGmoBankCsv(text){const n=String(text||'').normalize('NFKC');return /gmoあおぞら/i.test(n)||/あおぞらネット銀行/.test(n);}
+function bankAccountKey(account,rules=[]){
+ const key=classificationKey(account),rs=(rules||[]).filter(r=>r.type==='bankAccountAlias'&&r.key===key&&r.enabled!==false&&live(r));
+ const raw=rs.length===1?rs[0].canonical:key;
+ return isGmoAccountName(raw)||isGmoAccountName(account)?GMO_ACCOUNT_CANONICAL:raw;
+}
+function bankAccountLabel(account,rules=[]){const key=bankAccountKey(account,rules);return key===GMO_ACCOUNT_CANONICAL||isGmoAccountName(account)?GMO_ACCOUNT_LABEL:(String(account||'').trim()||key);}
+// One visible row per strong identity (original records kept). Used by the working table, 月別未照合明細 and KPI counts.
+function bankDisplayRows(rows,settings){
+ const list=[],groups=new Map();
+ for(const b of (rows||[]).filter(live)){const key=bankIdentity(b,settings);if(!key){list.push(b);continue;}if(!groups.has(key))groups.set(key,[]);groups.get(key).push(b);}
+ for(const group of groups.values()){
+  const matched=group.filter(b=>b.status==='照合済');
+  if(matched.length>1||group.some(b=>b.incoming!==group[0].incoming||b.outgoing!==group[0].outgoing||b.bankTransactionDate!==group[0].bankTransactionDate||classificationKey(b.description)!==classificationKey(group[0].description))){list.push(...group.map(b=>({...b,duplicateNotice:'重複・照合競合：要確認'})));continue;}
+  const b=matched[0]||group[0];
+  list.push({...b,duplicateNotice:group.length>1?'同一証拠 '+group.length+'件をまとめて表示（原記録保持）':'',accountLabel:bankAccountLabel(b.bankAccount,settings)});
+ }
+ return list.sort((a,b)=>String(b.bankTransactionDate||b.date||'').localeCompare(String(a.bankTransactionDate||a.date||'')));
+}
 function bankIdentity(b,rules=[]){
  const account=bankAccountKey(b.bankAccount,rules);
  if(b.externalId)return JSON.stringify([account,'external',b.externalId]);
@@ -216,7 +240,7 @@ function bankCancellationReview(b,k,data){
  if(!b||!k||b.id===k.id)return {reasons:['別々の記録を選択してください。'],refs};
  if(!live(b)||!live(k))reasons.push('有効な銀行明細を選択してください。');
  if(classificationKey(b.bankAccount)!=='メイン口座'||classificationKey(k.bankAccount).replace(/ /g,'')!=='gmoあおぞら')reasons.push('メイン口座を取消、GMO あおぞらを保留してください。');
- if(!(data.settings||[]).some(r=>r.type==='bankAccountAlias'&&r.key===classificationKey(b.bankAccount)&&r.reviewedBy&&r.enabled!==false&&live(r)&&r.canonical===bankAccountKey(k.bankAccount,data.settings)))reasons.push('管理者が確認した同一実口座の別名ルールが必要です。');
+ if(!(data.settings||[]).some(r=>r.type==='bankAccountAlias'&&r.key===classificationKey(b.bankAccount)&&r.reviewedBy&&r.enabled!==false&&live(r)&&bankAccountKey(r.canonical)===bankAccountKey(k.bankAccount,data.settings)))reasons.push('管理者が確認した同一実口座の別名ルールが必要です。');
  const key=bankIdentity(b,data.settings);
  if(!key||key!==bankIdentity(k,data.settings)||!bankAccountKey(b.bankAccount,data.settings))reasons.push('確認済み同一口座・取引番号または残高の強い証拠が必要です。');
  if(['bankTransactionDate','incoming','outgoing','amount'].some(f=>b[f]!==k[f])||classificationKey(b.description)!==classificationKey(k.description))reasons.push('取引内容が一致しません。');
@@ -250,5 +274,5 @@ function bankEvidence(p,data){return (data.bankTransactions||[]).some(b=>live(b)
 const knownSupplierAdvance=b=>b?.bankTransactionDate==='2026-10-13'&&b.outgoing===1000000&&/東鵬/.test(b.description||'');
 function bankMatch(bank,data){if(!live(bank))return {status:'取消済',candidates:[]};if(['照合済','除外'].includes(bank.status))return {status:bank.status,candidates:[]};if(bank.outgoing)return expenseMatch(bank,data);const candidates=suggestions(bank,data);return {status:candidates.length?'要確認':'未一致',candidates};}
 function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
-return {expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankExpenseRule,bankRuleWork,bankPaymentMethod,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
+return {expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankAccountLabel,isGmoAccountName,isGmoBankCsv,bankDisplayRows,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankExpenseRule,bankRuleWork,bankPaymentMethod,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
 });
