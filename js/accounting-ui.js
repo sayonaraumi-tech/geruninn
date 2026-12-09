@@ -270,7 +270,7 @@ function homeRows(d,p){
  return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
 }
 function homePeriod(){const mode=value('homePeriodMode');return A.periodFilter(mode==='year'?{year:value('homeYear')}:mode==='custom'?{start:value('homeStart'),end:value('homeEnd')}:{month:value('homeMonth')||bizNowMonth()});}
-root.renderDashboard=function(){if(!el('homeMonth'))return;const now=bizNowMonth();autoValue('homeMonth',now);autoValue('homeYear',String(+now.slice(0,4)-(+now.slice(5)<10?1:0)));autoValue('homeStart',now+'-01');autoValue('homeEnd',A.periodFilter({month:now}).end);
+root.renderDashboard=function(){if(!el('homeMonth'))return;const now=bizNowMonth();autoValue('homeMonth',now);autoValue('homeYear',String(A.fiscalYearOf(now)));autoValue('homeStart',now+'-01');autoValue('homeEnd',A.periodFilter({month:now}).end);
  const mode=value('homePeriodMode');for(const [id,shown] of [['homeMonthField',mode==='month'],['homeYearField',mode==='year'],['homeStartField',mode==='custom'],['homeEndField',mode==='custom']])el(id).hidden=!shown;
  let p;try{p=homePeriod();}catch(e){el('dashPeriod').textContent=e.message;return;}const d=homeData(),m=A.aggregate(d,p),asOf=homeAsOf(),b=registerBasis(p,asOf);el('dashPeriod').textContent=p.start+' ～ '+p.end;for(const [id,k] of [['kpiSales','sales'],['kpiExpenses','expenseTotal'],['kpiDifference','cashFlowDifference']])el(id).textContent=money(m[k]);
  // 入金 / 未収金: the same basis as the 売上・入金 table and its CSV (chiori, 2026-11-28): the period's sales, paid / outstanding as of 入金基準日.
@@ -306,7 +306,7 @@ function legacyVisibility(d,sales,period){
 root.renderSales=function(){
  if(!el('salesRegisterTable'))return;
  const now=bizNowMonth(),mode=value('salesPeriodMode')||'month';
- for(const [id,v] of [['salesMonth',now],['salesYear',String(+now.slice(0,4)-(+now.slice(5)<10?1:0))],['salesStart',now+'-01'],['salesEnd',A.periodFilter({month:now}).end],['receivableAsOf',todayISO()]])autoValue(id,v);
+ for(const [id,v] of [['salesMonth',now],['salesYear',String(A.fiscalYearOf(now))],['salesStart',now+'-01'],['salesEnd',A.periodFilter({month:now}).end],['receivableAsOf',todayISO()]])autoValue(id,v);
  for(const [id,show] of [['salesMonthField',mode==='month'],['salesYearField',mode==='year'],['salesStartField',mode==='custom'],['salesEndField',mode==='custom']])el(id).hidden=!show;
  try{
  const period=A.periodFilter(mode==='year'?{year:value('salesYear')}:mode==='custom'?{start:value('salesStart'),end:value('salesEnd')}:{month:value('salesMonth')}),asOf=A.date(value('receivableAsOf'));

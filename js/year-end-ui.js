@@ -4,7 +4,7 @@ const Y=root.TsukinowaYearEnd,B=()=>root.TsukinowaBusinessUI,el=id=>document.get
 function state(){const who=B().getClient()?.getState();Y.assertAdmin(who);if(!B().isEnabled()||!B().getSync())throw Error('クラウドにログインしてください。');return who;}
 function records(){return B().getSync().getRows();}
 function data(){return Y.flatten(records());}
-const year=()=>{const p=root.TsukinowaAccountingUI.homePeriod();return Number(p.start.slice(0,4))-(Number(p.start.slice(5,7))<10?1:0);},table=(headers,rows)=>'<div class="biz-table-wrap"><table class="biz-table"><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const year=()=>{const p=root.TsukinowaAccountingUI.homePeriod();return root.TsukinowaAccounting.fiscalYearOf(p.start);},table=(headers,rows)=>'<div class="biz-table-wrap"><table class="biz-table"><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 function guard(fn){return async(...args)=>{try{state();return await fn(...args);}catch(e){alert(e.message);}};}
 function download(name,text,type){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 root.yearEndExport=guard(name=>{const files=Y.exports(data(),year(),state(),el('auditUser').value,el('auditEntity').value);download(name,files[name],'text/csv;charset=utf-8');});

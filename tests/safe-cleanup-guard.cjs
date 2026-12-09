@@ -51,3 +51,23 @@ test('B3: an outbox that cannot be saved after a refusal is reported (once per f
  }finally{console.warn=warn;}
  assert.deepEqual(reported,['outbox-save:QuotaExceededError']);assert(warned.some(w=>w.includes('outbox-save')));
 });
+test('B6: centralized constants keep every historical value and formula result',()=>{
+ const A=require('../js/accounting.js');
+ assert.deepEqual([...A.FISCAL_MONTHS],[10,11,12,1,2,3,4,5,6,7,8,9]);
+ for(let y=2024;y<=2028;y++){
+  assert.deepEqual(A.periodFilter({year:y}).start?A.periodFilter({year:y}).start:null,y+'-10-01');
+  for(let m=1;m<=12;m++){
+   const mm=String(m).padStart(2,'0'),ym=y+'-'+mm;
+   const old={currentFY:+ym.slice(0,4)-(+ym.slice(5)<10?1:0),yearEnd:Number((ym+'-15').slice(0,4))-(Number((ym+'-15').slice(5,7))<10?1:0),monthKey:(m>=10?y:y+1)+'-'+mm};
+   assert.equal(A.fiscalYearOf(ym),old.currentFY,ym);assert.equal(A.fiscalYearOf(ym+'-15'),old.yearEnd,ym);assert.equal(A.fiscalYearOf((ym+'-15').replaceAll('-','/')),old.yearEnd);
+   assert.equal(A.fiscalMonthKey(y,m),old.monthKey);
+  }
+ }
+ assert.equal(A.fiscalYearOf(''),null);assert.equal(A.fiscalYearOf(undefined),null);
+ const p=A.periodFilter({year:2026});assert.equal(p.start,'2026-10-01');assert.equal(p.end,'2027-09-30');
+ assert.match(html,/const COMPANY_INVOICE_REG_NO = 'T7040003023888';/);assert.match(html,/const INVOICE_REGISTRATION_START_DATE = '2026-10-01';/);
+ assert.equal((all.match(/'2026-10-01'/g)||[]).length,1,'registration start date defined once');
+ assert.equal((all.match(/<10\?1:0/g)||[]).length,0,'no inline fiscal-year formula left');
+ assert.match(js['business-domain.js'],/RECEIPT_PAYMENT_METHODS=Object\.freeze\(\['現金','銀行振込','プラットフォーム経由','その他','オンライン決済'\]\)/);
+ assert.equal(A.AGING_WARN_DAYS,30);
+});
