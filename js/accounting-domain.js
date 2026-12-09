@@ -1,6 +1,6 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./accounting.js'):root.TsukinowaAccounting);if(typeof module==='object'&&module.exports)module.exports=api;else root.TsukinowaAccountingDomain=api;})(globalThis,function(A){
 'use strict';
-const TYPES=['reviewBankIncome','settleSupplierInvoice','supplierFromBank','bankCancelDuplicate','bankRestoreDuplicate','saveBankRule','saveExpenseCategoryRule','saveExpense','deleteExpense','cashAdjustment','saveSupplier','supplierTransaction','deleteSupplierTransaction','importBank','bankMatch','expenseFromBank','bankUnmatch','bankExclude','backfillCash','migrateAccounting','accountingMigrationComplete'];
+const TYPES=['reviewBankIncome','settleSupplierInvoice','supplierFromBank','bankCancelDuplicate','bankRestoreDuplicate','saveBankRule','saveExpenseCategoryRule','saveCompanyProfile','saveExpense','deleteExpense','cashAdjustment','saveSupplier','supplierTransaction','deleteSupplierTransaction','importBank','bankMatch','expenseFromBank','bankUnmatch','bankExclude','backfillCash','migrateAccounting','accountingMigrationComplete'];
 
 async function mirrorCash(name,id,p,read,write){
  let eligible=false,type='expense',category='',description='',date='',linkedPaymentId='',linkedExpenseId='',linkedSupplierTransactionId='';
@@ -24,6 +24,14 @@ async function handle(cmd,context){
   if(cmd.ruleType==='bankPartyAlias')payload.customerKey=A.classificationKey(required(cmd.customer,'顧客名'));
   if(cmd.ruleType==='bankSpecialPolicy'){if(!['受取利息','支払手数料'].includes(key))throw Error('科目を確認してください。');payload.taxTreatment='要確認';}
   await write('settings',id,payload,'adjustment',cmd.expectedRevision??old?.revision??0);return {ruleId:id};
+ }
+ if(cmd.type==='saveCompanyProfile'){
+  const p=cmd.profile||{},text=(v,max,label)=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw Error(label+'を確認してください。');return v.trim();};
+  const payload={type:'companyProfile',postalCode:text(p.postalCode,8,'郵便番号'),address:text(p.address,120,'所在地'),phone:text(p.phone,20,'電話番号'),sealImage:text(p.sealImage,400000,'印影画像')};
+  if(!/^\d{3}-?\d{4}$/.test(payload.postalCode))throw Error('郵便番号を確認してください。');if(!/^[0-9+()\- ]{6,20}$/.test(payload.phone))throw Error('電話番号を確認してください。');
+  if(!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(payload.sealImage))throw Error('印影画像を確認してください。');
+  const old=await read('settings','companyProfile');if(old&&old.payload.type!=='companyProfile')throw Error('設定が一致しません。');
+  await write('settings','companyProfile',payload,old?'update':'create',old?.revision??0);return {profileId:'companyProfile'};
  }
  if(cmd.type==='saveExpenseCategoryRule'){
   const key=A.classificationKey(required(cmd.vendor,'取引先'));if(key.length<2||key.length>160)throw Error('取引先名を確認してください。');

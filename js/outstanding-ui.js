@@ -21,6 +21,7 @@ root.openInvoiceBalance=function(id,action='history'){
  try{restorePaymentForm();target=id;account=root.TsukinowaBusinessUI.getClient()?.getState().user?.uid;const v=refresh();el('balanceHeading').textContent=`${v.customerName} / No.${v.invoiceNo}`;el('balanceMonth').value=v.month;el('balanceSaveStatus').textContent='';dialog.showModal();if(action==='payment'&&v.active&&v.outstandingAmount>0){el('balancePaymentHost').append(el('paymentRegistrationForm'));const select=el('paymentSale');if(![...select.options].some(o=>o.value===v.saleId))select.add(new Option(v.customerName,v.saleId));select.value=v.saleId;select.disabled=true;el('paymentAmount').value=v.outstandingAmount;el('paymentDate').value=todayISO();el('paymentType').value='銀行振込';root.bizPaymentChannelChanged();el('paymentMemo').value='';el('paymentAmount').focus();}if(action==='pdf')return exportPDF();}catch(e){alert(e.message);}
 };
 function createSheet(n){
+ root.applyCompanyProfile?.();
  const source=document.querySelector('.invoice'),sheet=document.createElement('div');sheet.className='invoice outstanding-notice';sheet.style.cssText='width:210mm;min-height:297mm;height:auto;box-sizing:border-box;background:white;--dens:1';
  for(const selector of ['.hdr-classic','.customer-block','.greeting-info-block'])sheet.append(source.querySelector(selector).cloneNode(true));
  const set=(id,t)=>sheet.querySelector('#'+id).textContent=t;
