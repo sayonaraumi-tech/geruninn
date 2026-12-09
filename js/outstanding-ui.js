@@ -25,7 +25,7 @@ function createSheet(n){
  for(const selector of ['.hdr-classic','.customer-block','.greeting-info-block'])sheet.append(source.querySelector(selector).cloneNode(true));
  const set=(id,t)=>sheet.querySelector('#'+id).textContent=t;
  set('titleClassic','請 求 書');set('dCustomer',n.customerName);set('dNo',n.invoiceNo+'（残高通知）');set('dDate',n.issueDate.replace(/^(\d+)-(\d+)-(\d+)$/,(m,y,mo,d)=>`${y}年${Number(mo)}月${Number(d)}日`));set('greetingText','下記の通りご請求申し上げます');sheet.querySelector('#greetingText').style.display='';set('amountLabelClassic','ご請求金額');set('dTotalHero',fmtNum(n.outstandingAmount));
- sheet.querySelector('#topExpiryLine').remove();const reg=sheet.querySelector('#registrationLine');reg.style.display=n.issueDate>='2026-10-01'?'':'none';set('dRegNo',COMPANY_INVOICE_REG_NO);
+ sheet.querySelector('#topExpiryLine').remove();const reg=sheet.querySelector('#registrationLine');reg.style.display=n.issueDate>=INVOICE_REGISTRATION_START_DATE?'':'none';set('dRegNo',COMPANY_INVOICE_REG_NO);
  text(sheet.querySelector('.greeting-left'),'p','未入金残高のご請求').style.cssText='font-weight:bold;font-size:18px';sheet.querySelector('#sealMid').style.display='';
  const table=document.createElement('table');table.className='items-classic';table.style.cssText='margin:16px 0;width:100%';const body=table.createTBody();
  for(const [label,value] of [['原請求書No.',n.invoiceNo],['対象',n.target],['原請求額',fmtNum(n.invoiceAmount)+'円'],['累計入金額',fmtNum(n.paidAmount)+'円'],['未入金残高',fmtNum(n.outstandingAmount)+'円'], [n.period+'請求額',fmtNum(n.invoiceAmount)+'円'],['ご入金額','▲'+fmtNum(n.paidAmount)+'円'],['未入金残高',fmtNum(n.outstandingAmount)+'円']]){const row=body.insertRow();text(row,'th',label);text(row,'td',value).style.textAlign='right';}

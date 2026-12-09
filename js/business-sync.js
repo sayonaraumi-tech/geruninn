@@ -17,7 +17,7 @@ const SUPERSEDED=/削除済みの日程です/;
 // A refused 日程 dismissal (a live sale is still linked, the row is gone, not an admin) never succeeds on retry either: it is backed up and dropped.
 const DISMISS_REFUSED=/有効な売上|日程が見つかりません|管理者のみ|日程IDが不正|請求書・領収書の日程は削除できません/;
 const supersededEdit=(command,message)=>command?.type==='calendarLocal'&&command.action!=='delete'&&SUPERSEDED.test(message||'')||command?.type==='calendarDismiss'&&DISMISS_REFUSED.test(message||'');
-function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},onSuperseded=()=>{},online=()=>true}){
+function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},onSuperseded=()=>{},onStorageError=()=>{},online=()=>true}){
  const who=client.getState(),collections=domain.COLLECTIONS.filter(n=>who.role==='admin'||core.STAFF_READ.includes(n)),service=domain.createService(client),prefix=`tsukinowa_cloud_v2_${who.projectId}_${who.companyId}_${who.user.uid}_`,queueKey=prefix+'outbox';
  let stopped=false,running=null,error=null,reloading=false;const stops=[],rows={},serverSeen=new Set();let queue=[];
  function load(key,fallback){const raw=storage.getItem(key);if(!raw)return fallback;try{return JSON.parse(raw);}catch(e){throw Error('端末内の同期データを読み込めません。元データを保護して同期を停止しました。');}}
@@ -37,6 +37,8 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  // 'synced' is only reported with the data it describes: a coalesced delivery still waiting is handed over first.
  function status(){const state=error?'error':!online()?'offline':queue.length||serverSeen.size<collections.length?'syncing':'synced';if(state==='synced'&&dataTimer&&!stopped)deliver();onStatus({state,error,pending:queue.length,ready:serverSeen.size===collections.length});}
  function saveQueue(){storage.setItem(queueKey,JSON.stringify(queue));}
+ // Device storage failures are never silent: logged, and reported once to the UI (the command itself stays in memory and is retried).
+ function storageFailed(context,e){console.warn('[TsukinowaSync] '+context+':',e);try{onStorageError(context,e);}catch(err){console.error('[TsukinowaSync] onStorageError:',err);}}
  // Listener snapshots arrive per collection and again for metadata-only changes (cache → server).
  // Unchanged rows are not re-delivered, and changes arriving together are delivered once (one UI render).
  let dataTimer=null;
@@ -108,11 +110,11 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
       const transient=['unavailable','deadline-exceeded','cancelled','network-request-failed','resource-exhausted'].some(x=>String(e.code||'').includes(x))||!online();
       error=(e.code?'['+e.code+'] ':'')+(e.message||'Firestore同期失敗');
       if(!transient&&supersededEdit(item.command,e.message)){
-       try{storage.setItem(prefix+'superseded_'+item.command.operationId,JSON.stringify({...item,error:e.message,droppedAt:new Date().toISOString()}));}catch(_){}
+       try{storage.setItem(prefix+'superseded_'+item.command.operationId,JSON.stringify({...item,error:e.message,droppedAt:new Date().toISOString()}));}catch(err){storageFailed('superseded-backup',err);}
        const next=queue.filter(x=>x!==item);try{storage.setItem(queueKey,JSON.stringify(next));queue=next;}catch(_){item.blocked=true;item.error=error;continue;}
-       error=queue.find(x=>x.blocked&&!resolved(x))?.error||null;try{onSuperseded(item.command,e.message);}catch(_){}continue;
+       error=queue.find(x=>x.blocked&&!resolved(x))?.error||null;try{onSuperseded(item.command,e.message);}catch(err){console.error('[TsukinowaSync] onSuperseded:',err);}continue;
       }
-      if(!transient){item.blocked=true;item.error=error;try{saveQueue();}catch(_){} onFailure(item.command,error); }
+      if(!transient){item.blocked=true;item.error=error;try{saveQueue();}catch(err){storageFailed('outbox-save',err);} onFailure(item.command,error); }
       // A refused command now holds only what depends on it (holderOf); keep sending the rest.
       if(!transient)continue;
       break;
@@ -189,7 +191,7 @@ async function migrateLegacy({client,storage,onStatus=()=>{}}){
   let done=0;for(const [collection,id,payload] of records){await service.execute({type:'migrateRecord',operationId:await stable('mig',sourceId+collection+id+client.getState().user.uid),collection,id,payload});onStatus(`移行中 ${++done}/${records.length}（既存のクラウド記録は上書きしません）`);}
   await service.execute({type:'migrationComplete',operationId:await stable('done',sourceId+client.getState().user.uid),sourceId,count:records.length,backupKey});
   storage.setItem(stateKey,JSON.stringify({migrationVersion:2,status:'success',backupKey,count:records.length}));onStatus('移行成功（元データ・バックアップ保持）');return {sourceId,count:records.length,backupKey};
- }catch(e){try{storage.setItem(stateKey,JSON.stringify({migrationVersion:2,status:'failed',backupKey,error:e.message}));}catch(_){}onStatus('移行失敗：'+e.message+'（元データは保持されています）');throw e;}
+ }catch(e){try{storage.setItem(stateKey,JSON.stringify({migrationVersion:2,status:'failed',backupKey,error:e.message}));}catch(err){console.warn('[TsukinowaSync] migration-state-save:',err);}onStatus('移行失敗：'+e.message+'（元データは保持されています）');throw e;}
 }
 return {purgeConfirmedSnapshots,createSync,migrateLegacy};
 });

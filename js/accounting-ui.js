@@ -270,7 +270,7 @@ function homeRows(d,p){
  return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
 }
 function homePeriod(){const mode=value('homePeriodMode');return A.periodFilter(mode==='year'?{year:value('homeYear')}:mode==='custom'?{start:value('homeStart'),end:value('homeEnd')}:{month:value('homeMonth')||bizNowMonth()});}
-root.renderDashboard=function(){if(!el('homeMonth'))return;const now=bizNowMonth();autoValue('homeMonth',now);autoValue('homeYear',String(+now.slice(0,4)-(+now.slice(5)<10?1:0)));autoValue('homeStart',now+'-01');autoValue('homeEnd',A.periodFilter({month:now}).end);
+root.renderDashboard=function(){if(!el('homeMonth'))return;const now=bizNowMonth();autoValue('homeMonth',now);autoValue('homeYear',String(A.fiscalYearOf(now)));autoValue('homeStart',now+'-01');autoValue('homeEnd',A.periodFilter({month:now}).end);
  const mode=value('homePeriodMode');for(const [id,shown] of [['homeMonthField',mode==='month'],['homeYearField',mode==='year'],['homeStartField',mode==='custom'],['homeEndField',mode==='custom']])el(id).hidden=!shown;
  let p;try{p=homePeriod();}catch(e){el('dashPeriod').textContent=e.message;return;}const d=homeData(),m=A.aggregate(d,p),asOf=homeAsOf(),b=registerBasis(p,asOf);el('dashPeriod').textContent=p.start+' ～ '+p.end;for(const [id,k] of [['kpiSales','sales'],['kpiExpenses','expenseTotal'],['kpiDifference','cashFlowDifference']])el(id).textContent=money(m[k]);
  // 入金 / 未収金: the same basis as the 売上・入金 table and its CSV (chiori, 2026-11-28): the period's sales, paid / outstanding as of 入金基準日.
@@ -306,7 +306,7 @@ function legacyVisibility(d,sales,period){
 root.renderSales=function(){
  if(!el('salesRegisterTable'))return;
  const now=bizNowMonth(),mode=value('salesPeriodMode')||'month';
- for(const [id,v] of [['salesMonth',now],['salesYear',String(+now.slice(0,4)-(+now.slice(5)<10?1:0))],['salesStart',now+'-01'],['salesEnd',A.periodFilter({month:now}).end],['receivableAsOf',todayISO()]])autoValue(id,v);
+ for(const [id,v] of [['salesMonth',now],['salesYear',String(A.fiscalYearOf(now))],['salesStart',now+'-01'],['salesEnd',A.periodFilter({month:now}).end],['receivableAsOf',todayISO()]])autoValue(id,v);
  for(const [id,show] of [['salesMonthField',mode==='month'],['salesYearField',mode==='year'],['salesStartField',mode==='custom'],['salesEndField',mode==='custom']])el(id).hidden=!show;
  try{
  const period=A.periodFilter(mode==='year'?{year:value('salesYear')}:mode==='custom'?{start:value('salesStart'),end:value('salesEnd')}:{month:value('salesMonth')}),asOf=A.date(value('receivableAsOf'));
@@ -352,7 +352,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  {const text='銀行CSVを実収支の証拠として照合します。確認済みルールの唯一一致は自動処理し、例外だけ確認します。利息は受取利息、デビット還元は雑収入に分類します。Stripeは入金元を確認し、明細未配分は未照合で保持します。',sub=el('pageBank').querySelector('.biz-title .biz-muted');(sub.querySelector('.dd-hide')||sub).textContent=text;const note=el('pageBank').querySelector('.dd-note');if(note)note.textContent=text;}
  el('pageBank').append(section('歴史銀行明細の重複確認（管理者・1件ずつ）','<p>現在、正式庫は監査・バックアップのみ。取消・復元は無効です。同日同額は候補のみ。確認済み口座別名と強い取引証拠、関連なしでも、このリリースでは取消できません。GMO あおぞらの原記録は保持します。既存の取消済み記録も復元できません。</p><button class="biz-btn" onclick="accountingDuplicateBackup()">最新の全業務記録・監査履歴をバックアップ</button><p id="bankDuplicateStatus" role="status"></p><div id="bankDuplicateReview"></div>'));
  const bankOptions=document.createElement('div');bankOptions.className='biz-field span2';bankOptions.innerHTML=field('口座名（同じ実口座は同じ名前。GMOあおぞらとメイン口座は同一口座として扱います）','bankAccountName','text','value="GMOあおぞらネット銀行"')+'<p class="biz-muted">UTF-8 / Shift_JIS。日付・摘要・入金・出金の列が必要です。GMOあおぞらネット銀行のCSVは、入力がメイン口座でも同じ実口座に取り込みます。信頼済み名称・唯一の全額一致は取込時に自動照合。その他は要確認。手入力の入金日は銀行証拠ではありません。</p><p id="bankImportStatus" role="status"></p><button class="biz-btn" onclick="accountingExport(\'bank\')">銀行照合結果CSV</button>';el('bankFile').parentElement.before(bankOptions);
- el('bankFile').addEventListener('change',async()=>{const file=el('bankFile').files[0],input=el('bankAccountName');if(!file||!input)return;try{const bytes=await file.arrayBuffer();let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes);}if(A.isGmoBankCsv(text)&&(!input.value.trim()||A.isGmoAccountName(input.value)))input.value='GMOあおぞらネット銀行';}catch(_){}});
+ el('bankFile').addEventListener('change',async()=>{const file=el('bankFile').files[0],input=el('bankAccountName');if(!file||!input)return;try{const bytes=await file.arrayBuffer();let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes);}if(A.isGmoBankCsv(text)&&(!input.value.trim()||A.isGmoAccountName(input.value)))input.value='GMOあおぞらネット銀行';}catch(e){console.warn('[tsukinowa] bank-name-autofill:',e);}});
 
  el('cashAdjustDate').value=todayISO();
  el('cashRows').addEventListener('click',e=>{const button=e.target.closest('[data-google-duplicate-cash]');if(button){button.disabled=true;root.accountingExcludeGoogleCash(button.dataset.googleDuplicateCash);}});

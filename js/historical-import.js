@@ -21,8 +21,8 @@ function parseText(raw){
  out.customerName=pick(/(?:顧客名|客户名|宛名)\s*[:：]?\s*([^\n]+)/)||pick(/([^\n]+?)\s*(?:御中|様)(?:\s|$)/);
  out.invoiceNo=pick(/(?:請求書\s*(?:No\.?|番号)|No\.?|請求番号)\s*[:：]?\s*([A-Za-z0-9_-]+)/i);
  const datePattern='(20\\d{2}\\s*[年/.-]\\s*\\d{1,2}\\s*[月/.-]\\s*\\d{1,2}\\s*日?)';
- for(const [k,label] of [['issueDate','発行日|請求日'],['dueDate','支払期限|お支払期限|支払期日']]){const value=pick(new RegExp('(?:'+label+')\\s*[:：]?\\s*'+datePattern));try{if(value)out[k]=A.date(value.replace(/\s/g,''));}catch{}}
- const amount=pick(/(?:ご請求金額|請求額|請求金額|合計金額)\s*[:：]?\s*[¥￥]?\s*([\d,]+)\s*円?/);try{if(amount)out.invoiceAmount=A.money(amount);}catch{}
+ for(const [k,label] of [['issueDate','発行日|請求日'],['dueDate','支払期限|お支払期限|支払期日']]){const value=pick(new RegExp('(?:'+label+')\\s*[:：]?\\s*'+datePattern));try{if(value)out[k]=A.date(value.replace(/\s/g,''));}catch{/* unreadable date in an imported PDF: left blank for manual entry */}}
+ const amount=pick(/(?:ご請求金額|請求額|請求金額|合計金額)\s*[:：]?\s*[¥￥]?\s*([\d,]+)\s*円?/);try{if(amount)out.invoiceAmount=A.money(amount);}catch{/* unreadable amount in an imported PDF: left blank for manual entry */}
  const month=text.match(/(20\d{2})年\s*(\d{1,2})月\s*分/);if(month){out.billingMonth=month[1]+'-'+month[2].padStart(2,'0');out.remarks=month[0];}
  // Only an explicitly labelled, unambiguous row is treated as an item; never derive tax or totals.
  for(const line of text.split('\n')){const m=line.match(/^明細[:：]\s*(.+?)\s+数量[:：]\s*(\d+(?:\.\d+)?)\s+単価[:：]\s*([\d,]+)円?$/);if(m)out.items.push({content:m[1],qty:Number(m[2]),price:Number(m[3].replace(/,/g,'')),unit:''});}

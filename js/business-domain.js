@@ -2,6 +2,8 @@
 'use strict';
 const COLLECTIONS=['estimates','projects','documents','sales','receivables','payments','calendarLinks','auditLogs',...A.COLLECTIONS];
 const H=typeof module==='object'&&module.exports?require('./historical-import.js'):globalThis.TsukinowaHistorical;
+// Payment routes accepted for 領収書 and 入金 (same list at both checks).
+const RECEIPT_PAYMENT_METHODS=Object.freeze(['現金','銀行振込','プラットフォーム経由','その他','オンライン決済']);
 const anchorCollection=id=>String(id).startsWith('receivable_')?'receivables':'sales';
 const clone=x=>JSON.parse(JSON.stringify(x));
 // Issuance is independent of payments and cancellation. Never infer identity
@@ -391,7 +393,7 @@ function createService(client,{now=()=>new Date()}={}){
     for(const [n,key]of [[anchorCollection(p.saleId),p.saleId],['payments',p.paymentId],['calendarLinks',p.calendarEventId],['cashLedger',p.paymentId&&'cash_'+p.paymentId]])if(key){const r=await read(n,key);if(r)current[n].push({id:key,...r});}
     if(!saving&&!receiptAccountingNeedsRepair({id,payload:p},current))return {documentId:id,skipped:true};
     A.date(date);const paymentDate=A.date(s.paymentDate||p.paymentDate||date),method=s.paymentMethod;
-    if(total(s)!==amount||!['現金','銀行振込','プラットフォーム経由','その他','オンライン決済'].includes(method))throw Error('領収書の金額・支払方法を確認してください。要確認');
+    if(total(s)!==amount||!RECEIPT_PAYMENT_METHODS.includes(method))throw Error('領収書の金額・支払方法を確認してください。要確認');
     observed.push(['documents',id,row?.revision||0]);
     const anchorId=p.saleId||s.saleId,anchor=anchorId?await tracked(anchorCollection(anchorId),anchorId):null;
     const found=await findFormalDocumentCalendar(id,p,s,amount,date,{saving,parent,anchor,anchorId}),{calendar,link}=found;
@@ -676,7 +678,7 @@ function createService(client,{now=()=>new Date()}={}){
   if(cmd.type==='payment'){
     const sale=await read(anchorCollection(cmd.saleId),cmd.saleId);if(!sale||!A.live(sale.payload))throw Error('有効な対象請求書が見つかりません。');
     const amount=A.money(cmd.amount),paymentDate=A.date(cmd.paymentDate),method=cmd.method||'現金';
-    if(!['現金','銀行振込','プラットフォーム経由','その他','オンライン決済'].includes(method))throw Error('入金経路を確認してください。');
+    if(!RECEIPT_PAYMENT_METHODS.includes(method))throw Error('入金経路を確認してください。');
     if(cmd.documentId&&sale.payload.documentId!==cmd.documentId)throw Error('対象請求書が訂正されています。読み込み直してください。');
     // Never attribute a combined monthly/old-balance receipt to this month's sale.
     if(sale.payload.docType==='onoda'){
