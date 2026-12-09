@@ -2267,6 +2267,8 @@ function updateRegNo() {
 function genNo() { return ''; } // Drafts receive their permanent number only on formal save.
 function fmtNum(n) { return Math.round(n).toLocaleString('ja-JP'); }
 // The one HTML escaper for text and double-quoted attribute values; the helpers below are thin aliases kept for their call sites.
+// Expected-to-be-rare failures (device storage, optional display data) are logged instead of silently ignored.
+function bizWarn(context, e) { console.warn('[tsukinowa] ' + context + ':', e); }
 function htmlEscape(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // escapeAttr intentionally keeps its historical form (no & escaping) so typed text round-trips exactly as before; see AUDIT B2 note.
 function escapeAttr(s) { return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
@@ -2988,7 +2990,7 @@ function loadConfirmedHistory() {
   } catch (_) { return []; }
 }
 function writeConfirmedHistory(rows) {
-  try { localStorage.setItem(CONFIRMED_HISTORY_KEY, JSON.stringify(rows || [])); } catch (_) {}
+  try { localStorage.setItem(CONFIRMED_HISTORY_KEY, JSON.stringify(rows || [])); } catch (e) { bizWarn('confirmed-history-save', e); }
 }
 function docTypeLabel(type) {
   return ({invoice:'請求書', estimate:'見積書', receipt:'領収書', onoda:'小野田請求'})[type] || type;
@@ -3222,14 +3224,14 @@ function saveOnodaDraft() {
     state.docType = 'onoda';
     state.month = currentMonthKey();
     localStorage.setItem(onodaStorageKey(state.month), JSON.stringify(state));
-  } catch (_) {}
+  } catch (e) { bizWarn('onoda-draft-save', e); }
 }
 function restoreOnodaDraft() {
   if (_simpleArchiveMode) return;
   const month = currentMonthKey();
   _onodaLoadedMonth = month;
   let state = null;
-  try { state = JSON.parse(localStorage.getItem(onodaStorageKey(month)) || 'null'); } catch (_) {}
+  try { state = JSON.parse(localStorage.getItem(onodaStorageKey(month)) || 'null'); } catch (e) { bizWarn('onoda-draft-read', e); }
   // 同じ月でも、小野田タブへ戻るたびに必ず最新の当月データを復元する。
   // これにより、請求書・見積書・領収書へ切り替えてから戻っても入力内容が消えない。
   if (state && state.month === month) applyFormState(state, 'onoda');
@@ -3240,12 +3242,12 @@ function rememberUiPosition() {
   try {
     localStorage.setItem(KEY_LAST_TAB, docType || 'invoice');
     localStorage.setItem(KEY_SCROLL, String(Math.max(0, Math.round(window.scrollY || 0))));
-  } catch (_) {}
+  } catch (e) { bizWarn('ui-position-save', e); }
   if (docType === 'onoda') saveOnodaDraft();
 }
 function saveActiveTab(type) {
   if (_simpleArchiveMode || _simpleRestoring) return;
-  try { localStorage.setItem(KEY_LAST_TAB, type); } catch (_) {}
+  try { localStorage.setItem(KEY_LAST_TAB, type); } catch (e) { bizWarn('last-tab-save', e); }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -3282,7 +3284,7 @@ document.addEventListener('DOMContentLoaded', () => {
     requestAnimationFrame(() => window.scrollTo(0, Number(exported.scrollY || 0)));
   } else {
     let lastType = 'invoice';
-    try { lastType = localStorage.getItem(KEY_LAST_TAB) || 'invoice'; } catch (_) {}
+    try { lastType = localStorage.getItem(KEY_LAST_TAB) || 'invoice'; } catch (e) { bizWarn('last-tab-read', e); }
     if (!DOC_CONFIGS[lastType]) lastType = 'invoice';
 
     // 初期タブを復元。小野田なら当月の入力途中データも復元。
@@ -3297,7 +3299,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let y = 0;
-    try { y = Number(localStorage.getItem(KEY_SCROLL) || 0); } catch (_) {}
+    try { y = Number(localStorage.getItem(KEY_SCROLL) || 0); } catch (e) { bizWarn('scroll-read', e); }
     requestAnimationFrame(() => window.scrollTo(0, y));
   }
 
@@ -3315,7 +3317,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (_simpleArchiveMode) return;
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
-      try { localStorage.setItem(KEY_SCROLL, String(Math.max(0, Math.round(window.scrollY || 0)))); } catch (_) {}
+      try { localStorage.setItem(KEY_SCROLL, String(Math.max(0, Math.round(window.scrollY || 0)))); } catch (e) { bizWarn('scroll-save', e); }
     }, 120);
   }, {passive:true});
   window.addEventListener('pagehide', rememberUiPosition);
@@ -3362,8 +3364,8 @@ function bizNowMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.ge
 function bizEsc(s){return htmlEscape(s)}
 // A value passed as a JS string argument inside an inline on*="…" handler (IDs can come from imported ICS/CSV data).
 function bizJsArg(v){return bizEsc(JSON.stringify(String(v??'')))}
-function bizLoad(){if(window.TsukinowaCloudCore){const old=TsukinowaCloudCore.readLegacy(localStorage);bizState=Object.assign(bizState,old.business);bizSettings=Object.assign(bizSettings,old.settings);if(old.errors.length)console.warn('一部の端末内データを読み込めませんでした。元データは保持されています。');return;}try{const x=JSON.parse(localStorage.getItem(BIZ_KEY)||'null');if(x)bizState=Object.assign(bizState,x)}catch(_){} try{const x=JSON.parse(localStorage.getItem(BIZ_SETTINGS_KEY)||'null');if(x)bizSettings=Object.assign(bizSettings,x)}catch(_){}}
-function bizPersist(){try{localStorage.setItem(BIZ_KEY,JSON.stringify(bizState))}catch(_){} /* Phase 1: legacy writes remain local; cloud writes use the record repository explicitly. */}
+function bizLoad(){if(window.TsukinowaCloudCore){const old=TsukinowaCloudCore.readLegacy(localStorage);bizState=Object.assign(bizState,old.business);bizSettings=Object.assign(bizSettings,old.settings);if(old.errors.length)console.warn('一部の端末内データを読み込めませんでした。元データは保持されています。');return;}try{const x=JSON.parse(localStorage.getItem(BIZ_KEY)||'null');if(x)bizState=Object.assign(bizState,x)}catch(e){bizWarn('business-state-read',e)} try{const x=JSON.parse(localStorage.getItem(BIZ_SETTINGS_KEY)||'null');if(x)bizSettings=Object.assign(bizSettings,x)}catch(e){bizWarn('business-settings-read',e)}}
+function bizPersist(){try{localStorage.setItem(BIZ_KEY,JSON.stringify(bizState))}catch(e){bizWarn('business-state-save',e)} /* Phase 1: legacy writes remain local; cloud writes use the record repository explicitly. */}
 function bizAudit(action,detail){bizState.audit.unshift({id:bizId('log'),at:new Date().toISOString(),user:'local',action,detail});bizState.audit=bizState.audit.slice(0,1000)}
 function bizSwitchPage(page){document.querySelectorAll('.app-page').forEach(x=>x.classList.remove('active'));document.querySelectorAll('#bizNav button').forEach(x=>x.classList.toggle('active',x.dataset.page===page));const map={dashboard:'pageDashboard',calendar:'pageCalendar',estimates:'pageEstimates',chohyo:'pageChohyo',savedDocs:'pageSavedDocs',sales:'pageSales',expenses:'pageExpenses',bank:'pageBank',settings:'pageSettings'};document.getElementById(map[page]||'pageDashboard')?.classList.add('active');if(page==='chohyo')window.scrollTo({top:0});if(page==='calendar')bizCalendarCheckMonth();bizRefreshAll()}
 function bizCalcDocumentTotal(state){return TsukinowaBusiness.total(state)}
@@ -3587,7 +3589,7 @@ let bizGoogleAuthFailed=false;
 const BIZ_GOOGLE_ENABLED_KEY='tsukinowa_google_calendar_enabled';
 function bizGoogleEnabled(){try{return localStorage.getItem(BIZ_GOOGLE_ENABLED_KEY)!=='off';}catch(_){return true;}}
 function bizGoogleApplyEnabled(){const on=bizGoogleEnabled();document.documentElement.classList.toggle('google-off',!on);const box=document.getElementById('googleCalendarEnabled');if(box)box.checked=on;}
-function bizGoogleSetEnabled(on){try{localStorage.setItem(BIZ_GOOGLE_ENABLED_KEY,on?'on':'off');}catch(_){}if(!on){bizGoogleAccessToken='';bizGoogleTokenExpiresAt=0;bizGoogleTokenRequest=null;}bizGoogleApplyEnabled();bizGoogleRefreshAuthUI();renderCalendarEvents();}
+function bizGoogleSetEnabled(on){try{localStorage.setItem(BIZ_GOOGLE_ENABLED_KEY,on?'on':'off');}catch(e){bizWarn('google-enabled-save',e);}if(!on){bizGoogleAccessToken='';bizGoogleTokenExpiresAt=0;bizGoogleTokenRequest=null;}bizGoogleApplyEnabled();bizGoogleRefreshAuthUI();renderCalendarEvents();}
 document.addEventListener('DOMContentLoaded',bizGoogleApplyEnabled);
 function bizGoogleRefreshAuthUI(){
   const button=document.getElementById('googleCalendarReconnect');
@@ -3642,7 +3644,7 @@ async function bizGoogleFetch(url,options={}){
   if(res.status===401){bizGoogleAccessToken='';await bizGoogleEnsureToken();headers.Authorization='Bearer '+bizGoogleAccessToken;res=await fetch(url,{...options,headers,cache:'no-store'});}
   if(!res.ok){
     if(res.status===401){bizGoogleAccessToken='';bizGoogleAuthFailed=true;bizGoogleRefreshAuthUI();}
-    let msg='HTTP '+res.status;try{msg=(await res.json())?.error?.message||msg;}catch(_){}
+    let msg='HTTP '+res.status;try{msg=(await res.json())?.error?.message||msg;}catch(_){/* non-JSON error body: keep the HTTP status text */}
     const err=new Error(res.status===403?msg+'（カレンダーの共有権限とOAuthの許可を確認してください）':msg);err.status=res.status;throw err;
   }
   return res.status===204?null:res.json();
@@ -4141,7 +4143,7 @@ async function bizSaveLocalEvent(input){
     if(old)Object.assign(old,saved);else bizState.calendar.push(saved);bizAudit(old?'本地日程を編集':'本地日程を登録',saved.date+' '+saved.title);bizPersist();
   }
   renderCalendarEvents();
-  if(saved.pushToGoogle&&(saved.googleCreatePending||saved.googlePatchPending)&&!bizGoogleNeedToken()){try{await bizGooglePatchNow(saved.id);}catch(_){}}
+  if(saved.pushToGoogle&&(saved.googleCreatePending||saved.googlePatchPending)&&!bizGoogleNeedToken()){try{await bizGooglePatchNow(saved.id);}catch(e){bizWarn('google-patch',e);}}
   return saved;
 }
 async function bizDeleteLocalEvent(id){
@@ -4309,7 +4311,7 @@ function bizClearDocLink(){bizCurrentCalendarId='';bizCurrentEstimateId='';bizCu
  function monthTotals(fy,m){
   const key=monthKey(fy,m);if(cache.has(key))return cache.get(key);
   const A=window.TsukinowaAccounting,U=window.TsukinowaAccountingUI;let v={sales:0,expenses:0,income:0,difference:0};
-  try{if(A&&U?.homeData){const r=A.aggregate(U.homeData(),A.periodFilter({month:key}));v={sales:Number(r.sales)||0,expenses:Number(r.expenseTotal)||0,income:Number(r.income)||0,difference:Number(r.cashFlowDifference)||0};}}catch{}
+  try{if(A&&U?.homeData){const r=A.aggregate(U.homeData(),A.periodFilter({month:key}));v={sales:Number(r.sales)||0,expenses:Number(r.expenseTotal)||0,income:Number(r.income)||0,difference:Number(r.cashFlowDifference)||0};}}catch(e){bizWarn('month-totals',e);}
   cache.set(key,v);return v;
  }
  const series=(fy,kind)=>FISCAL_MONTHS.map(m=>monthTotals(fy,m)[kind]);
@@ -4424,7 +4426,7 @@ function agingBadge(r){const t=agingText(r);if(!t)return '';const g=r.aging;retu
 // ---------- Home: 最近の売上 (existing sales register, newest first) ----------
 function renderRecentSales(){
  const box=$('ddRecentSales');if(!box||!desktop())return;
- let rows=[];try{const U=U_(),A=A_();if(U?.salesRegister)rows=U.salesRegister(A.periodFilter({year:currentFY()}),todayISO(),true).slice(0,5);}catch{}
+ let rows=[];try{const U=U_(),A=A_();if(U?.salesRegister)rows=U.salesRegister(A.periodFilter({year:currentFY()}),todayISO(),true).slice(0,5);}catch(e){bizWarn('recent-sales',e);}
  box.innerHTML='<section class="dd-panel"><h3>最近の売上</h3>'+dataTable(['日付','取引先','工事内容','金額','支払方法','状態','操作'],rows.map(r=>dataRow([[esc(r.salesDate)],[esc(r.customer)],[esc(r.content)],[esc(yenS(r.amount)),'dd-right'],[esc(r.paymentMethod||'—')],[tag(r.status,r.status==='入金済'?'green':'')+agingBadge(r)]],saleActionsHtml(r.id,r.outstanding).replace('data-dd-sale-edit=','data-dd-date="'+esc(r.salesDate)+'" data-dd-sale-edit='))).join(''),'今年度の売上はまだありません。')+'</section>';
 }
 // ---------- 売上・入金: metric cards from the rendered register ----------
@@ -4437,7 +4439,7 @@ function renderSalesMetrics(){
 function renderExpenseMetrics(){
  const box=$('ddExpenseMetrics');if(!box||!desktop())return;renderExpenseList();
  const month=$('expenseMonth')?.value||bizNowMonth();let rows=[];
- try{rows=A_().expenseRegister(U_().homeData().expenses||[],month);}catch{}
+ try{rows=A_().expenseRegister(U_().homeData().expenses||[],month);}catch(e){bizWarn('home-expenses',e);}
  const by=re=>rows.filter(e=>re.test(String(e.paymentMethod||e.method||''))).reduce((n,e)=>n+(Number(e.amount)||0),0);
  box.innerHTML=metricCards([['現金支出',bizMoney(by(/^現金$/)),'cash'],['法人カード',bizMoney(by(/法人カード|法人信用カード|クレジットカード/)),'card'],['代表者立替',bizMoney(by(/代表者立替/)),'advance']]);
 }
@@ -4718,7 +4720,7 @@ function renderExpenseList(){
  tagExpenseSections();
  const box=$('ddExpenseList');if(!box||!desktop())return;
  const m=$('expenseMonth')?.value||bizNowMonth();let rows=[];
- try{rows=A_().expenseRegister(U_().homeData().expenses||[],m);}catch{}
+ try{rows=A_().expenseRegister(U_().homeData().expenses||[],m);}catch(e){bizWarn('expense-register',e);}
  expUi.rows=rows;
  const status=e=>{const t=(A_().expenseStatus?A_().expenseStatus(e):'支払済');return tag(t,/^支払済( \/ 照合済)?$/.test(t)?'green':'');};
  box.innerHTML='<section class="dd-panel"><h3>支出一覧</h3>'+dataTable(['日付','支払先','科目','支払方法','金額','状態','操作'],rows.slice().reverse().map(e=>{const id=esc(e.id||e.expenseId||'');return dataRow([[esc(e.expenseDate||e.date)],[esc(e.vendor||'—')],[esc(e.category||'')],[esc(e.paymentMethod||e.method||'')],[esc(yenS(e.amount)),'dd-right'],[status(e)]],'<div class="dd-btns"><button type="button" class="biz-btn" data-dd-exp="edit" data-dd-exp-id="'+id+'">編集</button><button type="button" class="biz-btn" data-dd-exp="same" data-dd-exp-id="'+id+'">同じ支出</button><button type="button" class="biz-btn danger" data-dd-exp="cancel" data-dd-exp-id="'+id+'">取消</button></div>');}).join(''),'対象月の支出はありません。')+'</section>';
@@ -4806,7 +4808,7 @@ SETUPS.push(setupDocs);
   const top=document.querySelector('.biz-topbar');
   const crumb=document.createElement('span');crumb.id='ddCrumb';crumb.className='dd-only';
   const themes=document.createElement('div');themes.id='ddThemes';themes.className='dd-only';themes.setAttribute('role','group');themes.setAttribute('aria-label','テーマ');
-  for(const [k,label] of THEME_NAMES){const b=document.createElement('button');b.type='button';b.dataset.theme=k;b.textContent=label;b.addEventListener('click',()=>{try{localStorage.setItem(THEME_KEY,k)}catch{}applyTheme(k)});themes.append(b);}
+  for(const [k,label] of THEME_NAMES){const b=document.createElement('button');b.type='button';b.dataset.theme=k;b.textContent=label;b.addEventListener('click',()=>{try{localStorage.setItem(THEME_KEY,k)}catch(e){bizWarn('theme-save',e)}applyTheme(k)});themes.append(b);}
   const sync=$('bizSyncState');if(sync)sync.before(crumb,themes);else top.append(crumb,themes);
   // Home
   addHeaderActions('pageDashboard',[button('＋ 予定登録','',()=>{bizSwitchPage('calendar');openLocalEvent('');}),button('売上登録','',()=>{bizSwitchPage('sales');if(typeof openManualSale==='function')openManualSale();}),button('支出登録','',()=>{bizSwitchPage('expenses');act('expense-new')();}),button('＋ 帳票作成','primary',go('chohyo'))]);

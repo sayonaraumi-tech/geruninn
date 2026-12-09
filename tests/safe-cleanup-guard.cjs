@@ -34,3 +34,20 @@ test('B2: one HTML escaper; every alias encodes the same text as its historical 
  assert.match(html,/esc=htmlEscape;/);
  assert.equal((all.match(/replace\(\/&\/g,'&amp;'\)|\[&<>"'\]\/g/g)||[]).length,1,'only htmlEscape implements & escaping');
 });
+test('B3: no empty catch blocks remain (intentional fallbacks carry a comment)',()=>{
+ const empty=[];for(const [name,src] of [['index.html',html],...Object.entries(js)])for(const m of src.matchAll(/catch\s*(\([^)]*\))?\s*\{\s*\}/g))empty.push(name+':'+src.slice(0,m.index).split('\n').length);
+ assert.deepEqual(empty,[]);
+});
+test('B3: an outbox that cannot be saved after a refusal is reported (once per failure) instead of ignored',async()=>{
+ const {createSync}=require('../js/business-sync');
+ const values=new Map();let failOutbox=false;const reported=[],warned=[];
+ const storage={getItem:k=>values.get(k)??null,setItem(k,v){if(failOutbox&&k.endsWith('_outbox'))throw Error('QuotaExceededError');values.set(k,v);}};
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'u'}}),listRecords:async()=>[],transact:async()=>{throw Object.assign(Error('rules denied'),{code:'permission-denied'});}};
+ const warn=console.warn;console.warn=(...a)=>warned.push(a.join(' '));
+ try{
+  const failures=[];const sync=createSync({client,storage,online:()=>true,onFailure:(c,e)=>failures.push(e),onStorageError:(ctx,e)=>reported.push(ctx+':'+e.message)});
+  sync.enqueue({type:'test',operationId:'op1'});failOutbox=true;await sync.flush();await new Promise(r=>setTimeout(r,0));
+  assert.equal(failures.length,1);assert(sync.getQueue()[0].blocked,'still blocked in memory');
+ }finally{console.warn=warn;}
+ assert.deepEqual(reported,['outbox-save:QuotaExceededError']);assert(warned.some(w=>w.includes('outbox-save')));
+});

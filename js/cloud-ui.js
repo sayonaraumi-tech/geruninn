@@ -19,7 +19,7 @@
   async function initialize(){
     if(initializing)return initializing;
     initializing=(async()=>{
-      let cachedConfig=null;try{cachedConfig=JSON.parse(localStorage.getItem('tsukinowa_cloud_config_v2')||'null');}catch(_){}
+      let cachedConfig=null;try{cachedConfig=JSON.parse(localStorage.getItem('tsukinowa_cloud_config_v2')||'null');}catch(e){console.warn('[tsukinowa] cloud-config-read:',e);}
       if(cachedConfig?.enabled)root.TsukinowaBusinessUI?.configure(true);
       render({phase:'initializing'});
       try{
