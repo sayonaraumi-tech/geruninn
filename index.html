@@ -2266,8 +2266,11 @@ function updateRegNo() {
 }
 function genNo() { return ''; } // Drafts receive their permanent number only on formal save.
 function fmtNum(n) { return Math.round(n).toLocaleString('ja-JP'); }
+// The one HTML escaper for text and double-quoted attribute values; the helpers below are thin aliases kept for their call sites.
+function htmlEscape(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// escapeAttr intentionally keeps its historical form (no & escaping) so typed text round-trips exactly as before; see AUDIT B2 note.
 function escapeAttr(s) { return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
-function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escapeHtml(s) { return htmlEscape(String(s)); }
 
 function setDocType(type) {
   if (!_simpleRestoring) bizClearDocLink();
@@ -3020,9 +3023,7 @@ function saveConfirmedHistory(capturedState) {
   renderConfirmedHistory();
   if (typeof bizOnDocumentConfirmed === 'function') bizOnDocumentConfirmed(state);
 }
-function escapeHistoryHtml(s) {
-  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
+function escapeHistoryHtml(s) { return htmlEscape(s); }
 function historySummary(state) {
   if (state.docType === 'onoda') {
     const cnt = Array.isArray(state.items) ? state.items.filter(x => (x.content||'').trim()).length : 0;
@@ -3358,7 +3359,7 @@ let bizObservedDay=todayISO();
 function bizCheckDay(){const d=todayISO();if(bizObservedDay&&bizObservedDay!==d){bizObservedDay=d;bizRefreshAll();}else bizObservedDay=d;}
 setInterval(bizCheckDay,30000);window.addEventListener('focus',bizCheckDay);document.addEventListener('visibilitychange',()=>{if(!document.hidden)bizCheckDay();});
 function bizNowMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
-function bizEsc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function bizEsc(s){return htmlEscape(s)}
 // A value passed as a JS string argument inside an inline on*="…" handler (IDs can come from imported ICS/CSV data).
 function bizJsArg(v){return bizEsc(JSON.stringify(String(v??'')))}
 function bizLoad(){if(window.TsukinowaCloudCore){const old=TsukinowaCloudCore.readLegacy(localStorage);bizState=Object.assign(bizState,old.business);bizSettings=Object.assign(bizSettings,old.settings);if(old.errors.length)console.warn('一部の端末内データを読み込めませんでした。元データは保持されています。');return;}try{const x=JSON.parse(localStorage.getItem(BIZ_KEY)||'null');if(x)bizState=Object.assign(bizState,x)}catch(_){} try{const x=JSON.parse(localStorage.getItem(BIZ_SETTINGS_KEY)||'null');if(x)bizSettings=Object.assign(bizSettings,x)}catch(_){}}
@@ -4279,7 +4280,7 @@ function bizClearDocLink(){bizCurrentCalendarId='';bizCurrentEstimateId='';bizCu
  const THEME_NAMES=[['blue','雾蓝'],['gold','曜石金'],['green','松绿'],['purple','烟紫'],['dark','深夜']];
  const VARS=['acc','bg','panel','fg','mut','line','side','selected','expense','side-fg','side-mut','side-active','amt-in','amt-out'];
  const LABELS={dashboard:'ホーム',calendar:'日程',estimates:'見積履歴',chohyo:'帳票',savedDocs:'保存帳票',sales:'売上・入金',expenses:'支出・現金',bank:'銀行照合',settings:'設定'};
- const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const $=id=>document.getElementById(id),esc=htmlEscape;
  const yen=n=>Math.round(Number(n)||0).toLocaleString('ja-JP')+' 円';
  function applyTheme(name){
   if(!PALETTES[name])name='blue';const p=PALETTES[name],s=document.body.style;
