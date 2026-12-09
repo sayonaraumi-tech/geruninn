@@ -84,7 +84,6 @@ root.setDocType=function(type){const newDraft=!_simpleRestoring;if(newDraft){pen
 root.applyFormState=function(s,type){pendingInvoice=null;readOnly(false);viewBaseline=null;revisionSource=null;formBase=copy(s);original.applyFormState(s,type);docId=s.documentId||(enabled?'doc_'+uuid():'legacy_'+encodeURIComponent(s.historyId||uuid()));docRevision=s.cloudRevision||0;for(const k of ['customerCompany','customerAddress'])if(el(k))el(k).value=s[k]||'';receiptOptions();if(el('receiptSale'))el('receiptSale').value=s.saleId||'';if(s.historyId||s.cloudRevision){viewBaseline=root.TsukinowaCloudCore.canonical(root.TsukinowaBusiness.cleanSnapshot(collectFormState()));readOnly(true);}};
 root.loadConfirmedHistory=function(){return enabled?history:original.loadConfirmedHistory();};
 root.writeConfirmedHistory=function(value){if(!enabled)return original.writeConfirmedHistory(value);throw Error('共有帳票は正式保存から更新してください。');};
-root.deleteConfirmedHistory=function(index){alert('正式帳票は削除できません。管理者が無効化または訂正版を作成してください。');};
 root.saveConfirmedHistory=function(captured){
  const snapshot=captured||collectFormState();
  if(snapshot.docType==='receipt'&&(!snapshot.customerName?.trim()||!(Number(snapshot.receiptTotal)>0)||!snapshot.invoiceDate||!snapshot.paymentMethod)){alert('お客様名・領収金額・日付・支払方法を確認してください。');return false;}

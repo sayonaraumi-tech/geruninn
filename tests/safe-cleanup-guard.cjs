@@ -11,3 +11,7 @@ test('every inline handler (static HTML and generated markup) calls a function t
  const missing=[...names].filter(n=>!['event','this','if','return'].includes(n)&&!defined(n));
  assert.deepEqual(missing,[]);
 });
+test('B1: removed dead code stays removed and the local history list keeps its recall action',()=>{
+ for(const name of ['scrollToEl','openFile','kpiCards','deleteConfirmedHistory'])assert(!new RegExp('\\b'+name+'\\b').test(all),name);
+ assert.match(html,/onclick="recallConfirmedHistory\(' \+ originalIndex \+ '\)"/);
+});
