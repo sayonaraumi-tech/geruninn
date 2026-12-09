@@ -21,7 +21,13 @@ async function fillAndSave(page,SEALFILE=true){
 (async()=>{const h=await start();try{
  const admin=await h.login(1440);const messages=[];admin.on('dialog',d=>messages.push({type:d.type(),text:d.message()}));// the harness accepts every dialog
  const queued=()=>admin.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().map(x=>({t:x.command.type,id:x.command.operationId,blocked:!!x.blocked,error:x.error||''})));
- const profileRows=async()=>(await h.records(admin,'settings')).filter(r=>r.id==='companyProfile');
+ // What is stored is read from the emulator itself (REST, owner token). The browser client's list query (getDocsFromServer) can answer
+ // a moment behind a write that has just committed (observed: it returned the first of two committed saves, then the second 300 ms later),
+ // which made this test flaky although the stored data and the order of the writes were correct.
+ const decode=v=>v.stringValue!==undefined?v.stringValue:v.integerValue!==undefined?Number(v.integerValue):v.booleanValue!==undefined?v.booleanValue:v.mapValue?Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,x])=>[k,decode(x)])):v.arrayValue?(v.arrayValue.values||[]).map(decode):null;
+ const rest=async name=>(await fetch('http://127.0.0.1:8080/v1/projects/demo-tsukinowa/databases/(default)/documents/companies/tsukinowa/'+name,{headers:{Authorization:'Bearer owner'}})).json();
+ const storedRows=async coll=>((await rest(coll+'?pageSize=300')).documents||[]).map(d=>({id:d.name.split('/').pop(),...decode({mapValue:{fields:d.fields.payload?.mapValue?.fields||{}}}),revision:Number(d.fields.revision?.integerValue)}));
+ const profileRows=()=>storedRows('settings').then(r=>r.filter(x=>x.id==='companyProfile'));
  assert.deepEqual(await view(admin),EMPTY);
  await admin.evaluate(()=>bizSwitchPage('settings'));assert.equal((await badges(admin)).missing,true,'empty profile: 未登録 badge is really visible (rendered, not just the hidden flag)');
  // a sale, an over-limit payment (refused) and a valid payment queued behind it: the user's situation
@@ -42,6 +48,8 @@ async function fillAndSave(page,SEALFILE=true){
  // keep the refused payment out of the way for the next scenarios (stored on the device, nothing written)
  await admin.evaluate(()=>TsukinowaBusinessUI.getSync().archiveBlocked());await h.drain(admin);
 
+ const revisionBefore=async()=>(await profileRows())[0].revision;
+ const revBeforeOffline=await revisionBefore();
  // ---------- 2 pending in this device's outbox (offline): local value everywhere, honest message, staff sees nothing yet
  const staff=await h.login(1440,{role:'staff'});await staff.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'),null,{timeout:30000});assert.deepEqual(await view(staff),FULL);
  // start from an empty profile document: use a second company-like state by changing the address, offline
@@ -61,10 +69,18 @@ async function fillAndSave(page,SEALFILE=true){
  await admin.evaluate(()=>bizSwitchPage('settings'));await admin.fill('#coAddress','東京都テスト区サンプル7-7-7');await admin.locator('#companyProfileSection button.primary').click();await admin.waitForTimeout(300);
  await admin.evaluate(()=>bizSwitchPage('chohyo'));assert.equal((await view(admin)).address,'東京都テスト区サンプル7-7-7');
  assert.deepEqual(await view(staff),FULL,'staff still has the confirmed server value, never the admin device value');
+ const queuedProfiles=await admin.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().filter(x=>x.command.type==='saveCompanyProfile').map(x=>x.command.profile.address));
+ const queuedIds=await admin.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().filter(x=>x.command.type==='saveCompanyProfile').map(x=>x.command.operationId));
+ assert.deepEqual(queuedProfiles,['東京都テスト区サンプル9-9-9','東京都テスト区サンプル7-7-7'],'both offline saves are in the outbox, in order: the second offline save is not dropped');
  // connection returns: both pending saves are written in order, the server value is shown and the notice disappears
  await admin.context().setOffline(false);await admin.waitForFunction(()=>navigator.onLine===true);await admin.evaluate(()=>TsukinowaBusinessUI.getSync().flush());await h.drain(admin);
  await admin.waitForFunction(()=>document.getElementById('companyProfileUnsyncedBadge').hidden);
- let row,seen=[];for(let n=0;n<40;n++){row=(await profileRows())[0];seen.push(row.address+'@'+n);if(row.address==='東京都テスト区サンプル7-7-7')break;await admin.waitForTimeout(250);}assert.equal(row.address,'東京都テスト区サンプル7-7-7');assert.equal(row.bankAccountNumber,'1111111');
+ const row=(await profileRows())[0];
+ assert.equal(row.address,'東京都テスト区サンプル7-7-7');assert.equal(row.bankAccountNumber,'1111111');
+ assert.equal(row.revision,revBeforeOffline+2,'both offline saves were written to the server (revision advanced twice)');
+ const ja=await rest('auditLogs?pageSize=300');
+ const audits=(ja.documents||[]).map(d=>d.fields).filter(f=>f?.entityId?.stringValue==='companyProfile').map(f=>({op:f.operationId?.stringValue,before:f.before?.mapValue?.fields?.address?.stringValue||null,after:f.after?.mapValue?.fields?.address?.stringValue||null,at:f.timestamp?.timestampValue||f.createdAt?.timestampValue||''})).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+ assert.deepEqual(audits.slice(-2).map(a=>[a.op,a.before,a.after]),[[queuedIds[0],'東京都テスト区サンプル1-2-3','東京都テスト区サンプル9-9-9'],[queuedIds[1],'東京都テスト区サンプル9-9-9','東京都テスト区サンプル7-7-7']],'the two offline saves were committed in queue order: older 9-9-9 first, newest 7-7-7 last');
  assert.equal((await view(admin)).address,'東京都テスト区サンプル7-7-7');
  await staff.waitForFunction(()=>document.getElementById('dCoAddress').textContent==='東京都テスト区サンプル7-7-7',null,{timeout:30000});
 
@@ -77,7 +93,8 @@ async function fillAndSave(page,SEALFILE=true){
  assert.equal((await view(admin)).address,'東京都テスト区サンプル5-5-5','the refused local value is still what this device prints');
  // a payment made now is NOT held by the refused profile
  await pay('after-bad-profile',1);await admin.waitForFunction(()=>!TsukinowaBusinessUI.getSync().getQueue().some(x=>x.command.operationId==='after-bad-profile'));
- assert.equal((await h.records(admin,'payments')).filter(p=>p.paymentId==='pay_after-bad-profile').length,1,'the payment was written despite the refused 発行元情報');
+ const payRows=(await storedRows('payments')).filter(p=>p.paymentId==='pay_after-bad-profile');
+ assert.equal(payRows.length,1,'the payment was written despite the refused 発行元情報');
  // a corrected save is held by the refused one: the message names the reason and offers the cloud dialog
  messages.length=0;await admin.evaluate(()=>bizSwitchPage('settings'));await admin.fill('#coPostal','000-0000');await admin.fill('#coAddress','東京都テスト区サンプル6-6-6');await admin.locator('#companyProfileSection button.primary').click();
  await admin.waitForFunction(()=>true);await admin.waitForTimeout(1500);

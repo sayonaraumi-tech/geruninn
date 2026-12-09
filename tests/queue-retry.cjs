@@ -239,3 +239,12 @@ test('発行元情報 (saveCompanyProfile) is independent of finance: a refused 
  sync.enqueue({type:'saveCompanyProfile',operationId:'profile-2',profile:{postalCode:'000-0000'}});sync.enqueue({type:'payment',operationId:'pay-ok',saleId:'s3',amount:1});await sync.flush();await sync.flush();
  assert.deepEqual(attempts.slice(4),['pay-ok']);assert.equal(sync.heldBy('profile-2').command.operationId,'profile-bad');
 });
+test('two queued 発行元情報 saves are sent in queue order (older first, newest last) and offline they both stay queued',async()=>{
+ const values=new Map(),sent=[];let online=false;
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async(id,cmd)=>{sent.push(cmd.profile.address);return {id};}};
+ const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},sync=createSync({client,storage,online:()=>online});
+ sync.enqueue({type:'saveCompanyProfile',operationId:'p-a',profile:{address:'A'}});sync.enqueue({type:'saveCompanyProfile',operationId:'p-b',profile:{address:'B'}});
+ await sync.flush();assert.deepEqual(sent,[],'offline: nothing sent');assert.equal(sync.getQueue().length,2);
+ online=true;await sync.flush();await sync.flush();
+ assert.deepEqual(sent,['A','B']);assert.equal(sync.getQueue().length,0);
+});
