@@ -10,7 +10,7 @@ let supersededCount=0;
 function ready(){if(!sync||client?.getState().phase!=='ready'){alert('クラウドアカウントにログインしてください。端末内の原本は保持されています。');return false;}return true;}
 function command(value){if(!ready())return;try{return sync.enqueue({...value,operationId:value.operationId||uuid()});}catch(e){showError(e.message);return null;}}
 function showError(message){el('cloudError').textContent=message;el('coreSyncStatus').textContent='Firestore同期失敗：'+message;}
-function status(value){lastStatus=value;el('coreSyncStatus').textContent=({synced:'クラウド同期済',syncing:'同期中',offline:'オフライン',error:'Firestore同期失敗'})[value.state]||'';if(value.error){el('coreSyncStatus').textContent+='：'+value.error;el('cloudError').textContent=value.error;}else el('cloudError').textContent='';el('cloudRealtime').textContent=(value.pending?`未同期 ${value.pending}件。`:'')+(value.error||'');el('cloudRetryQueue').hidden=!value.error;el('cloudArchiveQueue').hidden=!sync?.getQueue().some(x=>x.blocked);showGooglePending();}
+function status(value){lastStatus=value;el('coreSyncStatus').textContent=({synced:'クラウド同期済',syncing:'同期中',offline:'オフライン',error:'Firestore同期失敗'})[value.state]||'';if(value.error){el('coreSyncStatus').textContent+='：'+value.error;el('cloudError').textContent=value.error;}else el('cloudError').textContent='';el('cloudRealtime').textContent=(value.pending?`未同期 ${value.pending}件。`:'')+(value.error||'');el('cloudRetryQueue').hidden=!value.error&&!sync?.getQueue().some(x=>x.blocked);el('cloudArchiveQueue').hidden=!sync?.getQueue().some(x=>x.blocked);showGooglePending();}
 function showGooglePending(){
  if(lastStatus.state!=='synced'||!root.bizGoogleEnabled())return;
  const pending=(rows.calendarLinks||[]).filter(r=>r.payload.googlePatchPending||r.payload.googleCreatePending);
@@ -180,16 +180,26 @@ async function registerPayment(value){
  const task=(async()=>{
   if(!enabled){const sale=bizState.sales.find(s=>s.id===value.saleId);if(!sale||bizOutstanding(sale)<=0)throw Error('有効な未入金の対象売上を選択してください。');bizState.payments.push({...value,id:'pay_'+uuid(),date:value.paymentDate,confirmation:value.method==='現金'?'cash-received':'bank-confirmed',createdAt:new Date().toISOString()});bizAudit('入金登録',`${sale.customer} ${value.amount}円`);bizPersist();bizRefreshAll();return true;}
   if(!ready())return false;
-  if(sync.getQueue().some(x=>x.command.type==='payment'&&x.command.saleId===value.saleId))throw Error('前の入金が未同期です。同期完了後に登録してください。');
+  // A payment still in the outbox for this sale, or an earlier refused operation that would hold this one, is explained at once
+  // (its own reason, amount and date) instead of queuing a payment that silently waits; nothing new is queued.
+  const queued=sync.getQueue().find(x=>x.command.type==='payment'&&x.command.saleId===value.saleId);
+  if(queued)return paymentBlocked('前の入金（'+bizMoney(queued.command.amount)+'円・'+queued.command.paymentDate+'）が未同期です：'+pendingMessage(queued.command.operationId),queued);
+  const head=sync.holderFor({type:'payment',saleId:value.saleId});if(head)return paymentBlocked(heldMessage(head),head);
   // The server refuses a payment above the open amount, and a refused command holds every later write (正式保存 included) until it is
   // resolved. Refuse it here before it reaches the outbox (e.g. 対象売上 switched after the amount was prefilled for another sale).
   const target=(root.TsukinowaAccountingUI?.getData?.().sales||[]).find(s=>s.id===value.saleId);
   if(target&&Number(value.amount)>bizOutstanding(target))throw Error('未収金額を超える入金です。既存入金を確認してください。');
   // Persist both IDs in the existing outbox before sending. Retries replay this command.
-  if(!command({...value,type:'payment',paymentId:'pay_'+uuid(),operationId:uuid(),manualConfirmed:true}))return false;
-  await sync.flush();return !sync.getQueue().some(x=>x.command.type==='payment'&&x.command.saleId===value.saleId);
+  const op=command({...value,type:'payment',paymentId:'pay_'+uuid(),operationId:uuid(),manualConfirmed:true});if(!op)return false;
+  await sync.flush();const left=sync.getQueue().find(x=>x.command.operationId===op);
+  return left?paymentBlocked('入金（'+bizMoney(left.command.amount)+'円・'+left.command.paymentDate+'）は未同期です：'+pendingMessage(op),left):true;
  })();paymentFlights.set(value.saleId,task);
  try{return await task;}finally{paymentFlights.delete(value.saleId);}
+}
+// A refused or held operation is resolved in the cloud screen (同期を再試行 / 競合を保管して次の同期へ); offer to open it from the payment flow.
+function paymentBlocked(message,item){
+ if(item.blocked||sync.heldBy(item.command.operationId)){if(confirm(message+'\n\nクラウド画面を開いて解消しますか？'))root.bizOpenCloudAccount?.();}else alert(message);
+ return false;
 }
 root.selectSaleForPayment=function(id){if(enabled&&!ready())return;return original.selectSaleForPayment(id);};
 root.matchBankSale=function(bankId,saleId){if(!enabled)return original.matchBankSale(bankId,saleId);if(!ready()||client.getState().role!=='admin')return;const b=bizState.bank.find(x=>x.id===bankId);if(!b)return;const pending=bizState.payments.filter(p=>p.saleId===saleId&&p.confirmation==='pending-bank'&&p.amount===b.incoming);if(pending.length>1)return alert('同額の仮入金が複数あります。照合前に管理者が確認してください。');command({type:'confirmBank',bankId:b.key||bankId,localBankId:bankId, saleId,amount:b.incoming,paymentDate:b.date,pendingPaymentId:pending[0]?.id||''});};
@@ -318,9 +328,9 @@ function calendarSaleState(eventId){
 const COMMAND_LABELS={calendarLocal:'本地予定',calendarDismiss:'日程の削除',registerCalendarSale:'日程の売上登録',calendarSaleChange:'日程売上の修正・取消',calendar:'Google日程の同期',saveDocument:'帳票の保存',payment:'入金登録',archiveDocument:'履歴から削除',documentStatus:'帳票の状態変更'};
 function heldMessage(head){return '先に送信した別の操作（'+(COMMAND_LABELS[head.command.type]||head.command.type)+'）が同期に失敗しているため、この操作は送信待ちです：'+head.error+'　クラウド画面の「同期を再試行」、または「競合を保管して次の同期へ」で解消してから、もう一度操作してください。';}
 function pendingMessage(op,fallback='未同期です。オンラインで同期完了を確認してください。'){
- const own=sync?.getQueue().find(x=>x.command.operationId===op);if(!own)return '';if(own.error)return own.error;
+ const own=sync?.getQueue().find(x=>x.command.operationId===op);if(!own)return '';if(own.error)return own.error+(own.blocked?'　クラウド画面の「同期を再試行」で再送するか、「競合を保管して次の同期へ」で端末に保管して解除してください（保管した操作はクラウドに登録されません）。':'');
  const head=sync.heldBy(op);if(head)return heldMessage(head);
- return navigator.onLine===false?'オフラインのため未同期です。オンラインで同期完了を確認してください。':fallback;
+ return navigator.onLine===false?'オフラインのため未同期です。オンラインで同期完了を確認してください。':lastStatus.error?lastStatus.error+'　自動で再送します。クラウド画面の「同期を再試行」でも再送できます。':fallback;
 }
 async function cloudCalendarCommand(cmd){
  if(!sync||client?.getState().phase!=='ready')throw Error('クラウドにログインしてから登録してください。');
