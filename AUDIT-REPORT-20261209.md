@@ -10,7 +10,7 @@
 
 ## 0. 测试基线（Baseline）
 
-见文末「附录 A：测试基线」（运行结束后填入）。
+全部 5 个套件 **PASS**（详见附录 A）。
 
 ---
 
@@ -203,9 +203,20 @@
 
 ---
 
-## 附录 A：测试基线
+## 附录 A：测试基线（2026-12-09 10:28–10:52 JST，基准 3ddfdbe，审计 worktree）
 
-（运行结束后填入）
+| 套件 | 结果 | 数量 |
+|---|---|---|
+| `npm run test`（static-and-sw + node --test 单元） | PASS | 277/277 + static-and-sw PASS |
+| `npm run test:rules`（Firestore Emulator 规则） | PASS | 55/55 |
+| `npm run test:browser` | PASS | 20 个浏览器测试文件 |
+| `npm run test:release:local` | PASS | 23/23 文件 |
+| `npm run test:release:emulator` | PASS | 规则 55/55 + 17/17 浏览器文件（含 e2e money flow、ui-walkthrough-cloud） |
+
+- 已知偶发失败（business-browser「誤登録を削除」下载 30s 超时）本次**未出现**。
+- 未执行：无。`tests/` 下所有 `.cjs` 都已被某个套件引用或作为 helper 被引用（`legacy-ui.cjs`、`serve-tests.cjs` 是 helper/服务器）。
+- 未覆盖（建议在第二阶段新增）：F-01/F-02 小数数量端数一致性、三处残高一致性、退款流程、localStorage 写入失败。
+- 日志：`/workspace/ui-compare/logs/gb5-*.log`（不入库）。
 
 ## 附录 B：分析工具（只读）
 - `audit-tools/functions.cjs`：函数定义 / 重名 / 未使用扫描
