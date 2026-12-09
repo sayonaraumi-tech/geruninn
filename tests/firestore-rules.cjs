@@ -11,13 +11,13 @@ const db=(role,tenant=company)=>env.authenticatedContext('uid-'+role,{role,compa
 before(async()=>{env=await initializeTestEnvironment({projectId:'demo-tsukinowa',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});});
 after(async()=>{await env?.cleanup();});beforeEach(async()=>env.clearFirestore());
 function storage(){const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};}
-async function clientFor(role){
+async function clientFor(role,tamper=(p,v)=>v){
  const store=db(role);let callback;
  const client=createClient({initialize:async()=>{},observeAuth:f=>{callback=f;return()=>{}},claims:async u=>u.claims,
   listen:(path,many,next,error)=>onSnapshot(many?collection(store,path):doc(store,path),{includeMetadataChanges:true},s=>next(many?s.docs.map(d=>({id:d.id,...d.data()})):s.exists()?{id:s.id,...s.data()}:null,{fromCache:s.metadata.fromCache}),error),
   list:async path=>(await getDocs(collection(store,path))).docs.map(d=>({id:d.id,...d.data()})),
   digest:async s=>crypto.createHash('sha256').update(s).digest('hex'),timestamp:serverTimestamp,
-  transaction:fn=>runTransaction(store,tx=>fn({get:async p=>{const s=await tx.get(doc(store,p));return s.exists()?s.data():null},set:(p,v)=>tx.set(doc(store,p),v),delete:p=>tx.delete(doc(store,p))}))});
+  transaction:fn=>runTransaction(store,tx=>fn({get:async p=>{const s=await tx.get(doc(store,p));return s.exists()?s.data():null},set:(p,v)=>tx.set(doc(store,p),tamper(p,v)),delete:p=>tx.delete(doc(store,p))}))});
  await client.start({enabled:true,companyId:company,firebase:{apiKey:'x',authDomain:'x',projectId:'demo-tsukinowa',appId:'x'}});await callback({uid:'uid-'+role,claims:{role,companyId:company}});return client;
 }
 async function until(fn){const start=Date.now();while(!fn()){if(Date.now()-start>12000)throw Error('snapshot timeout');await new Promise(r=>setTimeout(r,30));}}
@@ -388,7 +388,7 @@ test('staff Google cash schedules never record money; formal cash receipt create
 });
 test('production gate: legacy slash construction date, undated acceptance, two-way timed location sync and unique calendar',async()=>{
  const c=await clientFor('admin'),s=createService(c);const originalExecute=s.execute;s.execute=async cmd=>{try{return await originalExecute(cmd);}catch(e){console.error('GATE STEP FAILED',cmd.type,cmd.workDate||cmd.event?.date||'');throw e;}};try{
- const snap={...snapshot('gate-est','estimate'),customerName:'琢居株式会社',salesDate:'',workDate:'',items:[{content:'クロス張替',qty:1,price:100000},{content:'穴補修',qty:1,price:2000},{content:'部分的補修',qty:1,price:100},{content:'出張費',qty:1,price:60}]};
+ const snap={...snapshot('gate-est','estimate'),customerName:'甲野株式会社',salesDate:'',workDate:'',items:[{content:'クロス張替',qty:1,price:100000},{content:'穴補修',qty:1,price:2000},{content:'部分的補修',qty:1,price:100},{content:'出張費',qty:1,price:60}]};
  await exec(s,{type:'saveDocument',snapshot:snap,expectedRevision:0});assert.equal((await records('calendarLinks')).length,0);
  await exec(s,{type:'acceptEstimate',estimateId:'est_gate-est'});assert.equal((await records('projects'))[0].status,'受注・日程未定');assert.equal((await records('calendarLinks')).length,0);
  // Reproduce screenshot legacy project date that was validated but then passed raw to schedule().
@@ -396,7 +396,7 @@ test('production gate: legacy slash construction date, undated acceptance, two-w
  await exec(s,{type:'acceptEstimate',estimateId:'est_gate-est'});let link=(await c.listRecords('calendarLinks'))[0];assert.equal(link.payload.workDate,'2026-10-07');assert.equal((await records('projects'))[0].workDate,'2026-10-07');
  await exec(s,{type:'calendarPrepareCreate',id:link.id,calendarId:'shared'});await exec(s,{type:'calendarCreated',id:link.id,calendarId:'shared',googleEventId:link.payload.googleEventId});link=(await c.listRecords('calendarLinks'))[0];await exec(s,{type:'calendarPatched',id:link.id,expectedRevision:link.revision,at:'2026-10-06T01:00:00Z'});
  await exec(s,{type:'calendar',event:{googleEventId:link.payload.googleEventId,googleCalendarId:'shared',date:'2026-10-09',start:'2026-10-09T09:00:00+09:00',end:'2026-10-09T12:00:00+09:00',location:'東京都現場',title:'偽顧客、99万、現金'}});
- for(const n of ['projects','estimates']){const r=(await records(n))[0];assert.equal(r.workDate,'2026-10-09');assert.equal(r.workStart,'2026-10-09T00:00:00.000Z');assert.equal(r.location,'東京都現場');assert.equal(r.customer,'琢居株式会社');}
+ for(const n of ['projects','estimates']){const r=(await records(n))[0];assert.equal(r.workDate,'2026-10-09');assert.equal(r.workStart,'2026-10-09T00:00:00.000Z');assert.equal(r.location,'東京都現場');assert.equal(r.customer,'甲野株式会社');}
  assert.equal((await records('sales')).length,0);assert.equal((await records('calendarLinks')).length,1);
  await Promise.all([exec(s,{type:'acceptEstimate',estimateId:'est_gate-est',workDate:'2026/10/10'}),exec(s,{type:'acceptEstimate',estimateId:'est_gate-est',workDate:'2026/10/10'})]);assert.equal((await records('calendarLinks')).length,1);assert.equal((await records('calendarLinks'))[0].googleCreatePending,false);
  }finally{c.dispose();}
@@ -532,7 +532,7 @@ test('inactive document history archive: four states, admin only, immutable audi
 test('legacy repair under real rules, concurrent logins, immutable snapshot and admin guard',async()=>{
  const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin);
  for(const method of ['現金','銀行振込','プラットフォーム経由','その他']){
-  const id='legacy-'+method,s={documentId:id,docType:'receipt',customerName:'（株）益田工房東京',invoiceDate:'2026-10-23',invoiceNo:'20261023-1200-'+method,receiptTotal:1000,paymentMethod:method,tadashi:'工事代 '+method};
+  const id='legacy-'+method,s={documentId:id,docType:'receipt',customerName:'（株）サンプル工房東京',invoiceDate:'2026-10-23',invoiceNo:'20261023-1200-'+method,receiptTotal:1000,paymentMethod:method,tadashi:'工事代 '+method};
   await env.withSecurityRulesDisabled(async ctx=>setDoc(ref(ctx.firestore(),'documents',id),{schemaVersion:2,companyId:company,createdBy:'legacy',createdAt:new Date(),updatedAt:new Date(),revision:1,payload:{documentId:id,docType:'receipt',status:'active',confirmed:true,amount:1000,customerName:s.customerName,invoiceDate:s.invoiceDate,snapshot:s}}));
   await assert.rejects(exec(createService(staff),{type:'repairReceipt',documentId:id}),/管理者/);
   const cmd={type:'repairReceipt',documentId:id};
@@ -550,23 +550,23 @@ test('legacy repair under real rules, concurrent logins, immutable snapshot and 
  admin.dispose();staff.dispose();
 });
 
-test('formal WOOC invoice and historical repair preserve Rules, immutable documents and sale identity',async()=>{
+test('formal QXYZ invoice and historical repair preserve Rules, immutable documents and sale identity',async()=>{
  const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin),s=createService(staff);
  try{
-  const form={documentId:'wooc',docType:'invoice',customerName:'株式会社WOOC',invoiceDate:'2026-10-30',items:[{content:'クロス張替',qty:1,price:66000}]};
-  const saved=await exec(s,{type:'saveDocument',snapshot:form,expectedRevision:0});let links=await records('calendarLinks');assert.equal(links.length,1);assert.equal(links[0].status,'請求済');assert.equal(links[0].officialAmount,72600);assert(links[0].googleCreatePending);assert.equal(links[0].linkedInvoiceId,'wooc');
-  await env.withSecurityRulesDisabled(async context=>{await deleteDoc(ref(context.firestore(),'calendarLinks',saved.snapshot.calendarEventId));const reference=ref(context.firestore(),'documents','wooc'),row=(await getDoc(reference)).data();for(const key of ['calendarEventId','googleEventId','calendarId'])delete row.payload[key];delete row.payload.snapshot.calendarEventId;await setDoc(reference,row);});
+  const form={documentId:'qxyz',docType:'invoice',customerName:'株式会社QXYZ',invoiceDate:'2026-10-30',items:[{content:'クロス張替',qty:1,price:66000}]};
+  const saved=await exec(s,{type:'saveDocument',snapshot:form,expectedRevision:0});let links=await records('calendarLinks');assert.equal(links.length,1);assert.equal(links[0].status,'請求済');assert.equal(links[0].officialAmount,72600);assert(links[0].googleCreatePending);assert.equal(links[0].linkedInvoiceId,'qxyz');
+  await env.withSecurityRulesDisabled(async context=>{await deleteDoc(ref(context.firestore(),'calendarLinks',saved.snapshot.calendarEventId));const reference=ref(context.firestore(),'documents','qxyz'),row=(await getDoc(reference)).data();for(const key of ['calendarEventId','googleEventId','calendarId'])delete row.payload[key];delete row.payload.snapshot.calendarEventId;await setDoc(reference,row);});
   const documentsBefore=await admin.listRecords('documents'),salesBefore=await admin.listRecords('sales');
-  await assert.rejects(exec(s,{type:'repairFormalDocument',documentId:'wooc'}),/管理者/);
-  await exec(a,{type:'repairFormalDocument',documentId:'wooc'});for(let i=0;i<3;i++)assert((await exec(a,{type:'repairFormalDocument',documentId:'wooc'})).skipped);
+  await assert.rejects(exec(s,{type:'repairFormalDocument',documentId:'qxyz'}),/管理者/);
+  await exec(a,{type:'repairFormalDocument',documentId:'qxyz'});for(let i=0;i<3;i++)assert((await exec(a,{type:'repairFormalDocument',documentId:'qxyz'})).skipped);
   assert.deepEqual(await admin.listRecords('documents'),documentsBefore);assert.deepEqual(await admin.listRecords('sales'),salesBefore);links=await records('calendarLinks');assert.equal(links.length,1);assert.equal(links[0].id,saved.snapshot.calendarEventId);assert(links[0].googleCreatePending);
   const target=links[0].id;await exec(s,{type:'calendarPrepareCreate',id:target,calendarId:'mock'});await exec(s,{type:'calendarCreated',id:target,calendarId:'mock',googleEventId:links[0].googleEventId});assert.equal((await records('calendarLinks'))[0].googleCreatePending,false);
-  await env.withSecurityRulesDisabled(async context=>{const reference=ref(context.firestore(),'calendarLinks',target),row=(await getDoc(reference)).data();row.payload.title='株式会社WOOC｜クロス張替 / 追加作業｜¥72,600｜請求済';await setDoc(reference,row);});
+  await env.withSecurityRulesDisabled(async context=>{const reference=ref(context.firestore(),'calendarLinks',target),row=(await getDoc(reference)).data();row.payload.title='株式会社QXYZ｜クロス張替 / 追加作業｜¥72,600｜請求済';await setDoc(reference,row);});
   const beforeTitleRepair=(await admin.listRecords('calendarLinks'))[0].payload;
-  await exec(a,{type:'repairFormalDocument',documentId:'wooc'});
-  assert.deepEqual((await admin.listRecords('calendarLinks'))[0].payload,{...beforeTitleRepair,title:'株式会社WOOC｜クロス張替｜¥72,600｜請求済',googlePatchPending:true});
+  await exec(a,{type:'repairFormalDocument',documentId:'qxyz'});
+  assert.deepEqual((await admin.listRecords('calendarLinks'))[0].payload,{...beforeTitleRepair,title:'株式会社QXYZ｜クロス張替｜¥72,600｜請求済',googlePatchPending:true});
   assert.deepEqual(await admin.listRecords('documents'),documentsBefore);assert.deepEqual(await admin.listRecords('sales'),salesBefore);
-  assert((await exec(a,{type:'repairFormalDocument',documentId:'wooc'})).skipped);
+  assert((await exec(a,{type:'repairFormalDocument',documentId:'qxyz'})).skipped);
  }finally{admin.dispose();staff.dispose();}
 });
 
@@ -806,4 +806,63 @@ test('hostile direct finance writes require coupled audit and correct tenant ide
    operationId:'fake',before:null,after:{amount:1000000},timestamp:serverTimestamp()}));
  await assertFails(deleteDoc(doc(admin,`companies/${company}/payments/forged`)));
  await assertFails(updateDoc(doc(admin,`companies/${company}/payments/forged`),{payload:{amount:0}}));
+});
+
+// 発行元情報 (印影・郵便番号・所在地・電話) are kept out of the public code in settings/companyProfile. Fake values only.
+const FAKE_SEAL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const fakeBank={bankName:'テスト銀行',bankBranch:'本店営業部',bankAccountType:'',bankAccountNumber:'0000000',bankAccountHolder:'テスト株式会社',email:'info@example.com'};
+const fakeProfile={postalCode:'000-0000',address:'東京都テスト区サンプル1-2-3',phone:'00-0000-0000',sealImage:FAKE_SEAL,...fakeBank};
+test('company profile: admin writes; every member reads; staff write, non-member read and other settings reads denied',async()=>{
+ const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin),s=createService(staff);
+ await exec(a,{type:'saveCompanyProfile',profile:fakeProfile});
+ const row=(await admin.listRecords('settings')).find(r=>r.id==='companyProfile');
+ assert.deepEqual(row.payload,{type:'companyProfile',...fakeProfile});
+ await assertSucceeds(getDoc(ref(db('admin'),'settings','companyProfile')));
+ await assertSucceeds(getDoc(ref(db('staff'),'settings','companyProfile')));
+ const seen=[];const stop=staff.listen('settings','companyProfile',v=>seen.push(v));await until(()=>seen.length>0);stop();assert.deepEqual(seen[0].payload,{type:'companyProfile',...fakeProfile});
+ await assertFails(setDoc(ref(db('staff'),'settings','companyProfile'),{payload:{type:'companyProfile',...fakeProfile}}));
+ await assertFails(updateDoc(ref(db('staff'),'settings','companyProfile'),{'payload.phone':'11-1111-1111'}));
+ await assertFails(deleteDoc(ref(db('staff'),'settings','companyProfile')));
+ await env.withSecurityRulesDisabled(async c=>{await setDoc(ref(c.firestore(),'settings','bankRule1'),{payload:{type:'bankPartyAlias'}});});
+ await assertFails(getDoc(ref(db('staff'),'settings','bankRule1')));await assertSucceeds(getDoc(ref(db('admin'),'settings','bankRule1')));
+ await assertFails(getDocs(collection(db('staff'),`companies/${company}/settings`)));
+ await assertFails(getDoc(ref(env.authenticatedContext('uid-norole',{}).firestore(),'settings','companyProfile')));
+ await assertFails(getDoc(ref(db('staff','other'),'settings','companyProfile')));
+ await assertFails(getDoc(ref(env.unauthenticatedContext().firestore(),'settings','companyProfile')));
+ await assertFails(getDoc(ref(db('admin','other'),'settings','companyProfile')));
+ await assert.rejects(exec(s,{type:'saveCompanyProfile',profile:{...fakeProfile,phone:'11-1111-1111'}}));
+ await assert.rejects(exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,email:'not-an-email'}}));
+ await assert.rejects(exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,bankAccountNumber:'12ab'}}));
+ await exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,bankAccountType:'普通'}});assert.equal((await admin.listRecords('settings')).find(r=>r.id==='companyProfile').payload.bankAccountType,'普通');
+ await exec(a,{type:'saveCompanyProfile',profile:{postalCode:'000-0000',address:'東京都テスト区サンプル1-2-3',phone:'00-0000-0000',sealImage:FAKE_SEAL}});assert.equal((await admin.listRecords('settings')).find(r=>r.id==='companyProfile').payload.email,'','optional fields default to empty');await exec(a,{type:'saveCompanyProfile',profile:fakeProfile});
+ await exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,phone:'99-9999-9999'}});
+ assert.equal((await admin.listRecords('settings')).find(r=>r.id==='companyProfile').payload.phone,'99-9999-9999');
+ await assert.rejects(exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,sealImage:'https://example.com/seal.png'}}));
+});
+test('company profile: rules reject extra fields, bad seal and companyProfile type outside its document',async()=>{
+ const extra=await clientFor('admin',(p,v)=>{
+  if(p.endsWith('/settings/companyProfile'))return {...v,payload:{...v.payload,extra:'x'}};
+  if(p.includes('/auditLogs/')&&v.entityId==='companyProfile')return {...v,after:{...v.after,extra:'x'}};return v;});
+ await assert.rejects(exec(createService(extra),{type:'saveCompanyProfile',profile:fakeProfile}));
+ const control=await clientFor('admin',(p,v)=>{
+  if(p.endsWith('/settings/companyProfile'))return {...v,payload:{...v.payload,address:'東京都テスト区別住所9'}};
+  if(p.includes('/auditLogs/')&&v.entityId==='companyProfile')return {...v,after:{...v.after,address:'東京都テスト区別住所9'}};return v;});
+ await exec(createService(control),{type:'saveCompanyProfile',profile:fakeProfile});await env.clearFirestore();
+ for(const [k,v] of [['email','a b@example.com'],['bankAccountNumber','12ab'],['bankName','x'.repeat(41)],['bankAccountHolder',5],['unknownBankField','x']]){
+  const bad=await clientFor('admin',(p,x)=>{
+   if(p.endsWith('/settings/companyProfile'))return {...x,payload:{...x.payload,[k]:v}};
+   if(p.includes('/auditLogs/')&&x.entityId==='companyProfile')return {...x,after:{...x.after,[k]:v}};return x;});
+  await assert.rejects(exec(createService(bad),{type:'saveCompanyProfile',profile:fakeProfile}),undefined,'rules reject '+k);
+ }
+ const seal='data:image/svg+xml;base64,PHN2Zy8+';
+ const svg=await clientFor('admin',(p,v)=>{
+  if(p.endsWith('/settings/companyProfile'))return {...v,payload:{...v.payload,sealImage:seal}};
+  if(p.includes('/auditLogs/')&&v.entityId==='companyProfile')return {...v,after:{...v.after,sealImage:seal}};return v;});
+ await assert.rejects(exec(createService(svg),{type:'saveCompanyProfile',profile:fakeProfile}));
+ const elsewhere=await clientFor('admin',(p,v)=>{
+  if(p.includes('/settings/')&&v.payload)return {...v,payload:{...v.payload,type:'companyProfile'}};
+  if(p.includes('/auditLogs/')&&v.entityType==='settings'&&v.after)return {...v,after:{...v.after,type:'companyProfile'}};return v;});
+ await assert.rejects(exec(createService(elsewhere),{type:'saveExpenseCategoryRule',vendor:'テスト店',category:'材料費',expectedRevision:0}));
+ const plain=await clientFor('admin');await exec(createService(plain),{type:'saveExpenseCategoryRule',vendor:'テスト店',category:'材料費',expectedRevision:0});
+ assert.equal((await plain.listRecords('settings')).filter(r=>r.payload.type==='companyProfile').length,0);
 });

@@ -195,6 +195,22 @@ service cloud.firestore {
     && p.accountingReviewRequired==true && link.data.payload.accountingReviewRequired==true
     && link.data.lastOperationId==request.resource.data.lastOperationId;
   }
+  // 発行元情報 (印影・郵便番号・所在地・電話) live only in settings/companyProfile: never in the public code.
+  // Read: every company member (admin and staff) may read this one document so staff-made 帳票 carry the seal; staff still cannot read any other settings doc.
+  // Write: admin only (staffWrite has no settings), always through the audit-logged saveCompanyProfile command.
+  function companyProfileGuard(n,id) {
+   let p=request.resource.data.payload;
+   return n!='settings' || ((id=='companyProfile')==(p.get('type','')=='companyProfile')
+    && (id!='companyProfile' || (p.keys().hasOnly(['type','postalCode','address','phone','sealImage','bankName','bankBranch','bankAccountType','bankAccountNumber','bankAccountHolder','email'])
+     && p.postalCode is string && p.postalCode.matches('^[0-9]{3}-?[0-9]{4}$')
+     && p.address is string && p.address.size()>0 && p.address.size()<=120
+     && p.phone is string && p.phone.matches('^[0-9+() -]{6,20}$')
+     && p.sealImage is string && p.sealImage.size()<=400000 && p.sealImage.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$')
+     && p.get('bankName','') is string && p.get('bankName','').size()<=40 && p.get('bankBranch','') is string && p.get('bankBranch','').size()<=40
+     && p.get('bankAccountType','') is string && p.get('bankAccountType','').size()<=10 && p.get('bankAccountHolder','') is string && p.get('bankAccountHolder','').size()<=60
+     && p.get('bankAccountNumber','') is string && (p.get('bankAccountNumber','')=='' || p.get('bankAccountNumber','').matches('^[0-9 -]{4,15}$'))
+     && p.get('email','') is string && (p.get('email','')=='' || (p.get('email','').size()<=100 && p.get('email','').matches('^[^ @]+@[^ @]+[.][^ @]+$'))))));
+  }
   function staffWrite(c,n,id) {
    let p=request.resource.data.payload;
    let old=before(c,n,id);
@@ -216,10 +232,10 @@ service cloud.firestore {
       && !exists(/databases/$(database)/documents/companies/$(c)/payments/$(id))));
   }
   match /companies/{c}/{n}/{id} {
-   allow read: if business(n) && (admin(c) || (member(c) && (core(n) || (n=='settings' && id=='system'))));
-   allow create: if business(n) && member(c) && (admin(c)||staffWrite(c,n,id)) && documentGuard(c,n,id) && (n!='payments'||paymentGuard(c,n,id)) && valid(c,n,id) && request.resource.data.revision==1 && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time
+   allow read: if business(n) && (admin(c) || (member(c) && (core(n) || (n=='settings' && (id=='system' || id=='companyProfile')))));
+   allow create: if business(n) && member(c) && (admin(c)||staffWrite(c,n,id)) && documentGuard(c,n,id) && companyProfileGuard(n,id) && (n!='payments'||paymentGuard(c,n,id)) && valid(c,n,id) && request.resource.data.revision==1 && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time
     && (n!='payments' || request.resource.data.payload.get('confirmation','')!='cash-received' || newCashPaymentHasMirror(c,id,request.resource.data.payload));
-   allow update: if business(n) && member(c) && (admin(c)||staffWrite(c,n,id)) && documentGuard(c,n,id) && (n!='payments'||paymentGuard(c,n,id)) && valid(c,n,id) && request.resource.data.revision==resource.data.revision+1 && request.resource.data.createdBy==resource.data.createdBy && (!resource.data.keys().hasAny(['createdAt']) || request.resource.data.createdAt==resource.data.createdAt);
+   allow update: if business(n) && member(c) && (admin(c)||staffWrite(c,n,id)) && documentGuard(c,n,id) && companyProfileGuard(n,id) && (n!='payments'||paymentGuard(c,n,id)) && valid(c,n,id) && request.resource.data.revision==resource.data.revision+1 && request.resource.data.createdBy==resource.data.createdBy && (!resource.data.keys().hasAny(['createdAt']) || request.resource.data.createdAt==resource.data.createdAt);
    allow delete: if n=='documents' && errorDeletion(c,id);
   }
   match /companies/{c}/cashLedger/{id} {

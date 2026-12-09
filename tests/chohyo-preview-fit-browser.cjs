@@ -10,7 +10,7 @@ const ROWS=[['11/2 港区 クロス張替',30,'m',1000],['11/5 品川区 クロ�
  for(const width of [1024,1280,1440])for(const type of ['onoda','invoice']){
   const {page,errors}=await F.open(browser,port,{width,height:900,page:'chohyo',data:F.business});
   await page.evaluate(t=>{bizSwitchPage('chohyo');setDocType(t);},type);await page.waitForTimeout(800);
-  await page.evaluate(rowsIn=>{customerName.value='dynast合同会社';invoiceDate.value='2026-11-30';salesDate.value='2026-11-30';remarks.value='葛飾区新小岩1-17-13-204室';items=rowsIn.map(([content,qty,unit,price,taxable=true])=>({content,qty,unit,price,taxable}));renderItemEditor();recalc();},ROWS);
+  await page.evaluate(rowsIn=>{customerName.value='dynast合同会社';invoiceDate.value='2026-11-30';salesDate.value='2026-11-30';remarks.value='葛飾区テスト町1-17-13-204室';items=rowsIn.map(([content,qty,unit,price,taxable=true])=>({content,qty,unit,price,taxable}));renderItemEditor();recalc();},ROWS);
   await page.waitForTimeout(300);
   const m=await page.evaluate(()=>{const a=document.getElementById('previewArea'),inv=a.querySelector('.invoice');a.scrollTop=a.scrollHeight;const ir=inv.getBoundingClientRect(),ar=a.getBoundingClientRect();
    const out=[...inv.querySelectorAll('.bottom-classic,.totals-classic,.bank-card-classic,.remarks-card-classic')].filter(e=>e.getBoundingClientRect().bottom>ir.bottom+0.5).map(e=>e.className);

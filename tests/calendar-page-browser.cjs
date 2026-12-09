@@ -7,11 +7,11 @@ const root=path.resolve(__dirname,'..');const server=http.createServer((req,res)
 const ev=(id,date,title,extra={})=>({id,date,start:date,end:date,title,originalTitle:title,source:'google',googleEventId:'g'+id,googleCalendarId:'primary',...extra});
 const history=[
  {historyId:'h_r1',documentId:'h_r1',docType:'receipt',customerName:'上',invoiceNo:'20261117-0900-01',invoiceDate:'2026-11-17',documentStatus:'active',items:[{content:'クロス補修',qty:1,price:23000}],receiptTotal:23000},
- {historyId:'h_i1',documentId:'h_i1',docType:'invoice',customerName:'株式会社WOOC',invoiceNo:'20261120-0900-01',invoiceDate:'2026-11-20',documentStatus:'active',items:[{content:'カーペット張替\n2F 会議室',qty:1,price:56000}]}];
+ {historyId:'h_i1',documentId:'h_i1',docType:'invoice',customerName:'株式会社QXYZ',invoiceNo:'20261120-0900-01',invoiceDate:'2026-11-20',documentStatus:'active',items:[{content:'カーペット張替\n2F 会議室',qty:1,price:56000}]}];
 const business={estimates:[],projects:[],audit:[],expenses:[],bank:[],payments:[],sales:[],calendar:[
  ev('a1','2026-11-17','上｜クロス補修｜¥23,000｜領収済',{linkedReceiptId:'h_r1',documentId:'h_r1',status:'領収済'}),
- ev('a2','2026-11-20','株式会社WOOC｜カーペット張替｜¥61,600｜請求済',{linkedInvoiceId:'h_i1',documentId:'h_i1',status:'請求済'}),
- ev('a3','2026-11-24','琢居株式会社｜クロス張替｜¥88,000｜請求済',{linkedEstimateId:'est1',estimateId:'est1',projectId:'p1',linkedInvoiceId:'h_i2',status:'請求済'}),
+ ev('a2','2026-11-20','株式会社QXYZ｜カーペット張替｜¥61,600｜請求済',{linkedInvoiceId:'h_i1',documentId:'h_i1',status:'請求済'}),
+ ev('a3','2026-11-24','甲野株式会社｜クロス張替｜¥88,000｜請求済',{linkedEstimateId:'est1',estimateId:'est1',projectId:'p1',linkedInvoiceId:'h_i2',status:'請求済'}),
  ev('a4','2026-11-12','Google 打合せ'),
  ev('a5','2026-11-13','取消された予定',{googleStatus:'cancelled'})]};
 async function open(browser,width,dialogs){
@@ -42,7 +42,7 @@ await require("./legacy-ui.cjs").showParked(page);
   assert.deepEqual(await detail('2026-11-17'),['開く']);assert.doesNotMatch(await page.locator('#eventModalBody').innerText(),/Google Calendar API連動中/);assert.match(await page.locator('#eventModalBody').innerText(),/訂正版を作成/);
   await page.evaluate(()=>closeEventModal());
   assert.deepEqual(await detail('2026-11-20'),['開く','領収書作成']);
-  await page.locator('#eventOpenDocument').click();assert.equal(await page.evaluate(()=>document.getElementById('pageChohyo').classList.contains('active')),true);assert.equal(await page.inputValue('#customerName'),'株式会社WOOC');
+  await page.locator('#eventOpenDocument').click();assert.equal(await page.evaluate(()=>document.getElementById('pageChohyo').classList.contains('active')),true);assert.equal(await page.inputValue('#customerName'),'株式会社QXYZ');
   await page.evaluate(()=>bizSwitchPage('calendar'));
   // empty day opens 本地予定を登録 for that date; a day with events shows its list, ＋ adds on that day
   await page.locator('#ddCalendar [data-dd-day="2026-11-10"]').click();assert.equal(await page.locator('#ddLocalEvent').isVisible(),true);assert.equal(await page.inputValue('#ddLeDate'),'2026-11-10');

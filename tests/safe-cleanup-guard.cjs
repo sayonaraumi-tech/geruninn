@@ -71,12 +71,10 @@ test('B6: centralized constants keep every historical value and formula result',
  assert.match(js['business-domain.js'],/RECEIPT_PAYMENT_METHODS=Object\.freeze\(\['現金','銀行振込','プラットフォーム経由','その他','オンライン決済'\]\)/);
  assert.equal(A.AGING_WARN_DAYS,30);
 });
-test('A-07: the 印影 image is embedded once and the 領収書 bottom seal copies it',()=>{
+test('A-07: no embedded image is duplicated; both seals are filled from the company profile (PII-out)',()=>{
  const imgs=[...html.matchAll(/data:image\/png;base64,[A-Za-z0-9+\/=]+/g)].map(m=>m[0]);
  assert.equal(imgs.length,new Set(imgs).size,'no duplicated embedded image');
- assert.match(html,/<img class="seal-bottom" id="sealBottom" alt="seal">/);
- assert.match(html,/document\.getElementById\('sealBottom'\)\.src = document\.getElementById\('sealMid'\)\.getAttribute\('src'\);/);
- assert(html.indexOf('id="sealBottom"')<html.indexOf("getElementById('sealBottom')"),'copy runs after the element is parsed');
+ assert.match(html,/for \(const id of \['sealMid', 'sealBottom'\]\)/);
 });
 test('B8: removed CSS was fully overridden; the overriding rules that make the removal safe are still present',()=>{
  for(const gone of ['#pageDashboard .home-secondary .biz-card{gap:8px}','body.dd .biz-sync,body.dd .biz-user{color:var(--dd-mut)}','body.dd #ddRecentSales{margin-top:13px}','body.dd #ddCalendar,body.dd #ddCompanyInfo{grid-template-columns:1fr}','top:72px;bottom:0;'])assert(!html.includes(gone),gone);

@@ -17,12 +17,12 @@ await require("./legacy-ui.cjs").showParked(page);
  await page.evaluate(async()=>{
   const run=cmd=>testService.execute({...cmd,operationId:crypto.randomUUID()});
   await run({type:'migrateRecord',collection:'sales',id:'dynast',payload:{id:'dynast',salesDate:'2026-09-30',invoiceDate:'2026-09-30',dueDate:'2026-10-30',amount:1594900,customer:'dynast合同会社',content:'施工'}});
-  await run({type:'saveBankRule',ruleType:'bankPartyAlias',key:'振込 ダイナスト（ド',customer:'dynast合同会社'});
+  await run({type:'saveBankRule',ruleType:'bankPartyAlias',key:'振込 サンプルカイシャ（ド',customer:'dynast合同会社'});
   await run({type:'saveBankRule',ruleType:'bankAccountAlias',key:'メイン口座',canonical:'GMOあおぞら'});
  });
  await page.waitForFunction(()=>TsukinowaAccountingUI.getData().settings.length===2);
  await page.evaluate(()=>bizSwitchPage('bank'));
- const csv='取引日,摘要,入金,出金,残高\n2026-10-31,振込 ダイナスト（ド,1594900,,2000000\n2026-10-30,振込手数料,,100,405000\n2026-10-28,Visaデビット利用 AMAZON TID:46301325931956,,1172,612949';
+ const csv='取引日,摘要,入金,出金,残高\n2026-10-31,振込 サンプルカイシャ（ド,1594900,,2000000\n2026-10-30,振込手数料,,100,405000\n2026-10-28,Visaデビット利用 AMAZON TID:46301325931956,,1172,612949';
  await page.locator('#bankAccountName').fill('GMOあおぞら');await page.locator('#bankFile').setInputFiles({name:'bank.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await page.evaluate(()=>importBankCsv());
  await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.length===3&&TsukinowaAccountingUI.getData().payments.length===1);
  await page.evaluate(()=>accountingBankView('all'));assert.equal(await page.locator('#bankRows tr').count(),3);assert.match(await page.locator('#bankRows').innerText(),/照合済/);assert(!((await page.locator('#bankRows').innerText()).includes('カード決済まとめ候補')));

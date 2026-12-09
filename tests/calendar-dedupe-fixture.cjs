@@ -8,17 +8,17 @@ const ev=(id,date,title,extra={})=>({id,date,start:date,end:date,title,originalT
 const doc=(id,type,customer,date,content,price,status='active')=>({historyId:id,documentId:id,docType:type,customerName:customer,invoiceNo:date.replace(/-/g,'')+'-0900-01',invoiceDate:date,documentStatus:status,items:[{content,qty:1,price}],...(type==='receipt'?{receiptTotal:price}:{})});
 const history=[
  doc('h_m1','invoice','有限会社マンカワ','2026-11-17','クロス張替(量産品)',141317),
- doc('h_w1','invoice','株式会社WOOC','2026-11-17','カーペット張替',61600),
+ doc('h_w1','invoice','株式会社QXYZ','2026-11-17','カーペット張替',61600),
  doc('h_r5','receipt','上','2026-11-17','クロス補修',23000),
  doc('h_v1','invoice','武藤 隆之','2026-11-05','クロス張替(一階)',48000,'void'),
  doc('h_ymd','invoice','合同会社YMD','2026-11-19','クロス張替',150000),
  doc('h_si','invoice','紙園設計インテリアデザイン事務所','2026-11-13','クロス張替(壁)',200000),
- doc('h_iv','invoice','田村様','2026-11-26','網戸張替',33000)];
+ doc('h_iv','invoice','己田様','2026-11-26','網戸張替',33000)];
 const calendar=[
  ev('m1','2026-11-17','有限会社マンカワ｜クロス張替(量産品)｜¥141,317｜請求済',{linkedInvoiceId:'h_m1',documentId:'h_m1',status:'請求済',customerName:'有限会社マンカワ',officialAmount:141317}),
  ev('x2','2026-11-17','上様, クロス補修, 23000, 領収済、港区、紹介'),
- ev('w1','2026-11-17','株式会社WOOC｜カーペット張替｜¥61,600｜請求済',{linkedInvoiceId:'h_w1',documentId:'h_w1',status:'請求済',customerName:'株式会社WOOC',officialAmount:61600}),
- ev('x4','2026-11-17','株式会社WOOC、カーペット張り替え, 61600, 日本橋、請求済,line'),
+ ev('w1','2026-11-17','株式会社QXYZ｜カーペット張替｜¥61,600｜請求済',{linkedInvoiceId:'h_w1',documentId:'h_w1',status:'請求済',customerName:'株式会社QXYZ',officialAmount:61600}),
+ ev('x4','2026-11-17','株式会社QXYZ、カーペット張り替え, 61600, 日本橋、請求済,line'),
  ev('r5','2026-11-17','上｜クロス補修｜¥23,000｜領収済',{linkedReceiptId:'h_r5',documentId:'h_r5',status:'領収済',customerName:'上',officialAmount:23000}),
  ev('o1','2026-11-12','Google 打合せ'),
  ev('v1','2026-11-05','武藤 隆之｜クロス張替(一階) / 石膏ボード張替(一階)｜無効',{linkedInvoiceId:'h_v1',documentId:'h_v1',status:'無効',customerName:'武藤 隆之',officialAmount:48000}),
@@ -32,7 +32,7 @@ const calendar=[
  ev('gd','2026-11-26','佐藤様 現地調査 打合せ'),
  ev('od','2026-11-26','佐藤様｜クロス補修｜¥30,000｜施工予定',{linkedEstimateId:'est_od',estimateId:'est_od',projectId:'prj_od',status:'施工予定',customerName:'佐藤様',officialAmount:30000,workDate:'2026-11-26'}),
  {id:'l1',date:'2026-11-26',start:'2026-11-26',end:'2026-11-26',title:'本地 資材受取',originalTitle:'本地 資材受取',source:'local',googleEventId:'',pushToGoogle:false},
- ev('iv','2026-11-26','田村様｜網戸張替｜¥33,000｜請求済',{linkedInvoiceId:'h_iv',documentId:'h_iv',status:'請求済',customerName:'田村様',officialAmount:33000,workDate:'2026-11-26'})];
+ ev('iv','2026-11-26','己田様｜網戸張替｜¥33,000｜請求済',{linkedInvoiceId:'h_iv',documentId:'h_iv',status:'請求済',customerName:'己田様',officialAmount:33000,workDate:'2026-11-26'})];
 const business={estimates:[],projects:[],audit:[],expenses:[],bank:[],payments:[],sales:[],calendar};
 function serve(root){return http.createServer((req,res)=>{try{const f=path.join(root,new URL(req.url,'http://x').pathname.replace(/^\/$/,'/index.html'));res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(f));}catch{res.statusCode=404;res.end();}});}
 async function open(browser,port,{width=1440,height=900,theme='blue',page:target='calendar'}={}){

@@ -6,6 +6,6 @@ HOME renders exactly seven columns and one business row. The details/summary/dl 
 
 Sale HOME status reuses the period-end ledger result. A fully collected sale does not inherit stale pending-payment or bank-evidence labels. Partial/unpaid, review and duplicate warnings remain. Bank evidence is still verified by the existing bankEvidence helper and bank reconciliation workflow; no records are rewritten. Other HOME row statuses omit bank evidence labels.
 
-Regression covers the 2026-10-07 塚居株式会社 112376 sale / 10-08 receipt, prior-month sales, split payments, cash, period cutoffs, complete exports, seven-cell DOM, absence of details DOM, compact row height and viewport overflow.
+Regression covers the 2026-10-07 乙川株式会社 112376 sale / 10-08 receipt, prior-month sales, split payments, cash, period cutoffs, complete exports, seven-cell DOM, absence of details DOM, compact row height and viewport overflow.
 
 No production Firestore reads, writes, migrations, merges or deployments.

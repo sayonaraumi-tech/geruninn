@@ -21,6 +21,7 @@ root.openInvoiceBalance=function(id,action='history'){
  try{restorePaymentForm();target=id;account=root.TsukinowaBusinessUI.getClient()?.getState().user?.uid;const v=refresh();el('balanceHeading').textContent=`${v.customerName} / No.${v.invoiceNo}`;el('balanceMonth').value=v.month;el('balanceSaveStatus').textContent='';dialog.showModal();if(action==='payment'&&v.active&&v.outstandingAmount>0){el('balancePaymentHost').append(el('paymentRegistrationForm'));const select=el('paymentSale');if(![...select.options].some(o=>o.value===v.saleId))select.add(new Option(v.customerName,v.saleId));select.value=v.saleId;select.disabled=true;el('paymentAmount').value=v.outstandingAmount;el('paymentDate').value=todayISO();el('paymentType').value='銀行振込';root.bizPaymentChannelChanged();el('paymentMemo').value='';el('paymentAmount').focus();}if(action==='pdf')return exportPDF();}catch(e){alert(e.message);}
 };
 function createSheet(n){
+ root.applyCompanyProfile?.();
  const source=document.querySelector('.invoice'),sheet=document.createElement('div');sheet.className='invoice outstanding-notice';sheet.style.cssText='width:210mm;min-height:297mm;height:auto;box-sizing:border-box;background:white;--dens:1';
  for(const selector of ['.hdr-classic','.customer-block','.greeting-info-block'])sheet.append(source.querySelector(selector).cloneNode(true));
  const set=(id,t)=>sheet.querySelector('#'+id).textContent=t;
@@ -30,7 +31,7 @@ function createSheet(n){
  const table=document.createElement('table');table.className='items-classic';table.style.cssText='margin:16px 0;width:100%';const body=table.createTBody();
  for(const [label,value] of [['原請求書No.',n.invoiceNo],['対象',n.target],['原請求額',fmtNum(n.invoiceAmount)+'円'],['累計入金額',fmtNum(n.paidAmount)+'円'],['未入金残高',fmtNum(n.outstandingAmount)+'円'], [n.period+'請求額',fmtNum(n.invoiceAmount)+'円'],['ご入金額','▲'+fmtNum(n.paidAmount)+'円'],['未入金残高',fmtNum(n.outstandingAmount)+'円']]){const row=body.insertRow();text(row,'th',label);text(row,'td',value).style.textAlign='right';}
  sheet.append(table);
- const cards=document.createElement('div');cards.className='bottom-cards';const bank=document.createElement('div');bank.className='bank-card-classic';text(bank,'div','お振込先').className='bank-header';for(const [k,v] of DOC_CONFIGS.invoice.leftCard.rows){const line=text(bank,'div',k+'：'+v);line.className='bank-row';}cards.append(bank);
+ const cards=document.createElement('div');cards.className='bottom-cards';const bank=document.createElement('div');bank.className='bank-card-classic';text(bank,'div','お振込先').className='bank-header';for(const [k,v] of companyBankRows()){const line=text(bank,'div',k+'：'+v);line.className='bank-row';}cards.append(bank);
  const notes=document.createElement('div');notes.className='remarks-card-classic';text(notes,'div','備考').className='remarks-label';text(notes,'div',n.note).className='remarks-text';cards.append(notes);sheet.append(cards);
  // Detached IDs must never interfere with the main document editor.
  for(const node of sheet.querySelectorAll('[id]'))node.removeAttribute('id');
