@@ -17,6 +17,7 @@ const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').t
  await admin.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'));
  const FULL={phone:'TEL：00-0000-0000',address:'東京都テスト区サンプル1-2-3',seal:SEAL,email:'MAIL：info@example.com',bank:'銀行：テスト銀行|支店：本店営業部|口座番号：0000000|口座名義：テスト株式会社',warn:true};
  v=await view(admin);assert.deepEqual(v,FULL);
+ await admin.evaluate(()=>bizSwitchPage('settings'));assert.equal(await admin.evaluate(()=>[...document.querySelectorAll('.biz-badge[data-company-profile-missing]')].some(x=>getComputedStyle(x).display!=='none')),false,'complete profile: the 未登録 badge is not rendered');
  assert.equal(await admin.evaluate(()=>localStorage.getItem('tsukinowa_company_profile_v1')),null,'cloud mode does not copy the profile into the local-mode key');
  // a second admin device receives it from Firestore
  const other=await h.login(390);await other.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'),null,{timeout:30000});

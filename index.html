@@ -1106,6 +1106,7 @@ body.dd[data-dd-theme="dark"] :is(.app-page,dialog,#bizEventModal) :is(input,sel
 body.dd .sales-filters{background:var(--dd-bg)}
 body.dd .biz-inline-banner{background:var(--dd-panel);border-color:var(--dd-line);color:var(--dd-fg)}
 body.dd :is(.biz-badge,.register-status){border-radius:4px;font-weight:700;font-size:10px;padding:4px 7px;line-height:normal;display:inline-block;white-space:nowrap}
+/* the display above beats the [hidden] attribute: the 未登録 / 未同期 badges must really disappear when hidden */body.dd .biz-badge[hidden]{display:none}
 body.dd :is(.register-status,.biz-badge.warn){background:#fff2df;color:#945b12}body.dd :is(.register-status.paid,.biz-badge.ok){background:#e6f4ec;color:#16764b}
 body.dd .biz-alert{border-radius:6px;background:var(--dd-selected);border-color:var(--dd-line);color:var(--dd-fg)}
 body.dd dialog{background:var(--dd-panel);color:var(--dd-fg)}
@@ -1683,7 +1684,8 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 <div id="pageSettings" class="biz-page app-page">
  <div class="biz-title"><div><h1><span class="dd-only">設定</span><span class="dd-hide">設定</span></h1><div class="biz-muted"><span class="dd-hide">各種 CSV 取込とクラウド接続</span><span class="dd-only">各種 CSV 取込とクラウド接続</span></div></div></div>
  <div id="companyProfileSection" class="biz-section">
-  <div class="biz-section-head"><h2>発行元情報（帳票に印字）</h2><div class="biz-badge warn" data-company-profile-missing hidden>未登録</div></div>
+  <div class="biz-section-head"><h2>発行元情報（帳票に印字）</h2><div class="biz-badge warn" data-company-profile-missing hidden>未登録</div><div class="biz-badge warn" data-company-profile-unsynced id="companyProfileUnsyncedBadge" hidden>この端末に保存済み・クラウド未同期</div></div>
+  <p class="biz-alert" data-company-profile-unsynced id="companyProfileUnsynced" hidden role="status"><span id="companyProfileUnsyncedDetail"></span> <button class="biz-btn" type="button" onclick="bizOpenCloudAccount()">クラウドアカウントを開く</button></p>
   <p class="biz-alert" data-company-profile-missing hidden>印影・郵便番号・所在地・電話番号・振込先・メールのいずれかが未登録です。登録するまで、未登録の項目は帳票PDFで空欄（印影は非表示）になります。</p>
   <p class="biz-muted">公開コードには含めず、クラウドでは管理者だけが読める設定（settings/companyProfile）に、端末内モードではこの端末に保存します。</p>
   <div class="biz-form-grid">
@@ -2064,11 +2066,13 @@ function companyBankRows() {
   const p = loadCompanyProfile() || {}, v = k => String(p[k] || '').trim();
   return [['銀行', v('bankName')], ['支店', v('bankBranch')], ...(v('bankAccountType') ? [['口座種別', v('bankAccountType')]] : []), ['口座番号', v('bankAccountNumber')], ['口座名義', v('bankAccountHolder')]];
 }
+function companyProfileUnsynced() { try { const st = companyProfileCloud() && window.TsukinowaBusinessUI?.companyProfileState?.(); return st && st.pending ? st : null; } catch (e) { bizWarn('company-profile-unsynced', e); return null; } }
 function companyProfileCloud() { try { return !!window.TsukinowaBusinessUI?.isEnabled?.(); } catch (e) { bizWarn('company-profile-mode', e); return false; } }
 function loadCompanyProfile() {
   if (companyProfileCloud()) {
     // admin and staff: the single settings/companyProfile document (listener in business-ui.js)
-    const row = window.TsukinowaBusinessUI?.companyProfile?.();
+    // the newest saveCompanyProfile still in this device's outbox wins until the server confirms it (then the server value)
+    const ui = window.TsukinowaBusinessUI, row = ui?.companyProfileState ? ui.companyProfileState().profile : ui?.companyProfile?.();
     return row ? Object.fromEntries(COMPANY_PROFILE_FIELDS.map(k => [k, row[k] || ''])) : null;
   }
   try { const p = JSON.parse(localStorage.getItem(COMPANY_PROFILE_LOCAL_KEY) || 'null'); return p && typeof p === 'object' ? p : null; }
@@ -2088,6 +2092,11 @@ function applyCompanyProfile() {
     else { img.removeAttribute('src'); img.style.visibility = 'hidden'; }
   }
   for (const el of document.querySelectorAll('[data-company-profile-missing]')) el.hidden = ok;
+  const un = companyProfileUnsynced();
+  for (const el of document.querySelectorAll('[data-company-profile-unsynced]')) el.hidden = !un;
+  set('companyProfileUnsyncedDetail', !un ? '' : un.blocked || un.held
+    ? 'この端末に保存済みですが、クラウドへ送れていません：' + (un.error || '先に拒否された操作があります') + '　この端末の帳票には保存した内容を印字しますが、他の端末・スタッフにはまだ反映されません。「クラウドアカウントを開く」で「同期を再試行」または「競合を保管して次の同期へ」を押してください。'
+    : 'この端末に保存済みです。ネットワーク接続後に自動でクラウドへ同期します。この端末の帳票には保存した内容を印字します。');
   if (!document.getElementById('pageSettings')?.classList.contains('active') && typeof fillCompanyProfileForm === 'function') fillCompanyProfileForm();
   if (companyProfileCardReady) renderLeftCard();
   return ok;
@@ -2111,16 +2120,23 @@ document.getElementById('coSeal')?.addEventListener('change', e => {
   const r = new FileReader(); r.onload = () => { companyProfileSealDraft = String(r.result); fillCompanyProfileForm(true); }; r.readAsDataURL(f);
 });
 async function saveCompanyProfileForm() {
-  const p = readCompanyProfileForm();
+  const p = readCompanyProfileForm(); let cloudState = null;
   if (!companyProfileValid(p)) return alert('郵便番号（000-0000）・所在地・電話番号・印影画像・振込先・メールの入力内容を確認してください。');
   if (companyProfileCloud()) {
     if (typeof window.accountingSaveCompanyProfile !== 'function') return alert('クラウド接続を確認してください。');
     if (!window.accountingSaveCompanyProfile(p)) return;
+    // saved in the outbox first; give the send a moment so the message below tells whether the cloud already has it
+    try { await Promise.race([window.TsukinowaBusinessUI.getSync().flush(), new Promise(r => setTimeout(r, 8000))]); } catch (e) { bizWarn('company-profile-flush', e); }
+    cloudState = companyProfileUnsynced();
   } else {
     try { localStorage.setItem(COMPANY_PROFILE_LOCAL_KEY, JSON.stringify(p)); }
     catch (e) { bizWarn('company-profile-save', e); return alert('この端末に保存できませんでした（保存容量不足などの可能性）。'); }
   }
-  companyProfileSealDraft = null; applyCompanyProfile(); fillCompanyProfileForm(); alert('発行元情報を保存しました。');
+  companyProfileSealDraft = null; applyCompanyProfile(); fillCompanyProfileForm();
+  if (!cloudState) return alert('発行元情報を保存しました。');
+  // Honest message: kept on this device (and printed here), not yet in the cloud.
+  if (cloudState.blocked || cloudState.held) { if (confirm('発行元情報をこの端末に保存済み・クラウド未同期です。\n\n' + (cloudState.error || '先に拒否された操作があります。') + '\n\nこの端末の帳票には保存した内容を印字しますが、他の端末・スタッフにはまだ反映されません。クラウド画面を開いて解消しますか？')) window.bizOpenCloudAccount?.(); }
+  else alert('発行元情報をこの端末に保存済み・クラウド未同期です。\nネットワーク接続後に自動で同期します（設定画面の表示で確認できます）。');
 }
 applyCompanyProfile();
 const COMPANY_INVOICE_REG_NO = 'T7040003023888';

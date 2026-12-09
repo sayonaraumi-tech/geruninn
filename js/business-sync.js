@@ -75,12 +75,16 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  const resolved=x=>isolated(x)&&!/参照を確認/.test(x.error||'')&&(rows.bankTransactions||[]).some(b=>b.id===x.command.bankTxnId&&b.payload.status==='照合済'&&b.payload.matchType==='expense');
  const EVENT_COMMANDS=['calendarLocal','calendarDismiss','registerCalendarSale','calendarSaleChange'];
  const eventKey=c=>EVENT_COMMANDS.includes(c?.type)?String((c.type==='calendarLocal'?c.event?.id:c.id)||''):'';
+ // 発行元情報 (saveCompanyProfile) writes only settings/companyProfile: independent of every sale, payment, bank and 日程 command.
+ // It is held only by an earlier refused saveCompanyProfile (same document), and a refused one holds nothing else.
+ const PROFILE_COMMAND='saveCompanyProfile';
  function holderOf(x,i){
   if(x.blocked&&!resolved(x))return x;
+  if(x.command?.type===PROFILE_COMMAND)return queue.slice(0,i).find(h=>h.blocked&&h.command?.type===PROFILE_COMMAND)||null;
   const bank=queue.find(h=>h!==x&&isolated(h)&&!resolved(h)&&h.command.bankTxnId===x.command.bankTxnId&&x.command.type!=='bankMatch');if(bank)return bank;
   const key=eventKey(x.command);
   for(const h of queue.slice(0,i)){
-   if(!h.blocked||isolated(h))continue;
+   if(!h.blocked||isolated(h)||h.command?.type===PROFILE_COMMAND)continue;
    const held=eventKey(h.command);
    if(held){if(held===key)return h;continue;}
    if(!(x.command.type==='calendarLocal'&&key))return h;
