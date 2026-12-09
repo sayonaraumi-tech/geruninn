@@ -1106,6 +1106,7 @@ body.dd[data-dd-theme="dark"] :is(.app-page,dialog,#bizEventModal) :is(input,sel
 body.dd .sales-filters{background:var(--dd-bg)}
 body.dd .biz-inline-banner{background:var(--dd-panel);border-color:var(--dd-line);color:var(--dd-fg)}
 body.dd :is(.biz-badge,.register-status){border-radius:4px;font-weight:700;font-size:10px;padding:4px 7px;line-height:normal;display:inline-block;white-space:nowrap}
+/* the display above beats the [hidden] attribute: the 未登録 / 未同期 badges must really disappear when hidden */body.dd .biz-badge[hidden]{display:none}
 body.dd :is(.register-status,.biz-badge.warn){background:#fff2df;color:#945b12}body.dd :is(.register-status.paid,.biz-badge.ok){background:#e6f4ec;color:#16764b}
 body.dd .biz-alert{border-radius:6px;background:var(--dd-selected);border-color:var(--dd-line);color:var(--dd-fg)}
 body.dd dialog{background:var(--dd-panel);color:var(--dd-fg)}

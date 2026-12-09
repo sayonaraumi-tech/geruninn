@@ -10,7 +10,7 @@ const SEAL='data:image/png;base64,'+PNG.toString('base64');
 const FULL={phone:'TEL：00-0000-0000',address:'東京都テスト区サンプル1-2-3',seal:SEAL,email:'MAIL：info@example.com',bank:'銀行：テスト銀行|支店：本店営業部|口座番号：0000000|口座名義：テスト株式会社'};
 const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').textContent,address:document.getElementById('dCoAddress').textContent,seal:document.getElementById('sealMid').getAttribute('src'),email:document.getElementById('dCoEmail').textContent,bank:[...document.querySelectorAll('#leftCard .bank-row')].map(x=>x.textContent).join('|')}));
 const EMPTY={phone:'',address:'',seal:null,email:'',bank:'銀行：|支店：|口座番号：|口座名義：'};
-const badges=page=>page.evaluate(()=>({missing:[...document.querySelectorAll('.biz-badge[data-company-profile-missing]')].every(x=>!x.hidden)&&document.querySelectorAll('.biz-badge[data-company-profile-missing]').length>0,unsynced:!document.getElementById('companyProfileUnsyncedBadge').hidden,unsyncedText:document.getElementById('companyProfileUnsyncedBadge').textContent,detail:document.getElementById('companyProfileUnsyncedDetail').textContent,form:{postal:coPostal.value,address:coAddress.value,bank:coBankNumber.value}}));
+const badges=page=>page.evaluate(()=>({missing:[...document.querySelectorAll('.biz-badge[data-company-profile-missing]')].some(x=>getComputedStyle(x).display!=='none'),unsynced:getComputedStyle(document.getElementById('companyProfileUnsyncedBadge')).display!=='none',unsyncedText:document.getElementById('companyProfileUnsyncedBadge').textContent,detail:document.getElementById('companyProfileUnsyncedDetail').textContent,form:{postal:coPostal.value,address:coAddress.value,bank:coBankNumber.value}}));
 async function fillAndSave(page,SEALFILE=true){
  await page.evaluate(()=>bizSwitchPage('settings'));
  await page.fill('#coPostal','000-0000');await page.fill('#coAddress','東京都テスト区サンプル1-2-3');await page.fill('#coPhone','00-0000-0000');
@@ -23,6 +23,7 @@ async function fillAndSave(page,SEALFILE=true){
  const queued=()=>admin.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().map(x=>({t:x.command.type,id:x.command.operationId,blocked:!!x.blocked,error:x.error||''})));
  const profileRows=async()=>(await h.records(admin,'settings')).filter(r=>r.id==='companyProfile');
  assert.deepEqual(await view(admin),EMPTY);
+ await admin.evaluate(()=>bizSwitchPage('settings'));assert.equal((await badges(admin)).missing,true,'empty profile: 未登録 badge is really visible (rendered, not just the hidden flag)');
  // a sale, an over-limit payment (refused) and a valid payment queued behind it: the user's situation
  await admin.evaluate(async()=>{bizSwitchPage('chohyo');setDocType('invoice');customerName.value='dynast合同会社';invoiceDate.value='2026-11-20';salesDate.value='2026-11-20';items=[{content:'清掃',qty:1,unit:'式',price:10000}];recalc();saveConfirmedHistory();await TsukinowaBusinessUI.getSync().flush();});
  await admin.waitForFunction(()=>bizState.sales.length===1);const sale=(await h.records(admin,'sales'))[0];
@@ -63,7 +64,7 @@ async function fillAndSave(page,SEALFILE=true){
  // connection returns: both pending saves are written in order, the server value is shown and the notice disappears
  await admin.context().setOffline(false);await admin.waitForFunction(()=>navigator.onLine===true);await admin.evaluate(()=>TsukinowaBusinessUI.getSync().flush());await h.drain(admin);
  await admin.waitForFunction(()=>document.getElementById('companyProfileUnsyncedBadge').hidden);
- const row=(await profileRows())[0];assert.equal(row.address,'東京都テスト区サンプル7-7-7');assert.equal(row.bankAccountNumber,'1111111');
+ let row,seen=[];for(let n=0;n<40;n++){row=(await profileRows())[0];seen.push(row.address+'@'+n);if(row.address==='東京都テスト区サンプル7-7-7')break;await admin.waitForTimeout(250);}assert.equal(row.address,'東京都テスト区サンプル7-7-7');assert.equal(row.bankAccountNumber,'1111111');
  assert.equal((await view(admin)).address,'東京都テスト区サンプル7-7-7');
  await staff.waitForFunction(()=>document.getElementById('dCoAddress').textContent==='東京都テスト区サンプル7-7-7',null,{timeout:30000});
 
