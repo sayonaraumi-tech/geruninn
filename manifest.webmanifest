@@ -1,7 +1,7 @@
 {
   "name": "月輪合同会社 業務連動システム",
   "short_name": "月輪業務",
-  "description": "月輪合同会社の業務・帳票・Google Calendar連動システム",
+  "description": "月輪合同会社の業務・帳票・記帳システム",
   "lang": "ja",
   "start_url": "./index.html?source=pwa",
   "scope": "./",
