@@ -25,7 +25,7 @@ test('signed-out/unknown role/wrong company cannot access records',async()=>{
  await assert.rejects(h.client.put('sales','id',{}, {operationId:'op'}));await h.auth(user('owner'));assert.equal(h.client.getState().phase,'denied');
 });
 test('staff operational reads allowed; shared reads allowed; generic staff writes denied',async()=>{
- const h=await ready('staff');h.client.listen('documents',null,()=>{});h.client.listen('settings','system',()=>{});
+ const h=await ready('staff');h.client.listen('documents',null,()=>{});h.client.listen('settings','system',()=>{});h.client.listen('settings','companyProfile',()=>{});assert.throws(()=>h.client.listen('settings','bankRules',()=>{}));
  h.client.listen('sales',null,()=>{});assert.throws(()=>h.client.listen('settings',null,()=>{}));
  await assert.rejects(h.client.put('documents','d',{}, {operationId:'op'}));assert.equal(h.commits(),0);
 });

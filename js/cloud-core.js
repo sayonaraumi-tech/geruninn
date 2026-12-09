@@ -77,7 +77,7 @@
     function assertCurrent(who){if(who.generation!==generation)throw Error('ログイン状態が変更されました。');}
     function identity(){if(state.phase!=='ready'||!state.user||!state.role)throw Error('権限のあるアカウントでログインしてください。');return {uid:state.user.uid,role:state.role,companyId:state.companyId,generation};}
     function scope(name){if(!COLLECTIONS.includes(name))throw Error('Unknown collection');return name;}
-    function readable(name,id){const who=identity();scope(name);if(who.role==='staff'&&!STAFF_READ.includes(name)&&!(name==='settings'&&id==='system'))throw Error('この操作は管理者のみ利用できます。');return who;}
+    function readable(name,id){const who=identity();scope(name);if(who.role==='staff'&&!STAFF_READ.includes(name)&&!(name==='settings'&&(id==='system'||id==='companyProfile')))throw Error('この操作は管理者のみ利用できます。');return who;}
     async function start(input){
       stopAuth();
       const session=authSession;

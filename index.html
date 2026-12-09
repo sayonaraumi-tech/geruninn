@@ -2094,7 +2094,8 @@ function companyProfileValid(p) {
 function companyProfileCloud() { try { return !!window.TsukinowaBusinessUI?.isEnabled?.(); } catch (e) { bizWarn('company-profile-mode', e); return false; } }
 function loadCompanyProfile() {
   if (companyProfileCloud()) {
-    const row = (window.TsukinowaAccountingUI?.getData?.().settings || []).find(r => r.id === 'companyProfile' && r.type === 'companyProfile');
+    // admin and staff: the single settings/companyProfile document (listener in business-ui.js)
+    const row = window.TsukinowaBusinessUI?.companyProfile?.();
     return row ? Object.fromEntries(COMPANY_PROFILE_FIELDS.map(k => [k, row[k] || ''])) : null;
   }
   try { const p = JSON.parse(localStorage.getItem(COMPANY_PROFILE_LOCAL_KEY) || 'null'); return p && typeof p === 'object' ? p : null; }

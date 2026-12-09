@@ -1,5 +1,5 @@
 // 発行元情報 in cloud mode: real browser UI + Firestore emulator + repo rules. Fake values only.
-// Admin saves through 設定 -> settings/companyProfile; another admin device prints it; staff cannot read it and sees the warning.
+// Admin saves through 設定 -> settings/companyProfile; another admin device prints it; a STAFF session loads and prints it.
 const {start,assert}=require('./emulator-ui-harness.cjs');
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
 const SEAL='data:image/png;base64,'+PNG.toString('base64');
@@ -19,8 +19,10 @@ const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').t
  // a second admin device receives it from Firestore
  const other=await h.login(390);await other.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'),null,{timeout:30000});
  assert.deepEqual(await view(other),{phone:'TEL：00-0000-0000',address:'東京都テスト区サンプル1-2-3',seal:SEAL,warn:true});
- // staff: rules deny reading settings/companyProfile -> no seal, blank contact, warning shown
- const staff=await h.login(1440,{role:'staff'});await staff.waitForTimeout(1500);
- assert.deepEqual(await view(staff),{phone:'',address:'',seal:null,warn:false});
- assert.deepEqual(h.errors,[]);console.log('PASS company profile cloud: admin save via 設定, second admin device prints it, staff denied (warning, no seal)');
+ // staff: rules allow reading (only) this document -> staff-made 帳票 carry the seal and contact lines too
+ const staff=await h.login(1440,{role:'staff'});await staff.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'),null,{timeout:30000});
+ assert.deepEqual(await view(staff),{phone:'TEL：00-0000-0000',address:'東京都テスト区サンプル1-2-3',seal:SEAL,warn:true});
+ assert.equal(await staff.evaluate(()=>TsukinowaBusinessUI.getClient().getState().role),'staff');
+ const denied=await staff.evaluate(async()=>{try{await TsukinowaBusinessUI.getClient().listRecords('settings');return 'listed';}catch(e){return 'denied';}});assert.equal(denied,'denied');
+ assert.deepEqual(h.errors,[]);console.log('PASS company profile cloud: admin save via 設定, second admin device prints it, staff loads it too');
 }finally{await h.stop();}})().catch(e=>{console.error(e);process.exit(1);});

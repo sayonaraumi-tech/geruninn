@@ -196,7 +196,8 @@ service cloud.firestore {
     && link.data.lastOperationId==request.resource.data.lastOperationId;
   }
   // 発行元情報 (印影・郵便番号・所在地・電話) live only in settings/companyProfile: never in the public code.
-  // Read is admin-only through the settings rule below (staff may read settings/system only); writes are admin-only (staffWrite has no settings).
+  // Read: every company member (admin and staff) may read this one document so staff-made 帳票 carry the seal; staff still cannot read any other settings doc.
+  // Write: admin only (staffWrite has no settings), always through the audit-logged saveCompanyProfile command.
   function companyProfileGuard(n,id) {
    let p=request.resource.data.payload;
    return n!='settings' || ((id=='companyProfile')==(p.get('type','')=='companyProfile')
@@ -227,7 +228,7 @@ service cloud.firestore {
       && !exists(/databases/$(database)/documents/companies/$(c)/payments/$(id))));
   }
   match /companies/{c}/{n}/{id} {
-   allow read: if business(n) && (admin(c) || (member(c) && (core(n) || (n=='settings' && id=='system'))));
+   allow read: if business(n) && (admin(c) || (member(c) && (core(n) || (n=='settings' && (id=='system' || id=='companyProfile')))));
    allow create: if business(n) && member(c) && (admin(c)||staffWrite(c,n,id)) && documentGuard(c,n,id) && companyProfileGuard(n,id) && (n!='payments'||paymentGuard(c,n,id)) && valid(c,n,id) && request.resource.data.revision==1 && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time
     && (n!='payments' || request.resource.data.payload.get('confirmation','')!='cash-received' || newCashPaymentHasMirror(c,id,request.resource.data.payload));
    allow update: if business(n) && member(c) && (admin(c)||staffWrite(c,n,id)) && documentGuard(c,n,id) && companyProfileGuard(n,id) && (n!='payments'||paymentGuard(c,n,id)) && valid(c,n,id) && request.resource.data.revision==resource.data.revision+1 && request.resource.data.createdBy==resource.data.createdBy && (!resource.data.keys().hasAny(['createdAt']) || request.resource.data.createdAt==resource.data.createdAt);

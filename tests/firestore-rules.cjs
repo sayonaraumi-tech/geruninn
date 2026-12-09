@@ -811,13 +811,22 @@ test('hostile direct finance writes require coupled audit and correct tenant ide
 // 発行元情報 (印影・郵便番号・所在地・電話) are kept out of the public code in settings/companyProfile. Fake values only.
 const FAKE_SEAL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const fakeProfile={postalCode:'000-0000',address:'東京都テスト区サンプル1-2-3',phone:'00-0000-0000',sealImage:FAKE_SEAL};
-test('company profile: admin saves and reads, staff/guest/other tenant cannot read or write',async()=>{
+test('company profile: admin writes; every member reads; staff write, non-member read and other settings reads denied',async()=>{
  const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin),s=createService(staff);
  await exec(a,{type:'saveCompanyProfile',profile:fakeProfile});
  const row=(await admin.listRecords('settings')).find(r=>r.id==='companyProfile');
  assert.deepEqual(row.payload,{type:'companyProfile',...fakeProfile});
  await assertSucceeds(getDoc(ref(db('admin'),'settings','companyProfile')));
- await assertFails(getDoc(ref(db('staff'),'settings','companyProfile')));
+ await assertSucceeds(getDoc(ref(db('staff'),'settings','companyProfile')));
+ const seen=[];const stop=staff.listen('settings','companyProfile',v=>seen.push(v));await until(()=>seen.length>0);stop();assert.deepEqual(seen[0].payload,{type:'companyProfile',...fakeProfile});
+ await assertFails(setDoc(ref(db('staff'),'settings','companyProfile'),{payload:{type:'companyProfile',...fakeProfile}}));
+ await assertFails(updateDoc(ref(db('staff'),'settings','companyProfile'),{'payload.phone':'11-1111-1111'}));
+ await assertFails(deleteDoc(ref(db('staff'),'settings','companyProfile')));
+ await env.withSecurityRulesDisabled(async c=>{await setDoc(ref(c.firestore(),'settings','bankRule1'),{payload:{type:'bankPartyAlias'}});});
+ await assertFails(getDoc(ref(db('staff'),'settings','bankRule1')));await assertSucceeds(getDoc(ref(db('admin'),'settings','bankRule1')));
+ await assertFails(getDocs(collection(db('staff'),`companies/${company}/settings`)));
+ await assertFails(getDoc(ref(env.authenticatedContext('uid-norole',{}).firestore(),'settings','companyProfile')));
+ await assertFails(getDoc(ref(db('staff','other'),'settings','companyProfile')));
  await assertFails(getDoc(ref(env.unauthenticatedContext().firestore(),'settings','companyProfile')));
  await assertFails(getDoc(ref(db('admin','other'),'settings','companyProfile')));
  await assert.rejects(exec(s,{type:'saveCompanyProfile',profile:{...fakeProfile,phone:'11-1111-1111'}}));
