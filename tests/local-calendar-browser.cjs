@@ -63,14 +63,15 @@ const business={estimates:[],projects:[],calendar:[google,system],audit:[],expen
   // Delete (soft): the record stays in storage
  await page.locator('#ddCalendar [data-dd-day="2026-12-03"]').click();await page.locator('#ddCalendar [data-dd-edit="'+local.id+'"]').click();await page.locator('#ddLeDelete').click();await page.locator('#ddCalDelete[open] [data-dd-del-ok]').click();
  local=(await stored()).find(e=>e.id===local.id);assert.ok(local.deletedAt);assert.equal(await page.locator('#ddCalendar [data-dd-event="'+local.id+'"]').count(),0);
- // Push toggle while Google is not connected: saved now, marked for Google, nothing sent
- await page.locator(newButton).click();await page.fill('#ddLeDate','2026-12-10');await page.fill('#ddLeTitle','Google連携テスト');await page.check('#ddLePush');await page.locator('#ddLeSave').click();
- let pushed=(await stored()).find(e=>e.title==='Google連携テスト');assert.equal(pushed.pushToGoogle,true);assert.equal(pushed.googleCreatePending,true);assert.match(pushed.googleEventId,/^[a-v0-9]{5,}$/);assert.equal(posts.length,0);
- // After connecting, the existing create path sends it as an all-day event
- await page.evaluate(()=>{bizGoogleAccessToken='token';bizGoogleTokenExpiresAt=Date.now()+3600000;bizGoogleCalendarId='shared';bizGoogleCalendarsLoaded=true;});
- await page.evaluate(id=>bizGooglePatchNow(id),pushed.id);
- assert.equal(posts.length,1);assert.equal(posts[0].id,pushed.googleEventId);assert.deepEqual([posts[0].summary,posts[0].start,posts[0].end],['Google連携テスト',{date:'2026-12-10'},{date:'2026-12-11'}]);
- pushed=(await stored()).find(e=>e.id===pushed.id);assert.equal(pushed.googleCreatePending,false);assert.equal(pushed.source,'local');
+ // Google Calendar 連携 removed: no 「Googleカレンダーにも登録する」 checkbox; a new 本地予定 gets no Google id and nothing is sent.
+ await page.locator(newButton).click();assert.equal(await page.locator('#ddLePush').count(),0,'no Google push checkbox');await page.fill('#ddLeDate','2026-12-10');await page.fill('#ddLeTitle','本地予定テスト');await page.locator('#ddLeSave').click();
+ let pushed=(await stored()).find(e=>e.title==='本地予定テスト');assert.equal(pushed.source,'local');assert.equal(pushed.googleEventId,'');assert.equal(pushed.pushToGoogle,false);assert.equal(pushed.googleCreatePending,undefined);assert.equal(posts.length,0);
+ // An older 本地予定 that was registered in Google keeps its stored Google fields when it is edited.
+ await page.evaluate(id=>{const e=bizState.calendar.find(x=>x.id===id);Object.assign(e,{pushToGoogle:true,googleEventId:'tlabc123def456',googleCalendarId:'shared'});bizPersist();},pushed.id);
+ await page.reload();await page.evaluate(()=>bizSwitchPage('calendar'));
+ await page.locator('#ddCalendar [data-dd-day="2026-12-10"]').click();await page.locator('#ddCalendar [data-dd-edit="'+pushed.id+'"]').click();await page.fill('#ddLeTitle','本地予定テスト（編集）');await page.locator('#ddLeSave').click();
+ await page.waitForFunction(()=>!document.getElementById('ddLocalEvent').open);
+ const edited=(await stored()).find(e=>e.id===pushed.id);assert.equal(edited.title,'本地予定テスト（編集）');assert.deepEqual([edited.pushToGoogle,edited.googleEventId,edited.googleCalendarId],[true,'tlabc123def456','shared'],'stored Google fields of an old 本地予定 are not changed by an edit');assert.equal(posts.length,0);
  assert.deepEqual([(await page.evaluate(()=>bizState.sales.length)),(await page.evaluate(()=>bizState.payments.length))],[0,0],'calendar never creates money records');
  // start time only: reopening and saving again keeps working (end is stored equal to start)
  await page.locator(newButton).click();await page.fill('#ddLeDate','2026-12-04');await page.fill('#ddLeStart','09:00');await page.fill('#ddLeTitle','開始のみ');await page.locator('#ddLeSave').click();

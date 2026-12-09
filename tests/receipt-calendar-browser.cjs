@@ -15,7 +15,7 @@ const root=path.resolve(__dirname,'..');const server=http.createServer((req,res)
    if(formalType!=='receipt')records.set('companies/tsukinowa/sales/sale_receipt',{revision:1,payload:{id:'sale_receipt',documentId:'receipt',documentStatus:'active',customer:snapshot.customerName,amount:72600,salesDate:'2026-10-30'}});
   }
   const client=TsukinowaCloudCore.createClient(driver);await client.start({enabled:true,companyId:'tsukinowa',firebase:{apiKey:'x',authDomain:'x',projectId:'test',appId:'x'}});await cb({uid:'test',claims:{role:'admin',companyId:'tsukinowa'}});TsukinowaBusinessUI.configure(true);TsukinowaBusinessUI.auth(client.getState(),client);
-  window.testRecords=records;window.testClient=client;window.testService=TsukinowaBusiness.createService(client);bizGoogleAccessToken='';bizGoogleTokenExpiresAt=0;bizGoogleGrantedScopes=TSUKINOWA_GOOGLE_SCOPE;bizGoogleCalendarId='shared';bizGoogleCalendarsLoaded=true;
+  window.testRecords=records;window.testClient=client;window.testService=TsukinowaBusiness.createService(client);
  },{mode,formalType});
  page.on('dialog',d=>d.dismiss());
  if(mode==='legacy'){
@@ -30,7 +30,6 @@ const root=path.resolve(__dirname,'..');const server=http.createServer((req,res)
  }
 
  await page.evaluate(async({mode,formalType})=>{
-  bizGoogleAccessToken='';bizGoogleTokenExpiresAt=0;
   window.receipt={documentId:'receipt',docType:'receipt',customerName:'（株）サンプル工房東京',invoiceDate:'2026-10-23',receiptTotal:12000,paymentMethod:'銀行振込',tadashi:'クロス張替 / カーペット処理代',items:[{content:'クロス張替'},{content:'カーペット処理代'}]};
   if(formalType!=='receipt')Object.assign(receipt,{docType:formalType,customerName:'株式会社QXYZ',invoiceDate:'2026-10-30',items:[{content:'クロス張替',qty:1,price:60000},{content:'カーペット処理代',qty:1,price:6000}]});
   window.savedReceipt=mode==='legacy'?{snapshot:testRecords.get('companies/tsukinowa/documents/receipt').payload.snapshot}:await testService.execute({type:'saveDocument',operationId:'save',expectedRevision:0,snapshot:receipt});
@@ -46,18 +45,18 @@ const root=path.resolve(__dirname,'..');const server=http.createServer((req,res)
  if(formalType==='receipt'){
  const beforeOpen=await page.evaluate(()=>JSON.stringify([...testRecords]));await page.evaluate(()=>bizCreateDocFromCurrentEvent('receipt'));assert.equal(await page.evaluate(()=>collectFormState().documentId),'receipt');assert.equal(await page.locator('#receiptTotal').inputValue(),'12000');assert.equal(await page.evaluate(()=>JSON.stringify([...testRecords])),beforeOpen);
  }
- failCreate=true;await page.evaluate(async()=>{bizGoogleAccessToken='test';bizGoogleTokenExpiresAt=Date.now()+3600000;await bizGooglePatchEvent(bizState.calendar[0]);});
+ failCreate=true;await page.evaluate(()=>TsukinowaBusinessUI.patchPending());
  assert.equal(posts.length,0);assert(await page.evaluate(()=>bizState.calendar[0].googleCreatePending));assert.equal(await page.evaluate(()=>bizOutstanding(bizState.sales[0])),formalType==='receipt'?0:72600);assert.equal(await page.evaluate(()=>bizState.payments.length),formalType==='receipt'?1:0);
  await page.evaluate(()=>TsukinowaBusinessUI.patchPending());
- await page.waitForFunction(()=>bizState.calendar[0].googleCreatePending===false&&bizState.calendar[0].googlePatchPending===false);
- assert.equal(posts.length,1);assert.equal(remote.size,1);assert.equal(posts[0].summary,formalType==='receipt'?'（株）サンプル工房東京｜クロス張替｜¥12,000｜領収済':'株式会社QXYZ｜クロス張替｜¥72,600｜請求済');assert.equal(posts[0].start.date,date);assert.equal(posts[0].end.date,formalType==='receipt'?'2026-10-24':'2026-10-31');assert.match(posts[0].description,/月輪システムで開く/);
+ // Google Calendar 連携 removed: the pending flag stays stored, nothing is sent to Google, and the 帳票/売上/入金 are intact.
+ await page.waitForTimeout(300);assert(await page.evaluate(()=>bizState.calendar[0].googleCreatePending));assert.equal(posts.length,0);assert.equal(patches.length,0);assert.equal(remote.size,0);assert.match(await page.evaluate(()=>bizState.calendar[0].title),formalType==='receipt'?/（株）サンプル工房東京.*領収済/:/株式会社QXYZ.*請求済/);void date;
  await page.evaluate(async()=>{for(let i=0;i<3;i++)await testService.execute({type:'saveDocument',operationId:'again'+i,expectedRevision:1,snapshot:savedReceipt.snapshot});TsukinowaBusinessUI.patchPending();});
- assert.equal(posts.length,1);assert.equal(await page.evaluate(()=>bizState.sales.length),1);assert.equal(await page.evaluate(()=>bizState.payments.length),formalType==='receipt'?1:0);
+ assert.equal(posts.length,0);assert.equal(await page.evaluate(()=>bizState.sales.length),1);assert.equal(await page.evaluate(()=>bizState.payments.length),formalType==='receipt'?1:0);
  // Rebuild the sync bridge from the persisted cloud/cache, as on a fresh login.
  const frozen=await page.evaluate(()=>JSON.stringify([...testRecords]));
  await page.evaluate(()=>{TsukinowaBusinessUI.auth({phase:'signed-out'},testClient);TsukinowaBusinessUI.auth(testClient.getState(),testClient);});
  await page.waitForFunction(()=>bizState.sales.length===1&&TsukinowaBusinessUI.getSync().isReady());
- assert.equal(await page.evaluate(()=>JSON.stringify([...testRecords])),frozen);assert.equal(posts.length,1);
+ assert.equal(await page.evaluate(()=>JSON.stringify([...testRecords])),frozen);assert.equal(posts.length,0);
 
  // Historical title drift must remain read-only on login, like accounting drift.
  const frozenTitle=await page.evaluate(()=>{const key='companies/tsukinowa/calendarLinks/'+bizState.calendar[0].id,row=testRecords.get(key);testRecords.set(key,{...row,payload:{...row.payload,title:'old long title / カーペット処理代'}});return JSON.stringify([...testRecords]);});
@@ -71,8 +70,9 @@ const root=path.resolve(__dirname,'..');const server=http.createServer((req,res)
   const e=await testService.execute({type:'calendar',operationId:'import',event:{googleEventId:'existing',googleCalendarId:'shared',date:'2026-10-24',start:'2026-10-24',end:'2026-10-25',title:'別顧客｜クロス張替｜'+(testFormalType==='receipt'?12000:72600),description:'現場メモ'}});
   await testService.execute({type:'saveDocument',operationId:'existing-receipt',expectedRevision:0,snapshot:{...receipt,documentId:'existing-receipt',customerName:'別顧客',invoiceDate:'2026-10-24',calendarEventId:e.id}});
  });
- await page.waitForFunction(()=>bizState.calendar.length===2&&bizState.calendar.every(e=>!e.googlePatchPending));
- assert.equal(posts.length,1);assert.equal(remote.size,2);assert.match(remote.get('existing').summary,new RegExp('別顧客.*'+status));assert.match(remote.get('existing').description,/現場メモ/);assert.match(remote.get('existing').description,/月輪システム/);
+ await page.waitForFunction(()=>bizState.calendar.length===2);await page.evaluate(()=>TsukinowaBusinessUI.patchPending());await page.waitForTimeout(300);
+ // Google Calendar 連携 removed: the stored Google event is linked to the 帳票 in the app only; no PATCH goes to Google.
+ assert.equal(posts.length,0);assert.equal(patches.length,0);assert.equal(remote.size,1);assert.equal(remote.get('existing').summary,undefined);assert.equal(remote.get('existing').description,'現場メモ');assert.match(await page.evaluate(()=>bizState.calendar.find(e=>e.googleEventId==='existing').title),new RegExp('別顧客.*'+status));
  // Exercise the visible retry control against fourteen persisted commands.
  await page.evaluate(async()=>{
   const sync=TsukinowaBusinessUI.getSync(),execute=sync.service.execute;let allowed=false;window.queueAttempts=[];

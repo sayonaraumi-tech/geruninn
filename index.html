@@ -10,7 +10,6 @@
 <meta name="format-detection" content="telephone=no, email=no, address=no">
 <meta name="mobile-web-app-capable" content="yes">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <title>月輪合同会社 業務連動システム</title>
 <meta name="theme-color" content="#1a1a1a">
 
@@ -1317,15 +1316,12 @@ body.dd .dd-dialog-actions span{flex:1}
 /* 旧データ notes in 売上 (desktop only; mobile unchanged) */
 body.dd small.register-note.dd-only{display:block!important}
 }
-/* 2026-11-28 live fixes: 日程 toolbar, day ＋, 売上登録 chooser, Google setting */
-.google-off [data-google]{display:none!important}
+/* 2026-11-28 live fixes: 日程 toolbar, day ＋, 売上登録 chooser */
 .sale-entry{padding:18px!important;width:min(420px,92vw)}
 .sale-entry h3{margin:0 0 6px}
 .sale-entry-options{display:grid;gap:8px;margin:12px 0}
 .sale-entry-options .biz-btn{width:100%;text-align:left}
 #pageCalendar .cal-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
-#pageCalendar .cal-import{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px}
-#pageCalendar .cal-import input{width:auto;font-size:11px;padding:3px 6px}
 #pageCalendar .cal-tools .cal-tool,body.dd #pageCalendar .cal-tools .cal-tool{font-size:11px;padding:4px 9px;min-height:0;height:auto;width:auto;font-weight:600}
 #pageCalendar .cal-review{font-size:12px;margin-right:auto}
 #ddCalendar .dd-day-add{font-size:12px;padding:2px 9px;min-height:0;line-height:1.4}
@@ -1547,8 +1543,6 @@ dialog#ddCalDelete .dd-dialog-actions{display:flex;gap:8px;align-items:center;ma
 /*==== page:settings ====*/
 @media screen and (min-width:801px){
 /*== 設定 ==*/
-body.dd #ddGooglePanel{margin-top:13px}
-body.dd #ddGooglePanel .dd-text{line-height:1.9;margin:12px 0}
 body.dd #ddCompanyInfo details.dd-more{grid-column:1/-1;margin-top:2px}
 body.dd #ddCompanyInfo details.dd-more>summary{cursor:pointer;font-size:12px;color:var(--dd-mut);padding:4px 0}
 body.dd #ddCompanyInfo details.dd-more>.dd-formgrid{padding:10px 0 0}
@@ -1645,7 +1639,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
    <div class="biz-field"><label for="calendarMonth">対象月</label><input type="month" id="calendarMonth" onchange="renderCalendarEvents()"></div>
    <div class="biz-field span2"><label for="calendarKeyword">検索 / 絞り込み</label><input id="calendarKeyword" placeholder="例：小野田" oninput="renderCalendarEvents()"></div>
   </div>
-  <div class="biz-actions cal-tools"><label class="cal-review"><input id="calendarReview" type="checkbox" onchange="renderCalendarEvents()"> 非表示・要確認の日程</label><button class="biz-btn cal-tool" type="button" onclick="importOnodaFromCalendar()">小野田明細読込 → 請求書</button><button id="googleCalendarSync" class="biz-btn cal-tool" type="button" data-google onclick="bizGoogleSyncMonth()">Google日程を同期</button><span class="cal-import" data-google><label>取込期間 <input type="month" id="calendarImportFrom"> 〜 <input type="month" id="calendarImportTo"></label><button id="googleCalendarImport" class="biz-btn cal-tool" type="button" onclick="bizGoogleImportRange()">期間をまとめて取込</button></span><button id="googleCalendarReconnect" class="biz-btn cal-tool primary" type="button" data-google hidden onclick="bizGoogleConnect()">Googleに再接続</button></div>
+  <div class="biz-actions cal-tools"><label class="cal-review"><input id="calendarReview" type="checkbox" onchange="renderCalendarEvents()"> 非表示・要確認の日程</label><button class="biz-btn cal-tool" type="button" onclick="importOnodaFromCalendar()">小野田明細読込 → 請求書</button></div>
  </div>
 </div>
 
@@ -1687,7 +1681,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 </div>
 
 <div id="pageSettings" class="biz-page app-page">
- <div class="biz-title"><div><h1><span class="dd-only">設定</span><span class="dd-hide">Google Calendar API 接続設定</span></h1><div class="biz-muted"><span class="dd-hide">Google Calendar API は接続済みです。日程の取得と、帳票確定後の元イベントへの反映を行います。</span><span class="dd-only">Google カレンダー連携と各種 CSV 取込</span></div></div></div>
+ <div class="biz-title"><div><h1><span class="dd-only">設定</span><span class="dd-hide">設定</span></h1><div class="biz-muted"><span class="dd-hide">各種 CSV 取込とクラウド接続</span><span class="dd-only">各種 CSV 取込とクラウド接続</span></div></div></div>
  <div id="companyProfileSection" class="biz-section">
   <div class="biz-section-head"><h2>発行元情報（帳票に印字）</h2><div class="biz-badge warn" data-company-profile-missing hidden>未登録</div></div>
   <p class="biz-alert" data-company-profile-missing hidden>印影・郵便番号・所在地・電話番号・振込先・メールのいずれかが未登録です。登録するまで、未登録の項目は帳票PDFで空欄（印影は非表示）になります。</p>
@@ -1707,35 +1701,9 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
   </div>
   <div class="biz-actions"><button class="biz-btn primary" type="button" onclick="saveCompanyProfileForm()">発行元情報を保存</button></div>
  </div>
- <div id="googleCalendarSetting" class="biz-section">
-  <div class="biz-section-head"><h2>Googleカレンダー連携</h2></div>
-  <label class="check"><input type="checkbox" id="googleCalendarEnabled" checked onchange="bizGoogleSetEnabled(this.checked)"> Googleカレンダー連携を使う</label>
-  <p class="biz-muted">オフにすると、Google日程の同期・本地予定のGoogle登録・帳票の予定のGoogle自動反映を行いません（この端末の設定）。取込済みのGoogle日程は読み取り専用で表示され、本地にコピーできます。</p>
- </div>
- <div class="biz-section" data-google>
-  <div class="biz-section-head"><h2>Google Calendar 接続</h2><div id="googleCalendarStatus" class="biz-badge warn">未接続</div></div>
-  <div class="biz-form-grid">
-   <div class="biz-field"><button class="biz-btn primary" onclick="bizGoogleConnect()">Googleに接続</button></div>
-   <div class="biz-field"><label>同期カレンダー</label><select id="googleCalendarSelect" onchange="bizGoogleSelectCalendar(this.value)"><option value="">Google接続後に自動選択</option></select></div>
-   <div class="biz-field"><button class="biz-btn" onclick="bizGoogleLoadCalendars()">カレンダー一覧を取得</button></div>
-  </div>
- </div>
- <details class="biz-section" style="padding:0">
-  <summary style="padding:16px 18px;cursor:pointer;font-weight:700">予備：ICSファイルから取込</summary>
-  <div style="padding:0 18px 18px">
-   <div class="biz-form-grid">
-    <div class="biz-field span2"><label>Google Calendar (.ics)</label><input type="file" id="icsFile" accept=".ics,text/calendar"></div>
-    <div class="biz-field"><label>&nbsp;</label><button class="biz-btn" style="width:100%" onclick="importIcsCalendar()">ICSを読込</button></div>
-   </div>
-  </div>
- </details>
  <div class="biz-section">
   <div class="biz-section-head"><h2>現在の保存方式</h2></div>
-  <div class="biz-alert"><b>業務データ：ローカル保存</b>　現在は見積・案件・帳票・入金などの業務データをこのブラウザ内に保存します。Google Calendar との連動は API で行います。スマホ・PC間の業務データ共有は Firestore 接続後に有効になります。</div>
- </div>
- <div class="biz-section">
-  <div class="biz-section-head"><h2>Google Calendar API 連動</h2></div>
-  <div class="biz-muted" style="line-height:1.9">1. 「設定」→「Googleに接続」で Google アカウントを許可<br>2. 「Google日程を同期」で対象月を直接取得<br>3. 祝日・従業員の休みは自動除外<br>4. 見積・請求・領収の正式情報を保存すると、連携済みの元 Google Calendar イベントへ顧客名・正式金額・状態・システムリンクを反映<br>5. ICS取込は API が使えない場合の予備機能です</div>
+  <div class="biz-alert"><b>業務データ：ローカル保存</b>　現在は見積・案件・帳票・入金などの業務データをこのブラウザ内に保存します。スマホ・PC間の業務データ共有は Firestore 接続後に有効になります。</div>
  </div>
  <div class="biz-section">
   <div class="biz-section-head"><h2>クラウド接続（段階導入）</h2></div>
@@ -3432,14 +3400,13 @@ function bizMonth(d){return String(d||'').slice(0,7)}
 // Month selection is view state only: never persist or remove business records here.
 let bizCalendarObservedMonth='';
 function bizCalendarCheckMonth(){
-  const month=bizNowMonth(),el=document.getElementById('calendarMonth');bizCalendarImportDefaults();
+  const month=bizNowMonth(),el=document.getElementById('calendarMonth');
   if(el&&(!bizCalendarObservedMonth||bizCalendarObservedMonth!==month)){
     el.value=month;
     if(bizCalendarObservedMonth)document.getElementById('calendarKeyword').value='';
     bizCalendarObservedMonth=month;
     renderCalendarEvents();
   }
-  bizGoogleRefreshAuthUI();
 }
 document.addEventListener('DOMContentLoaded',()=>{
   bizCalendarCheckMonth();
@@ -3488,31 +3455,6 @@ function openManualSale(){const c=prompt('取引先名');if(!c)return;const a=Nu
 function deleteExpense(id){if(!confirm('この支出を削除しますか？'))return;const e=bizState.expenses.find(x=>x.id===id);if(e)e.deletedAt=new Date().toISOString();bizAudit('支出取消',id);bizPersist();bizRefreshAll()}
 function renderExpenses(){const m=document.getElementById('expenseMonth')?.value||bizNowMonth();const rows=bizState.expenses.filter(e=>!e.deletedAt&&(!m||bizMonth(e.date)===m));document.getElementById('expenseRows').innerHTML=rows.map(e=>`<tr><td>${bizEsc(e.date)}</td><td>${bizEsc(e.category)}</td><td>${bizEsc(e.vendor)}</td><td>${bizEsc(e.memo)}</td><td>${bizEsc(e.method)}</td><td class="biz-money">${bizMoney(e.amount)}</td><td><button class="biz-btn danger" onclick="deleteExpense(${bizJsArg(e.id)})">削除</button></td></tr>`).join('')||'<tr><td colspan="7" class="biz-muted">対象月の支出はありません。</td></tr>'}
 function matchBankSale(bankId,saleId){const b=bizState.bank.find(x=>x.id===bankId),s=bizState.sales.find(x=>x.id===saleId);if(!b||!s)return;bizState.payments.push({id:bizId('pay'),saleId:s.id,date:b.date,amount:b.incoming,method:'GMO銀行',memo:'銀行CSV照合',bankId:b.id,createdAt:new Date().toISOString()});b.matched=true;b.matchType='sale';b.matchId=s.id;bizAudit('銀行入金照合',`${s.customer} ${b.incoming}円`);bizPersist();bizRefreshAll()}
-// Google Calendar 予備機能：ICSファイルをローカル読込
-function icsUnescape(v){return String(v||'').replace(/\\n/gi,'\n').replace(/\\,/g,',').replace(/\\;/g,';').replace(/\\\\/g,'\\')}
-function icsDateToIso(v){
-  v=String(v||'').trim();
-  if(/^\d{8}$/.test(v)) return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6,8);
-  const m=v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/);
-  if(!m) return v;
-  if(m[7]){const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0)));return d.toISOString()}
-  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]||'00'}`;
-}
-function parseIcsText(text){
-  const unfolded=String(text||'').replace(/\r?\n[ \t]/g,'');
-  const lines=unfolded.split(/\r?\n/);
-  const events=[]; let cur=null;
-  for(const line of lines){
-    if(line==='BEGIN:VEVENT'){cur={};continue}
-    if(line==='END:VEVENT'){if(cur){const start=icsDateToIso(cur.DTSTART||'');const end=icsDateToIso(cur.DTEND||'');events.push({id:cur.UID||bizId('ics'),date:String(start).slice(0,10),start,end,title:icsUnescape(cur.SUMMARY||''),description:icsUnescape(cur.DESCRIPTION||''),updated:cur['LAST-MODIFIED']||cur.DTSTAMP||'',htmlLink:'',source:'ics'})}cur=null;continue}
-    if(!cur)continue;
-    const p=line.indexOf(':'); if(p<0)continue;
-    const key=line.slice(0,p).split(';')[0].toUpperCase();
-    const val=line.slice(p+1);
-    if(['UID','DTSTART','DTEND','SUMMARY','DESCRIPTION','LAST-MODIFIED','DTSTAMP'].includes(key))cur[key]=val;
-  }
-  return events.filter(e=>e.date);
-}
 // 業務に不要なカレンダー予定は取込段階で除外する。
 // 祝日・従業員の休みは会社の案件/帳票には入れない。
 function bizShouldIgnoreCalendarEvent(ev){
@@ -3528,22 +3470,6 @@ function bizShouldIgnoreCalendarEvent(ev){
   if(/(?:休み|お休み|公休|有休|有給|休暇|代休|欠勤|休業|OFF)/i.test(t))return true;
   if(/(?:^|[、,｜|\s])休(?:$|[、,｜|\s])/.test(t))return true;
   return false;
-}
-async function importIcsCalendar(){
-  const f=document.getElementById('icsFile')?.files?.[0];
-  if(!f)return alert('Google Calendar の .ics ファイルを選択してください。');
-  try{
-    const text=await f.text(); const allEvents=parseIcsText(text);
-    if(!allEvents.length)return alert('このファイルから日程を読み取れませんでした。Google Calendar の .ics ファイルか確認してください。');
-    // 以前のバージョンで誤って入った祝日・休みもここで掃除する。
-    const cleaned=0; // 既存データは自動削除しない。
-    const ignored=allEvents.filter(bizShouldIgnoreCalendarEvent);
-    const events=allEvents.filter(e=>!bizShouldIgnoreCalendarEvent(e));
-    let added=0,updated=0;
-    events.forEach(x=>{if(window.TsukinowaBusinessUI?.isEnabled()){bizGoogleMergeEvent({...x,source:'ics'});added++;return;}const i=bizState.calendar.findIndex(a=>a.id===x.id);if(i>=0){const old=bizState.calendar[i];if(!bizHasFormalData(old))bizState.calendar[i]=Object.assign({},old,x);updated++}else{bizState.calendar.push(x);added++}});
-    bizAudit('ICS日程取込',`${f.name} ${events.length}件（新規${added}・更新${updated}・除外${ignored.length}・既存整理${cleaned}）`);bizPersist();renderCalendarEvents();
-    alert(`${events.length}件の業務日程を読み込みました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等を ${ignored.length}件除外しました${cleaned?`（以前の取込分も${cleaned}件整理）`:''}`);
-  }catch(e){alert('ICS読込に失敗しました: '+e.message)}
 }
 function onodaShortDate(dateStr){const d=String(dateStr||'').split('-');if(d.length<3)return dateStr||'';return `${Number(d[1])}/${Number(d[2])}`}
 function parseOnodaEvent(ev){
@@ -3662,123 +3588,6 @@ document.addEventListener('DOMContentLoaded',()=>{bizLoad();document.querySelect
 
 
 
-// Google Calendar production integration. Existing storage keys remain unchanged.
-const TSUKINOWA_GOOGLE_CLIENT_ID='270234598957-bg3n016v555mpv11c1aedgb24tkde8i8.apps.googleusercontent.com';
-const TSUKINOWA_GOOGLE_SCOPE='https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
-const TSUKINOWA_SHARED_CALENDAR_NAME='月輪合同会社 業務システム';
-let bizGoogleCalendarId='';
-let bizGoogleCalendars=[];
-let bizGoogleCalendarsLoaded=false;
-let bizGoogleTokenClient=null;
-let bizGoogleAccessToken='';
-let bizGoogleTokenExpiresAt=0;
-let bizGoogleTokenRequest=null;
-let bizGoogleSyncing=false;
-let bizGoogleAuthFailed=false;
-// 設定「Googleカレンダー連携を使う」(this device, default on). Off: no Google sync, no Google push of 本地/帳票 events,
-// no token; already synced Google events stay visible read-only and can still be copied to 本地.
-const BIZ_GOOGLE_ENABLED_KEY='tsukinowa_google_calendar_enabled';
-function bizGoogleEnabled(){try{return localStorage.getItem(BIZ_GOOGLE_ENABLED_KEY)!=='off';}catch(_){return true;}}
-function bizGoogleApplyEnabled(){const on=bizGoogleEnabled();document.documentElement.classList.toggle('google-off',!on);const box=document.getElementById('googleCalendarEnabled');if(box)box.checked=on;}
-function bizGoogleSetEnabled(on){try{localStorage.setItem(BIZ_GOOGLE_ENABLED_KEY,on?'on':'off');}catch(e){bizWarn('google-enabled-save',e);}if(!on){bizGoogleAccessToken='';bizGoogleTokenExpiresAt=0;bizGoogleTokenRequest=null;}bizGoogleApplyEnabled();bizGoogleRefreshAuthUI();renderCalendarEvents();}
-document.addEventListener('DOMContentLoaded',bizGoogleApplyEnabled);
-function bizGoogleRefreshAuthUI(){
-  const button=document.getElementById('googleCalendarReconnect');
-  if(button)button.hidden=!(bizGoogleAuthFailed||(bizGoogleTokenExpiresAt>0&&bizGoogleNeedToken()));
-}
-const bizGooglePatchJobs=new Map();
-function bizGoogleSetStatus(text,ok=false){
-  const el=document.getElementById('googleCalendarStatus');
-  if(el){el.textContent=text;el.className='biz-badge '+(ok?'ok':'warn');}
-  const sync=document.getElementById('bizSyncState');if(sync)sync.textContent=ok?'Google Calendar 接続済':'ローカル保存';
-}
-function bizGoogleInit(){
-  if(bizGoogleTokenClient || !window.google?.accounts?.oauth2)return !!bizGoogleTokenClient;
-  bizGoogleTokenClient=google.accounts.oauth2.initTokenClient({client_id:TSUKINOWA_GOOGLE_CLIENT_ID,scope:TSUKINOWA_GOOGLE_SCOPE,include_granted_scopes:true,callback:()=>{}});
-  return true;
-}
-function bizGoogleNeedToken(){return !bizGoogleAccessToken || Date.now()>bizGoogleTokenExpiresAt-60000;}
-function bizGoogleRequestToken(promptMode=''){
-  if(!bizGoogleEnabled())return Promise.reject(new Error('Googleカレンダー連携はオフです（設定）。'));
-  if(bizGoogleTokenRequest)return bizGoogleTokenRequest;
-  bizGoogleTokenRequest=new Promise((resolve,reject)=>{
-    if(!bizGoogleInit())return reject(new Error('Google認証ライブラリの読み込み待ちです。数秒後に再度押してください。'));
-    bizGoogleTokenClient.error_callback=err=>reject(new Error(err.message||err.type||'Google認証を完了できませんでした。'));
-    bizGoogleTokenClient.callback=resp=>{
-      if(resp?.error)return reject(new Error(resp.error_description||resp.error));
-      if(!resp?.access_token || !google.accounts.oauth2.hasGrantedAllScopes(resp,...TSUKINOWA_GOOGLE_SCOPE.split(' '))){
-        bizGoogleAccessToken='';return reject(new Error('予定とカレンダー一覧の両方のアクセス権限が必要です。「Google接続」から両方を許可してください。'));
-      }
-      bizGoogleAccessToken=resp.access_token;
-      bizGoogleTokenExpiresAt=Date.now()+(Number(resp.expires_in)||3600)*1000;
-      bizGoogleCalendarsLoaded=false;
-      bizGoogleAuthFailed=false;bizGoogleRefreshAuthUI();
-      resolve(resp);
-    };
-    try{bizGoogleTokenClient.requestAccessToken({prompt:promptMode});}catch(e){reject(e);}
-  }).catch(err=>{bizGoogleAuthFailed=true;bizGoogleRefreshAuthUI();throw err;}).finally(()=>{bizGoogleTokenRequest=null;});
-  return bizGoogleTokenRequest;
-}
-async function bizGoogleConnect(){
-  try{
-    bizGoogleCalendarId='';bizGoogleCalendars=[];bizGoogleCalendarsLoaded=false;
-    await bizGoogleRequestToken('consent');await bizGoogleLoadCalendars(true);
-    bizGoogleSetStatus('接続済',true);window.TsukinowaBusinessUI?.patchPending();
-    alert('Google Calendar に接続しました。\n同期対象カレンダーと対象月を確認して「Google日程を同期」を押してください。');
-  }catch(e){bizGoogleSetStatus('接続失敗');alert('Googleに接続できませんでした。もう一度お試しください。');}
-}
-async function bizGoogleEnsureToken(){if(bizGoogleNeedToken())await bizGoogleRequestToken('');return bizGoogleAccessToken;}
-async function bizGoogleFetch(url,options={}){
-  await bizGoogleEnsureToken();
-  const headers={...options.headers,Authorization:'Bearer '+bizGoogleAccessToken,'Content-Type':'application/json'};
-  let res=await fetch(url,{...options,headers,cache:'no-store'});
-  if(res.status===401){bizGoogleAccessToken='';await bizGoogleEnsureToken();headers.Authorization='Bearer '+bizGoogleAccessToken;res=await fetch(url,{...options,headers,cache:'no-store'});}
-  if(!res.ok){
-    if(res.status===401){bizGoogleAccessToken='';bizGoogleAuthFailed=true;bizGoogleRefreshAuthUI();}
-    let msg='HTTP '+res.status;try{msg=(await res.json())?.error?.message||msg;}catch(_){/* non-JSON error body: keep the HTTP status text */}
-    const err=new Error(res.status===403?msg+'（カレンダーの共有権限とOAuthの許可を確認してください）':msg);err.status=res.status;throw err;
-  }
-  return res.status===204?null:res.json();
-}
-function bizGoogleMonthRange(month){
-  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw new Error('対象月を選択してください。');
-  const [y,m]=month.split('-').map(Number);
-  const next=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`;
-  return {timeMin:month+'-01T00:00:00+09:00',timeMax:next+'-01T00:00:00+09:00'};
-}
-function bizGoogleSelectCalendar(id){
-  const calendar=bizGoogleCalendars.find(c=>c.id===id);
-  if(!calendar)return;
-  bizGoogleCalendarId=id;
-  localStorage.setItem('tsukinowa_google_calendar_id',id);
-  const sel=document.getElementById('googleCalendarSelect');if(sel)sel.value=id;
-  bizGoogleSetStatus(calendar.accessRole==='reader'?'接続済（読み取り専用）':'接続済',true);
-}
-async function bizGoogleLoadCalendars(silent=false){
-  try{
-    let pageToken='',items=[];
-    do{
-      const u=new URL('https://www.googleapis.com/calendar/v3/users/me/calendarList');
-      u.searchParams.set('minAccessRole','reader');u.searchParams.set('showHidden','true');u.searchParams.set('maxResults','250');
-      if(pageToken)u.searchParams.set('pageToken',pageToken);
-      const j=await bizGoogleFetch(u.toString());items.push(...(j.items||[]).filter(c=>!c.deleted));pageToken=j.nextPageToken||'';
-    }while(pageToken);
-    bizGoogleCalendars=items;bizGoogleCalendarsLoaded=true;
-    const sel=document.getElementById('googleCalendarSelect');
-    if(sel){sel.replaceChildren(new Option('選択してください',''));for(const c of items)sel.add(new Option((c.summary||c.id)+(c.accessRole==='reader'?'（読み取り専用）':''),c.id));}
-    // A manual choice survives a refresh in this login; each new login prefers the shared calendar.
-    const pick=items.find(c=>c.id===bizGoogleCalendarId)||items.find(c=>c.summary===TSUKINOWA_SHARED_CALENDAR_NAME)||items.find(c=>c.id===localStorage.getItem('tsukinowa_google_calendar_id'))||items.find(c=>c.primary)||items[0];
-    bizGoogleCalendarId='';if(pick)bizGoogleSelectCalendar(pick.id);
-    if(!pick)throw new Error('参照できるカレンダーがありません。共有招待の受諾を確認してください。');
-    if(!silent)alert(`参照可能なカレンダー ${items.length}件を取得しました。\n同期対象: ${pick.summary||pick.id}`);
-    return items;
-  }catch(e){bizGoogleCalendarsLoaded=false;if(!silent)alert('カレンダー一覧の取得に失敗しました：'+e.message);throw e;}
-}
-function bizGoogleNormalizeEvent(g,calendarId){
-  const start=g?.start?.dateTime||g?.start?.date||'',end=g?.end?.dateTime||g?.end?.date||'';
-  const date=g?.start?.date|| TsukinowaCloudCore.normalizeDates(start,'workDate');
-  return {id:'g_'+encodeURIComponent(calendarId)+'_'+g.id,googleEventId:g.id,googleCalendarId:calendarId,uid:g.iCalUID||'',date,start,end,title:g.summary||'(無題)',originalTitle:g.summary||'(無題)',description:g.description||'',googleOriginalDescription:g.description||'',location:g.location||'',...(()=>{const p=TsukinowaBusiness.parseCalendar(g.summary);return {customerName:p.customer,projectCategory:p.projectCategory,area:p.area,amount:p.amount,paymentMethod:p.payment};})(),updated:g.updated||'',htmlLink:g.htmlLink||'',source:'google',googleStatus:g.status||'confirmed'};
-}
 function bizHasFormalData(e){return !!(e.linkedInvoiceId||e.linkedReceiptId||e.linkedEstimateId||e.projectId||e.customerName||e.officialAmount!==undefined&&e.officialAmount!=='');}
 function bizGoogleMergeEvent(x){
   const i=bizState.calendar.findIndex(a=>a.googleCalendarId===x.googleCalendarId&&a.googleEventId===x.googleEventId || !a.googleCalendarId&&(a.googleEventId===x.googleEventId||a.id===x.googleEventId));
@@ -3793,141 +3602,6 @@ function bizGoogleMergeEvent(x){
     merged.googleLatestTitle=x.title;
   }
   bizState.calendar[i]=merged;return 'updated';
-}
-// One Google window → this system. IMPORT / UPSERT ONLY: nothing is ever deleted here. A Google tombstone only flags the kept
-// event (googleStatus 'cancelled'); events missing from the window stay exactly as they are.
-async function bizGoogleImportWindow(calendarId,timeMin,timeMax){
-  let pageToken='',all=[];
-  do{
-    const u=new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calendarId)+'/events');
-    for(const [k,v] of Object.entries({singleEvents:'true',orderBy:'startTime',maxResults:'2500',showDeleted:'true',timeMin,timeMax}))u.searchParams.set(k,v);
-    if(pageToken)u.searchParams.set('pageToken',pageToken);
-    const j=await bizGoogleFetch(u.toString());all.push(...(j.items||[]));pageToken=j.nextPageToken||'';
-  }while(pageToken);
-  // Request tombstones and retain linked formal records while excluding them from new monthly invoices.
-  for(const g of all.filter(g=>g.status==='cancelled'&&g.id)){
-    const old=bizState.calendar.find(e=>e.googleEventId===g.id&&(e.googleCalendarId||e.calendarId)===calendarId);
-    if(old)bizGoogleMergeEvent({...old,title:old.googleLatestTitle??old.title,description:old.googleOriginalDescription??old.description,googleStatus:'cancelled',updated:g.updated||new Date().toISOString()});
-  }
-  const normalized=all.filter(g=>g.status!=='cancelled'&&g.id&&g.start).map(g=>bizGoogleNormalizeEvent(g,calendarId));
-  const events=normalized.filter(e=>!bizShouldIgnoreCalendarEvent(e));let added=0,updated=0;
-  // Events that are the same job as an already registered 帳票/見積 event are kept but shown only once (the registered one).
-  const known=new Set(bizState.calendar.map(x=>x.googleEventId).filter(Boolean)),incoming=events.filter(e=>!known.has(e.googleEventId));
-  const duplicates=TsukinowaBusiness.calendarDuplicates([...bizState.calendar.filter(e=>!e.deletedAt),...incoming],row=>!bizCalendarReviewReason(row,bizCalendarDocumentStates())).size;
-  for(const e of events)bizGoogleMergeEvent(e)==='added'?added++:updated++;
-  return {added,updated,ignored:normalized.length-events.length,duplicates};
-}
-async function bizGoogleSyncMonth(){
-  if(bizGoogleSyncing||!bizGoogleEnabled())return;
-  bizGoogleSyncing=true;
-  const syncButton=document.getElementById('googleCalendarSync');if(syncButton)syncButton.disabled=true;
-  const month=document.getElementById('calendarMonth')?.value||bizNowMonth();
-  try{
-    await bizGoogleEnsureToken();if(!bizGoogleCalendarsLoaded)await bizGoogleLoadCalendars(true);
-    const calendarId=bizGoogleCalendarId;if(!calendarId)throw new Error('同期カレンダーを選択してください。');
-    bizGoogleSetStatus('同期中…',true);
-    const {timeMin,timeMax}=bizGoogleMonthRange(month);
-    const {added,updated,ignored,duplicates}=await bizGoogleImportWindow(calendarId,timeMin,timeMax);
-    // Filtering only applies to incoming data. Never delete prior business records.
-    bizAudit('Google日程同期',`${month} 新規${added}・更新${updated}・除外${ignored}`);
-    bizPersist();renderCalendarEvents();
-    const pending=bizState.calendar.filter(e=>e.googlePatchPending&&e.googleCalendarId===calendarId&&bizMonth(e.date)===month);
-    for(const e of pending)await bizGooglePatchEvent(e);
-    const failures=pending.filter(e=>e.googlePatchPending).length;
-    bizGoogleSetStatus(failures?'反映待ち '+failures+'件':'同期済',!failures);
-    alert(`${month} のGoogle日程を同期しました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${ignored}件除外${duplicates?`\n帳票の日程と重複（非表示・要確認に保管） ${duplicates}件`:''}\n同期先: ${calendarId}`+(failures?`\n帳票の反映待ち ${failures}件。共有の編集権限を確認し、再同期してください。`:''));
-    bizOpenDeepLinkedEvent();
-  }catch(e){bizGoogleSetStatus('Google反映待ち：'+e.message);alert('Google同期失敗：'+e.message+'（システム保存済み）');}
-  finally{bizGoogleSyncing=false;if(syncButton)syncButton.disabled=false;bizGoogleRefreshAuthUI();}
-}
-// 過去（と先）の日程をまとめて取り込む: the same import-only path over a month range. Imported events are kept for good.
-const BIZ_GOOGLE_IMPORT_MAX_MONTHS=36;
-function bizAddMonths(month,n){const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1+n,1));return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0');}
-function bizCalendarImportDefaults(){
-  const from=document.getElementById('calendarImportFrom'),to=document.getElementById('calendarImportTo'),now=bizNowMonth();
-  if(from&&!from.value)from.value=bizAddMonths(now,-24);if(to&&!to.value)to.value=bizAddMonths(now,11); // 36 months = BIZ_GOOGLE_IMPORT_MAX_MONTHS
-}
-async function bizGoogleImportRange(){
-  if(bizGoogleSyncing||!bizGoogleEnabled())return;
-  bizCalendarImportDefaults();
-  const from=document.getElementById('calendarImportFrom')?.value,to=document.getElementById('calendarImportTo')?.value;
-  const button=document.getElementById('googleCalendarImport');
-  try{
-    const first=bizGoogleMonthRange(from),last=bizGoogleMonthRange(to);
-    if(from>to)throw new Error('取込期間の開始月は終了月以前にしてください。');
-    const months=(Number(to.slice(0,4))-Number(from.slice(0,4)))*12+Number(to.slice(5))-Number(from.slice(5))+1;
-    if(months>BIZ_GOOGLE_IMPORT_MAX_MONTHS)throw new Error('一度に取り込めるのは'+BIZ_GOOGLE_IMPORT_MAX_MONTHS+'か月までです。期間を分けてください。');
-    if(!confirm(`${from} 〜 ${to}（${months}か月）のGoogle日程をこの日程ページに取り込みます。\n取り込んだ日程は削除されません（Googleで削除・変更しても残ります）。\n続けますか？`))return;
-    bizGoogleSyncing=true;if(button)button.disabled=true;
-    await bizGoogleEnsureToken();if(!bizGoogleCalendarsLoaded)await bizGoogleLoadCalendars(true);
-    const calendarId=bizGoogleCalendarId;if(!calendarId)throw new Error('同期カレンダーを選択してください。');
-    bizGoogleSetStatus('取込中…',true);
-    const {added,updated,ignored,duplicates}=await bizGoogleImportWindow(calendarId,first.timeMin,last.timeMax);
-    bizAudit('Google日程取込',`${from}〜${to} 新規${added}・更新${updated}・除外${ignored}`);
-    bizPersist();renderCalendarEvents();bizGoogleSetStatus('取込済',true);
-    alert(`${from} 〜 ${to} のGoogle日程を取り込みました。\n新規 ${added}件 / 更新 ${updated}件\n祝日・休み等 ${ignored}件除外${duplicates?`\n帳票の日程と重複（非表示・要確認に保管） ${duplicates}件`:''}\n取り込んだ日程は削除されません。クラウドへの保存は順に進みます（画面上部の「未同期」が0件になるまでお待ちください）。\n取込元: ${calendarId}`);
-  }catch(e){bizGoogleSetStatus('取込失敗：'+e.message);alert('Google日程の取込に失敗しました：'+e.message+'（すでに取り込んだ分は保存されます）');}
-  finally{bizGoogleSyncing=false;if(button)button.disabled=false;bizGoogleRefreshAuthUI();}
-}
-function bizGoogleSystemDescription(e,description=e.googleOriginalDescription??e.description??''){
-  const base=String(description).replace(/\n?--- 月輪システム ---[\s\S]*?(?:--- 月輪システム終了 ---|$)/g,'').trim();
-  const deep=new URL(location.href);deep.search='';deep.hash='';
-  for(const [k,v] of Object.entries({page:'calendar',event:e.googleEventId||e.id,calendar:e.googleCalendarId||'',month:bizMonth(e.date)}))deep.searchParams.set(k,v);
-  const amount=e.officialAmount!==undefined&&e.officialAmount!=='';
-  const lines=['--- 月輪システム ---',`客户名: ${e.customerName||''}`,`状態: ${bizEventStatus(e)}`,amount?`正式金額: ${Number(e.officialAmount).toLocaleString('ja-JP')}円`:'',e.linkedInvoiceId?`請求書ID: ${e.linkedInvoiceId}`:'',e.linkedReceiptId?`領収書ID: ${e.linkedReceiptId}`:'',`月輪システムで開く: ${deep}`, '--- 月輪システム終了 ---'].filter(Boolean);
-  return [base,lines.join('\n')].filter(Boolean).join('\n\n');
-}
-function bizGooglePatchEvent(e){
-  if(!e?.googleEventId)return Promise.resolve();
-  const key=e.id;
-  // Serialize saves so a slow previous request cannot overwrite a later invoice.
-  const job=(bizGooglePatchJobs.get(key)||Promise.resolve()).then(()=>bizGooglePatchNow(key));
-  bizGooglePatchJobs.set(key,job);
-  job.then(()=>{if(bizGooglePatchJobs.get(key)===job)bizGooglePatchJobs.delete(key);},()=>{if(bizGooglePatchJobs.get(key)===job)bizGooglePatchJobs.delete(key);});
-  return job;
-}
-async function bizGoogleCreatePending(e){
-  if(!e.googleCreatePending)return e;
-  if(bizGoogleNeedToken())throw Error('Google接続後に施工予定を自動反映します。');
-  if(!bizGoogleCalendarsLoaded)await bizGoogleLoadCalendars(true);
-  const ui=window.TsukinowaBusinessUI;
-  if(ui?.isEnabled()){
-    const result=await ui.getSync().service.execute({type:'calendarPrepareCreate',id:e.id,calendarId:bizGoogleCalendarId,operationId:crypto.randomUUID()});e=result.event;
-  }else{e.googleCalendarId=e.googleCalendarId||bizGoogleCalendarId;e.calendarId=e.googleCalendarId;bizPersist();}
-  if(!e.googleCalendarId)throw Error('同期カレンダーを選択してください。');
-  const url='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(e.googleCalendarId)+'/events';
-  let remote;try{remote=await bizGoogleFetch(url,{method:'POST',body:JSON.stringify({id:e.googleEventId,summary:e.title,description:bizGoogleSystemDescription(e),...(String(e.start||'').length>10?{start:{dateTime:e.start},end:{dateTime:e.end}}:{start:{date:e.date},end:{date:e.end}}),extendedProperties:{private:{estimateId:e.linkedEstimateId,projectId:e.projectId,calendarLinkId:e.id}}})});}
-  catch(err){if(err.status!==409)throw err;remote=await bizGoogleFetch(url+'/'+encodeURIComponent(e.googleEventId));}
-  if(ui?.isEnabled())await ui.getSync().service.execute({type:'calendarCreated',id:e.id,googleEventId:e.googleEventId,calendarId:e.googleCalendarId,htmlLink:remote.htmlLink||'',operationId:crypto.randomUUID()});
-  const current=bizState.calendar.find(x=>x.id===e.id);if(current)Object.assign(current,{googleCalendarId:e.googleCalendarId,calendarId:e.googleCalendarId,googleCreatePending:false});
-  e.googleCreatePending=false;return e;
-}
-async function bizGooglePatchNow(id){
-  if(!bizGoogleEnabled())return;
-  let e=bizState.calendar.find(x=>x.id===id);if(!e)return;
-  try{
-    e=await bizGoogleCreatePending(e);
-    if(!e.googleCalendarId)throw new Error('元のカレンダーを確認できません。元カレンダーの対象月を同期してから再試行してください。');
-    // Save locally first. Background writes do not trigger authentication popups.
-    if(bizGoogleNeedToken())throw new Error('Google接続後、対象月を同期すると帳票を再反映します。');
-    const url='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(e.googleCalendarId)+'/events/'+encodeURIComponent(e.googleEventId);
-    const snapshot={...e};
-    for(let attempt=0;attempt<2;attempt++){
-      const remote=await bizGoogleFetch(url);
-      if(remote.status==='cancelled')throw new Error('元の予定は削除されています。帳票はローカルに保存されています。');
-      try{
-        await bizGoogleFetch(url,{method:'PATCH',headers:remote.etag?{'If-Match':remote.etag}:{},body:JSON.stringify({summary:snapshot.title,description:bizGoogleSystemDescription(snapshot,snapshot.source==='local'?snapshot.description||'':remote.description||''),...(snapshot.workDate||snapshot.source==='local'?{start:snapshot.start?.length>10?{dateTime:snapshot.start}:{date:snapshot.workDate||snapshot.date},end:snapshot.end?.length>10?{dateTime:snapshot.end}:{date:snapshot.end},location:snapshot.location||''}:{})})});
-        break;
-      }catch(err){if(err.status!==412||attempt===1)throw err;}
-    }
-    const current=bizState.calendar.find(x=>x.id===id)||e;
-    current.googlePatchedAt=new Date().toISOString();delete current.googlePatchError;
-    if(current.title===snapshot.title&&current.systemNote===snapshot.systemNote&&current.workDate===snapshot.workDate)current.googlePatchPending=false;
-    bizGoogleSetStatus('反映済',true);bizPersist();
-  }catch(err){
-    const current=bizState.calendar.find(x=>x.id===id)||e;
-    current.googlePatchPending=true;current.googlePatchError=err.message;bizPersist();bizGoogleSetStatus((bizGoogleNeedToken()?'Google未接続・システム保存済':'Google反映待ち')+'：'+err.message);window.TsukinowaBusinessUI?.googleError(err.message,id);
-  }
 }
 function bizOpenDeepLinkedEvent(){
   const params=new URLSearchParams(location.search),id=params.get('event'),calendar=params.get('calendar');if(!id)return;
@@ -3974,7 +3648,7 @@ function bizReverseUpdateCalendar(eventId,info){
   e.title=info?.title||bizBuildCalendarTitle(e,info||{});
   e.systemNote=[e.systemNote||'',`${new Date().toLocaleString('ja-JP')} 系統更新: ${e.title}`].filter(Boolean).join('\n');
   bizAudit('日程反向更新',`${bizFmtDate(e.date)} ${e.title}`);
-  if(e.source==='google'&&e.googleEventId){e.googlePatchPending=true;bizPersist();bizGooglePatchEvent(e);}
+  if(e.source==='google'&&e.googleEventId){e.googlePatchPending=true;bizPersist();}
 }
 // An issued 請求書／領収書 (or 見積) owns its event: the detail offers 開く (the saved document, where 訂正版 lives)
 // instead of creating the same documents again. From an issued 請求書 only the normal next step 領収書作成 stays.
@@ -3993,7 +3667,7 @@ function openEventModal(id){
   document.getElementById('eventOpenDocument').hidden=!issued;
   document.getElementById('eventDeleteButton').hidden=!!bizCalendarDeleteBlock(e);
   const p=bizParseShortTitle(e.title||e.originalTitle||'');
-  const note=issued&&issued.type!=='estimate'?'正式帳票に連動した予定です。内容の変更は保存帳票の「訂正版を作成」（再発行）から行います。':(bizGoogleEnabled()&&e.googleEventId?'Googleカレンダーと連携しています。':'')+'帳票確定後はこの予定へ正式情報を反映します。';
+  const note=issued&&issued.type!=='estimate'?'正式帳票に連動した予定です。内容の変更は保存帳票の「訂正版を作成」（再発行）から行います。':'帳票確定後はこの予定へ正式情報を反映します。';
   document.getElementById('eventModalTitle').textContent=`${bizFmtDate(e.date)} ${e.title||''}`;
   document.getElementById('eventModalBody').innerHTML=`<b>原始日程</b>：${bizEsc(e.originalTitle||e.title||'')}<br><b>系统状态</b>：${bizEsc(review||bizEventStatus(e))}<br><b>暂定金额</b>：${p.amount?bizMoney(p.amount):'未识别'}<br><b>付款</b>：${bizEsc(e.paymentMethod||p.payment||'未指定')}<br>${e.linkedEstimateId?'見積履歴あり<br>':''}${e.projectId?'正式案件あり<br>':''}<span style="color:#999">${bizEsc(note)}</span>`;
   document.getElementById('bizEventModal').classList.remove('biz-hidden');
@@ -4042,7 +3716,7 @@ async function bizAcceptEstimate(id,makeInvoice=false){
   const date=input.trim()||r.workDate||'';try{if(date)TsukinowaAccounting.date(date);}catch(e){return alert(e.message);}
   let p=bizState.projects.find(x=>x.estimateId===id);if(!p){p={id:'project_'+id,estimateId:id,customer:r.customer,content:r.content,amount:r.amount};bizState.projects.push(p);}
   r.projectId=p.id;r.status=p.status=date?'受注':'受注・日程未定';r.workDate=p.workDate=date;
-  if(date){const calendarEventId=r.calendarEventId||p.calendarEventId||'cal_'+id;const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(p.id));const googleEventId='e'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('').slice(0,48);const old=bizState.calendar.find(x=>x.id===calendarEventId);const event=TsukinowaBusiness.schedule(r,p,old||{},{calendarEventId,googleEventId},date);if(old)Object.assign(old,event);else bizState.calendar.push(event);r.calendarEventId=p.calendarEventId=calendarEventId;bizGooglePatchEvent(event);}
+  if(date){const calendarEventId=r.calendarEventId||p.calendarEventId||'cal_'+id;const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(p.id));const googleEventId='e'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('').slice(0,48);const old=bizState.calendar.find(x=>x.id===calendarEventId);const event=TsukinowaBusiness.schedule(r,p,old||{},{calendarEventId,googleEventId},date);if(old)Object.assign(old,event);else bizState.calendar.push(event);r.calendarEventId=p.calendarEventId=calendarEventId;}
   const sameEditor=!editor||page===document.querySelector('#bizNav button.active')?.dataset.page&&TsukinowaCloudCore.canonical(editor)===TsukinowaCloudCore.canonical(collectFormState());
   if(sameEditor){bizCurrentEstimateId=id;bizCurrentProjectId=p.id;bizCurrentCalendarId=r.calendarEventId||'';}if(date)document.getElementById('calendarMonth').value=date.slice(0,7);
   bizPersist();bizRefreshAll();if(makeInvoice&&sameEditor)bizConvertEstimateRecordToInvoice(id);
@@ -4218,10 +3892,13 @@ function bizNextDate(d){const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDa
 function bizLocalEventFields(input){
   const date=TsukinowaAccounting.date(input.date),title=String(input.title||'').trim();if(!title)throw Error('タイトルを入力してください。');
   const time=v=>/^\d{2}:\d{2}$/.test(v||'')?v:'';const st=time(input.startTime),et=time(input.endTime);if(et&&!st)throw Error('開始時刻を入力してください。');if(st&&et&&et<=st)throw Error('終了時刻は開始時刻より後にしてください。');
-  return {date,title,start:st?date+'T'+st+':00+09:00':date,end:st?date+'T'+(et||st)+':00+09:00':bizNextDate(date),description:String(input.description||''),location:String(input.location||''),pushToGoogle:!!input.pushToGoogle&&bizGoogleEnabled(),...(input.copyOf?{copyOf:String(input.copyOf)}:{})};
+  return {date,title,start:st?date+'T'+st+':00+09:00':date,end:st?date+'T'+(et||st)+':00+09:00':bizNextDate(date),description:String(input.description||''),location:String(input.location||''),...(input.pushToGoogle===undefined?{}:{pushToGoogle:!!input.pushToGoogle}),...(input.copyOf?{copyOf:String(input.copyOf)}:{})};
 }
 async function bizSaveLocalEvent(input){
   const fields=bizLocalEventFields(input),ui=window.TsukinowaBusinessUI,old=input.id?bizState.calendar.find(e=>e.id===input.id):null;
+  // Google Calendar 連携 removed: the dialog no longer offers 「Googleカレンダーにも登録する」. A new 本地予定 stores pushToGoogle:false as before;
+  // editing an existing one keeps its stored value (old records are not rewritten).
+  if(input.pushToGoogle===undefined&&!old)fields.pushToGoogle=false;
   if(old&&bizCalendarSource(old)!=='local')throw Error('Google・取込の日程はシステム内で編集できません。');
   const id=old?.id||(/^cal_(?:local|copy)_[A-Za-z0-9]{8,64}$/.test(input.id||'')?input.id:'cal_local_'+crypto.randomUUID().replace(/-/g,'')),googleEventId=fields.pushToGoogle&&!old?.googleEventId?bizNewGoogleEventId():'';
   let saved;
@@ -4234,7 +3911,6 @@ async function bizSaveLocalEvent(input){
     if(old)Object.assign(old,saved);else bizState.calendar.push(saved);bizAudit(old?'本地日程を編集':'本地日程を登録',saved.date+' '+saved.title);bizPersist();
   }
   renderCalendarEvents();
-  if(saved.pushToGoogle&&(saved.googleCreatePending||saved.googlePatchPending)&&!bizGoogleNeedToken()){try{await bizGooglePatchNow(saved.id);}catch(e){bizWarn('google-patch',e);}}
   return saved;
 }
 async function bizDeleteLocalEvent(id){
@@ -4456,14 +4132,14 @@ function renderCalendarGrid(){
  }
  const srcOf=e=>bizCalendarSource(e),kindOf=e=>bizCalendarKind(e),srcLabel=e=>bizCalendarSourceLabel(e);
  function localDialog(){let d=$('ddLocalEvent');if(d)return d;d=document.createElement('dialog');d.id='ddLocalEvent';d.className='dd-dialog';
-  d.innerHTML='<form method="dialog"><h3 id="ddLocalTitle">本地予定</h3><div class="dd-form"><label>日付<input type="date" id="ddLeDate" required></label><label>開始<input type="time" id="ddLeStart"></label><label>終了<input type="time" id="ddLeEnd"></label><label class="wide">タイトル<input id="ddLeTitle" required placeholder="例：佐藤様 現地調査"></label><label class="wide">場所<input id="ddLeLocation"></label><label class="wide">メモ<textarea id="ddLeMemo" rows="3"></textarea></label><label class="wide check" data-google><input type="checkbox" id="ddLePush"> Googleカレンダーにも登録する（接続中のみ送信、未接続なら次回接続後）</label></div><section class="dd-sale" id="ddLeSale"><h4>売上・入金（請求書・領収書なし）</h4><p class="dd-sale-status" id="ddLeSaleStatus" role="status"></p><label class="check" id="ddLeSaleToggle"><input type="checkbox" id="ddLeSaleOn"> この予定の売上・入金も登録する</label><div class="dd-form" id="ddLeSaleFields" hidden><label>売上日<input type="date" id="ddLsDate"></label><label>入金方法<select id="ddLsMethod"><option>現金</option><option>銀行振込</option><option>プラットフォーム経由</option><option>その他</option></select></label><label class="wide">取引先（お客様名・宛名）<input id="ddLsCustomer" placeholder="未入力なら「現金客」"></label><label class="wide">内容<input id="ddLsContent" placeholder="例：網戸張替え"></label><label>金額（税込・円）<input type="number" id="ddLsAmount" min="1" step="1" inputmode="numeric"></label><p class="dd-sale-hint wide" id="ddLsHint"></p></div><div class="dd-sale-actions" id="ddLeSaleAdmin" hidden><button type="button" class="biz-btn" id="ddLsEdit">売上を修正</button><button type="button" class="biz-btn danger" id="ddLsVoid">売上を取消</button></div></section><p class="dd-error" id="ddLeError" role="alert"></p><div class="dd-dialog-actions"><button type="button" class="biz-btn danger" id="ddLeDelete">削除</button><span></span><button type="button" class="biz-btn" id="ddLeCancel">キャンセル</button><button type="button" class="biz-btn primary" id="ddLeSave">保存</button></div></form>';
+  d.innerHTML='<form method="dialog"><h3 id="ddLocalTitle">本地予定</h3><div class="dd-form"><label>日付<input type="date" id="ddLeDate" required></label><label>開始<input type="time" id="ddLeStart"></label><label>終了<input type="time" id="ddLeEnd"></label><label class="wide">タイトル<input id="ddLeTitle" required placeholder="例：佐藤様 現地調査"></label><label class="wide">場所<input id="ddLeLocation"></label><label class="wide">メモ<textarea id="ddLeMemo" rows="3"></textarea></label></div><section class="dd-sale" id="ddLeSale"><h4>売上・入金（請求書・領収書なし）</h4><p class="dd-sale-status" id="ddLeSaleStatus" role="status"></p><label class="check" id="ddLeSaleToggle"><input type="checkbox" id="ddLeSaleOn"> この予定の売上・入金も登録する</label><div class="dd-form" id="ddLeSaleFields" hidden><label>売上日<input type="date" id="ddLsDate"></label><label>入金方法<select id="ddLsMethod"><option>現金</option><option>銀行振込</option><option>プラットフォーム経由</option><option>その他</option></select></label><label class="wide">取引先（お客様名・宛名）<input id="ddLsCustomer" placeholder="未入力なら「現金客」"></label><label class="wide">内容<input id="ddLsContent" placeholder="例：網戸張替え"></label><label>金額（税込・円）<input type="number" id="ddLsAmount" min="1" step="1" inputmode="numeric"></label><p class="dd-sale-hint wide" id="ddLsHint"></p></div><div class="dd-sale-actions" id="ddLeSaleAdmin" hidden><button type="button" class="biz-btn" id="ddLsEdit">売上を修正</button><button type="button" class="biz-btn danger" id="ddLsVoid">売上を取消</button></div></section><p class="dd-error" id="ddLeError" role="alert"></p><div class="dd-dialog-actions"><button type="button" class="biz-btn danger" id="ddLeDelete">削除</button><span></span><button type="button" class="biz-btn" id="ddLeCancel">キャンセル</button><button type="button" class="biz-btn primary" id="ddLeSave">保存</button></div></form>';
   document.body.append(d);
   $('ddLeCancel').addEventListener('click',()=>d.close());
   $('ddLeSave').addEventListener('click',async()=>{const saveButton=$('ddLeSave');if(saveButton.disabled)return;saveButton.disabled=true;try{$('ddLeError').textContent='';
    const mode=d.dataset.saleMode||'',on=mode==='new'&&$('ddLeSaleOn').checked||mode==='edit',sale=on?saleValues():null;let reason='';
    if(on&&(!sale.content||!(Number(sale.amount)>0)||!sale.salesDate))throw Error('売上の内容・金額（税込）・売上日を入力してください。');
    if(mode==='edit'){reason=prompt('売上を修正する理由（必須）','')||'';if(!reason.trim())throw Error('修正の理由を入力してください。');}
-   const saved=await bizSaveLocalEvent({id:d.dataset.id||d.dataset.draftId||'',date:$('ddLeDate').value,startTime:$('ddLeStart').value,endTime:$('ddLeEnd').value,title:$('ddLeTitle').value,location:$('ddLeLocation').value,description:$('ddLeMemo').value,pushToGoogle:$('ddLePush').checked});calDay=saved.date;
+   const saved=await bizSaveLocalEvent({id:d.dataset.id||d.dataset.draftId||'',date:$('ddLeDate').value,startTime:$('ddLeStart').value,endTime:$('ddLeEnd').value,title:$('ddLeTitle').value,location:$('ddLeLocation').value,description:$('ddLeMemo').value});calDay=saved.date;
    if(on){try{const api=saleApi();if(!api)throw Error('売上登録を利用できません。');if(mode==='edit')await api.change(saved.id,'edit',sale,reason);else await api.register(saved.id,sale);}
     catch(e){d.dataset.id=saved.id;renderCalendarGrid();renderSale(saved.id);
      // The 売上 command is already in the outbox (it is sent when the sync recovers): say so, and do not offer it again.
@@ -4481,7 +4157,7 @@ function renderCalendarGrid(){
  // Opens 本地予定を登録 for a date, optionally with 売上・入金 ready (売上登録 → 帳票なしで入金登録).
  window.bizNewLocalEvent=function(date,withSale){calDay=date;bizSwitchPage('calendar');renderCalendarGrid();openLocalEvent('');if(withSale&&!$('ddLeSaleToggle').hidden){$('ddLeSaleOn').checked=true;$('ddLeSaleOn').dispatchEvent(new Event('change'));}};
  function openLocalEvent(id){const d=localDialog(),e=id?bizState.calendar.find(x=>x.id===id):null,t=bizJstTime;d.dataset.id=e?.id||'';d.dataset.draftId=e?'':'cal_local_'+crypto.randomUUID().replace(/-/g,'');
-  $('ddLocalTitle').textContent=e?'本地予定を編集':'本地予定を登録';$('ddLeDate').value=e?.date||calDay||bizNowMonth()+'-01';$('ddLeStart').value=t(e?.start);$('ddLeEnd').value=e&&e.end===e.start?'':t(e?.end);$('ddLeTitle').value=e?.title||'';$('ddLeLocation').value=e?.location||'';$('ddLeMemo').value=e?.description||'';$('ddLePush').checked=!!e?.pushToGoogle;$('ddLePush').disabled=!!e?.googleEventId;$('ddLeDelete').hidden=!e;$('ddLeError').textContent='';renderSale(e?.id||'');
+  $('ddLocalTitle').textContent=e?'本地予定を編集':'本地予定を登録';$('ddLeDate').value=e?.date||calDay||bizNowMonth()+'-01';$('ddLeStart').value=t(e?.start);$('ddLeEnd').value=e&&e.end===e.start?'':t(e?.end);$('ddLeTitle').value=e?.title||'';$('ddLeLocation').value=e?.location||'';$('ddLeMemo').value=e?.description||'';$('ddLeDelete').hidden=!e;$('ddLeError').textContent='';renderSale(e?.id||'');
   d.showModal();}
  // 売上・入金 from a 本地予定: TsukinowaBusinessUI.calendarSale (cloud: registerCalendarSale / calendarSaleChange; local: same records in bizState).
  const saleApi=()=>window.TsukinowaBusinessUI?.calendarSale;
@@ -4620,7 +4296,7 @@ function renderCompanyInfo(){
  const wide=([k,v])=>'<div class="full"><label>'+esc(k)+'</label><input readonly tabindex="-1" value="'+esc(v||'—')+'"></div>';
  box.innerHTML='<section class="dd-panel"><h3>会社情報</h3><div class="dd-pad dd-formgrid">'+item(rows[0])+item(rows[6])
  +'<details class="dd-more full"><summary>帳票に印字している発行元情報（英文名・登録番号・所在地・連絡先・お振込先）</summary><div class="dd-formgrid">'+item(rows[1])+item(rows[2])+wide(rows[3])+wide(rows[4])+wide(rows[5])+'</div></details>'
- +'<p class="compare-note full">帳票に印字している発行元情報です（読み取り専用）。変更には帳票テンプレートの修正が必要なため、この画面では編集できません。</p></div></section><section class="dd-panel"><h3>取込機能</h3><div class="dd-pad dd-import"><b>銀行CSV</b><p class="biz-muted">入金・出金を判定し、銀行照合へ。照合は確認後に確定します。</p><b>支出CSV</b><p class="biz-muted">取引先・日付・金額・科目候補を抽出し、取込前確認のうえ支出・現金へ登録します。</p><div class="dd-toolbar"><button type="button" class="biz-btn" data-dd-import="bank">銀行CSVを選択</button><button type="button" class="biz-btn" data-dd-import="expense">支出CSVを選択</button></div><b>正式接続</b><p class="biz-muted">クラウド同期：<span id="ddCloudState">'+esc(($('bizSyncState')?.textContent||'').trim())+'</span></p><div class="dd-toolbar"><button type="button" class="biz-btn" data-dd-cloud>クラウドアカウントを開く</button></div></div></section>';
+ +'<p class="compare-note full">帳票に印字している発行元情報です（読み取り専用）。変更には帳票テンプレートの修正が必要なため、この画面では編集できません。</p></div></section><section class="dd-panel"><h3>取込機能</h3><div class="dd-pad dd-import"><b>銀行CSV</b><p class="biz-muted">入金・出金を判定し、銀行照合へ。照合は確認後に確定します。</p><b>支出CSV</b><p class="biz-muted">取引先・日付・金額・科目候補を抽出し、取込前確認のうえ支出・現金へ登録します。</p><div class="dd-toolbar"><button type="button" class="biz-btn" data-dd-import="bank">銀行CSVを選択</button><button type="button" class="biz-btn" data-dd-import="expense">支出CSVを選択</button></div><b>正式接続</b><p class="biz-muted">クラウド同期：<span id="ddCloudState">'+esc(($('bizSyncState')?.textContent||'').trim())+'</span></p><div class="dd-toolbar"><button type="button" class="biz-btn" data-dd-cloud>クラウドアカウントを開く</button><button type="button" class="biz-btn" data-dd-settings-more>詳細設定</button></div></div></section>';
  ACT['settings-sync']?.();
 }
 // ---------- 帳票: the preview is always visible on desktop while the page is open ----------
@@ -4853,19 +4529,16 @@ function renderBankList(){
 SETUPS.push(setupBank);
 // ==== end page:bank ====
 // ==== page:settings ====
-// ---------- 設定: 会社情報 | 取込機能 (+ 正式接続), Google Calendar 連携 panel (接続状態 / Googleに接続); every other existing setting opens from 詳細設定 ----------
-const settingsRest=()=>[...document.querySelectorAll('#pageSettings>*')].filter(e=>!e.matches('.biz-title,#ddCompanyInfo,#ddGooglePanel,#companyProfileSection'));
+// ---------- 設定: 会社情報 | 取込機能 (+ 正式接続); 保存方式・クラウド接続 open from 詳細設定 (Google Calendar 連携 removed 2026-12-09) ----------
+const settingsRest=()=>[...document.querySelectorAll('#pageSettings>*')].filter(e=>!e.matches('.biz-title,#ddCompanyInfo,#companyProfileSection'));
 function setupSettings(){
  const page=$('pageSettings');if(!page)return;
  tagPark(settingsRest());
- const more=parkDialog('settingsMore','Google連携の詳細・保存方式・クラウド接続',settingsRest);
- const panel=ensure('ddGooglePanel','',n=>$('ddCompanyInfo').after(n));
- panel.innerHTML='<section class="dd-panel"><h3>Google Calendar 連携</h3><div class="dd-pad"><div class="dd-toolbar-row" style="justify-content:space-between"><b>接続状態</b><span class="dd-tag" id="ddGoogleState">未接続</span></div><p class="biz-muted dd-text">Google Calendar API で日程の取得と、帳票確定後の元イベントへの反映を行います。受注日未定ではイベントを作成せず、日時の変更は既存イベントを更新します。Google 同期失敗時も帳票と受注の保存は継続し、再接続時に再試行します。</p><div class="dd-btns"><button type="button" class="biz-btn" id="ddGoogleConnect">Google アカウント連携</button><button type="button" class="biz-btn" id="ddSettingsMore">詳細設定</button></div></div></section>';
- panel.querySelector('#ddGoogleConnect').addEventListener('click',()=>window.bizGoogleConnect?.());
- panel.querySelector('#ddSettingsMore').addEventListener('click',more.open);
- const sync=()=>{const s=$('googleCalendarStatus'),t=$('ddGoogleState');if(!s||!t)return;t.textContent=s.textContent.trim()||'未接続';t.className='dd-tag'+(/接続済|連携中|OK|有効/.test(t.textContent)&&!/未/.test(t.textContent)?' green':'');const c=$('ddCloudState');if(c)c.textContent=($('bizSyncState')?.textContent||'').trim();};
- for(const id of ['googleCalendarStatus','bizSyncState'])if($(id))new MutationObserver(sync).observe($(id),{childList:true,characterData:true,subtree:true,attributes:true});
+ const more=parkDialog('settingsMore','保存方式・クラウド接続',settingsRest);
+ $('ddCompanyInfo')?.addEventListener('click',e=>{if(e.target.closest('[data-dd-settings-more]'))more.open();});
+ const sync=()=>{const c=$('ddCloudState');if(c)c.textContent=($('bizSyncState')?.textContent||'').trim();};
  ACT['settings-sync']=sync;sync();
+ if($('bizSyncState'))new MutationObserver(sync).observe($('bizSyncState'),{childList:true,characterData:true,subtree:true,attributes:true});
 }
 SETUPS.push(setupSettings);
 // ==== end page:settings ====

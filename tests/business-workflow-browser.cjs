@@ -12,7 +12,7 @@ await require("./legacy-ui.cjs").showParked(page);
  await page.evaluate(async()=>{
   const records=new Map(),listeners=[];let cb;const driver={initialize:async()=>{},observeAuth:f=>(cb=f,()=>{}),claims:async u=>u.claims,timestamp:()=>({seconds:1}),digest:async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join(''),list:async p=>[...records].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>({id:k.split('/').at(-1),...v})),listen:(p,many,next)=>{const l={p,next};listeners.push(l);setTimeout(async()=>next(await driver.list(p),{fromCache:false}),0);return()=>listeners.splice(listeners.indexOf(l),1);},transaction:async f=>{for(;;){const reads=new Map(),writes=[];const result=await f({get:async p=>{const old=records.get(p)||null;reads.set(p,old);return old;},set:(p,v)=>writes.push([p,v])});if([...reads].some(([p,v])=>(records.get(p)||null)!==v))continue;for(const [p,v]of writes)records.set(p,v);for(const l of listeners)setTimeout(async()=>l.next(await driver.list(l.p),{fromCache:false}),0);return result;}}};
   const client=TsukinowaCloudCore.createClient(driver);await client.start({enabled:true,companyId:'tsukinowa',firebase:{apiKey:'x',authDomain:'x',projectId:'test',appId:'x'}});await cb({uid:'test',claims:{role:'admin',companyId:'tsukinowa'}});TsukinowaBusinessUI.configure(true);TsukinowaBusinessUI.auth(client.getState(),client);
-  window.testRecords=records;window.testClient=client;window.testService=TsukinowaBusiness.createService(client);bizGoogleAccessToken='';bizGoogleTokenExpiresAt=0;bizGoogleGrantedScopes=TSUKINOWA_GOOGLE_SCOPE;bizGoogleCalendarId='shared';bizGoogleCalendarsLoaded=true;
+  window.testRecords=records;window.testClient=client;window.testService=TsukinowaBusiness.createService(client);
   window.emitCachedRows=(collection,rows)=>listeners.filter(l=>l.p.endsWith('/'+collection)).forEach(l=>l.next(rows,{fromCache:true}));
  });
 
@@ -25,7 +25,7 @@ await require("./legacy-ui.cjs").showParked(page);
   if(type==='receipt'){for(const media of ['screen','print']){await page.emulateMedia({media});assert.equal(await page.locator('.invoice .items-classic').evaluate(e=>getComputedStyle(e).display),'none');}await page.emulateMedia({media:'screen'});}
   await page.waitForFunction(id=>loadConfirmedHistory().some(h=>h.documentId===id),id);await page.waitForFunction(n=>pdfSaves===n,['invoice','estimate','receipt','onoda'].indexOf(type)*3+1);
   assert.equal(await page.evaluate(()=>pdfNames.at(-1)),type==='onoda'?'26／10／31 dynast合同会社様10月分クロス張替請求書.pdf':`26／10／6 原本顧客様クロス張替${{invoice:'請求書',estimate:'見積書',receipt:'領収書'}[type]}.pdf`);
-  assert.equal(await page.evaluate(()=>bizGoogleNeedToken()),true);
+  assert.equal(await page.evaluate(()=>typeof bizGoogleNeedToken),'undefined','Google Calendar 連携 removed: re-download sends nothing to Google');
   await page.evaluate(()=>{window.saveCalls=0;window.formalSave=saveConfirmedHistory;window.saveConfirmedHistory=()=>{saveCalls++;throw Error('Read-only output must never save');};});
   const before=await page.evaluate(()=>JSON.stringify([...testRecords]));
   await page.evaluate(id=>redownloadSavedDoc(loadConfirmedHistory().findIndex(h=>h.documentId===id)),id);
@@ -62,7 +62,12 @@ await require("./legacy-ui.cjs").showParked(page);
  assert.deepEqual(await page.evaluate(()=>({docs:JSON.stringify([...testRecords].filter(([p])=>(/\/documents\//.test(p)||/\/operations\/documentNumber_/.test(p)))),pdf:pdfSaves})),beforePayment);
  const estimate=await page.evaluate(()=>bizState.estimates[0]);
  await page.evaluate(id=>bizAcceptEstimate(id),estimate.id);await page.waitForFunction(()=>bizState.calendar.length===4);assert.equal(await page.evaluate(()=>bizState.calendar.find(e=>e.linkedEstimateId).date),'2026-10-20');assert.equal(await page.evaluate(()=>bizState.calendar.find(e=>e.linkedEstimateId).googlePatchPending),true);assert.equal(await page.evaluate(()=>bizState.calendar.find(e=>e.linkedEstimateId).googleCreatePending),true);
- await page.evaluate(()=>TsukinowaBusinessUI.patchPending());assert.match(await page.locator('#coreSyncStatus').innerText(),/Google未接続・システム保存済/);await page.evaluate(()=>TsukinowaBusinessUI.getSync().flush());assert.match(await page.locator('#coreSyncStatus').innerText(),/Google未接続・システム保存済/);
+ await page.evaluate(()=>TsukinowaBusinessUI.patchPending());// Google Calendar 連携 removed: the stored pending flag is kept, but the sync status no longer reports a Google push.
+for(const step of [0,1]){
+  if(step)await page.evaluate(()=>TsukinowaBusinessUI.getSync().flush());
+  assert.equal(await page.evaluate(()=>bizState.calendar.find(e=>e.linkedEstimateId).googlePatchPending),true,'stored Google pending flag kept');
+  assert.match(await page.locator('#coreSyncStatus').innerText(),/クラウド同期済/);assert.doesNotMatch(await page.locator('#coreSyncStatus').innerText(),/Google/);
+}
  await page.evaluate(id=>bizEstimateFromHistory(id),estimate.id);const beforeOriginal=await page.evaluate(()=>JSON.stringify([...testRecords]));const saves=await page.evaluate(()=>pdfSaves);await page.evaluate(()=>doPrint());await page.waitForFunction(n=>pdfSaves===n,saves+1);assert.equal(await page.evaluate(()=>JSON.stringify([...testRecords])),beforeOriginal);
  await page.evaluate(id=>bizConvertEstimateRecordToInvoice(id),estimate.id);assert.equal(await page.locator('#customerName').isDisabled(),false);assert.equal(await page.evaluate(()=>collectFormState().calendarEventId),await page.evaluate(()=>bizState.calendar.find(e=>e.linkedEstimateId).id));assert.equal(await page.evaluate(()=>collectFormState().salesDate),'2026-10-20');
  await require('./estimate-issued-history-browser.cjs')(page);

@@ -28,7 +28,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     await page.evaluate(()=>bizSwitchPage('chohyo'));assert.equal(await page.locator('#previewArea').isVisible(),false,'mobile preview stays behind the existing toggle');
     assert.equal(await page.locator('#confirmedHistoryCard').isVisible(),true,'mobile keeps the history card');
     await page.evaluate(()=>bizSwitchPage('dashboard'));assert.equal(await page.locator('#pageDashboard h1').innerText(),'経営ダッシュボード','mobile keeps the previous heading');
-    await page.evaluate(()=>bizSwitchPage('settings'));assert.equal(await page.locator('#pageSettings h1').innerText(),'Google Calendar API 接続設定');
+    await page.evaluate(()=>bizSwitchPage('settings'));assert.equal(await page.locator('#pageSettings h1').innerText(),'設定');
     await page.evaluate(()=>bizSwitchPage('sales'));assert(await page.locator('#pageSales .biz-title button',{hasText:'手動売上'}).isVisible(),'mobile keeps its manual-sale button');
    }else{
     const nav=await page.locator('#bizNav').boundingBox(),bar=await page.locator('.biz-topbar').boundingBox();

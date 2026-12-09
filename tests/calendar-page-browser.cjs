@@ -28,8 +28,8 @@ await require("./legacy-ui.cjs").showParked(page);
   const dialogs=[],{page,errors,requests}=await open(browser,width,dialogs);
   // one calendar view: no duplicate table, no 日程の保存先 panel; toolbar keeps 要確認 toggle, 小野田 import and a small Google button
   assert.equal(await page.locator('#pageCalendar table,#calendarRows').count(),0);assert.equal(await page.locator('#ddCalendarSources,[data-dd-copy-month]').count(),0);
-  for(const sel of ['#calendarReview','#pageCalendar .cal-tools button:has-text("小野田明細読込")','#googleCalendarSync'])assert.equal(await page.locator(sel).isVisible(),true,sel);
-  const sync=await page.locator('#googleCalendarSync').boundingBox();assert.ok(sync.height<=32&&sync.width<220,'small Google button '+JSON.stringify(sync));
+  for(const sel of ['#calendarReview','#pageCalendar .cal-tools button:has-text("小野田明細読込")'])assert.equal(await page.locator(sel).isVisible(),true,sel);
+  assert.equal(await page.locator('#googleCalendarSync, #googleCalendarImport, #calendarImportFrom, #googleCalendarReconnect').count(),0,'Google Calendar 連携 removed: no Google buttons in the 日程 toolbar');
   // labels by origin
   const label=async d=>{await page.locator(`#ddCalendar [data-dd-day="${d}"]`).click();return page.locator('#ddCalendar .dd-day-list .dd-src').first().innerText();};
   assert.equal(await label('2026-11-17'),'領収書');assert.equal(await label('2026-11-20'),'請求書');assert.equal(await label('2026-11-24'),'帳票・受注');assert.equal(await label('2026-11-12'),'Google');
@@ -64,16 +64,15 @@ await require("./legacy-ui.cjs").showParked(page);
    bizOnDocumentConfirmed({...st,docType:'invoice'});const a=bizState.calendar.find(e=>e.id==='t1').title;
    bizCurrentCalendarId='t1';bizOnDocumentConfirmed({...st,docType:'receipt',historyId:'h_t1r',documentId:'h_t1r',receiptTotal:11000,saleId:bizState.sales.find(x=>x.sourceId==='h_t1').id});const e=bizState.calendar.find(e=>e.id==='t1');return [a,e.title,bizCalendarSourceLabel(e)];});
   assert.match(titles[0],/^山田｜網戸張替｜¥[\d,]+｜請求済$/);assert.match(titles[1],/^山田｜網戸張替｜¥[\d,]+｜領収済$/);assert.equal(titles[2],'本地','a schedule the user made keeps its 本地 label');
-  // 設定: Googleカレンダー連携を使う (default on). Off hides sync / per-event Google checkbox, stops pushes, keeps Google events read-only with コピー.
-  assert.equal(await page.evaluate(()=>bizGoogleEnabled()),true);
-  await page.evaluate(()=>{bizSwitchPage('settings');});await page.locator('#googleCalendarEnabled').uncheck();
-  await page.evaluate(()=>bizSwitchPage('calendar'));assert.equal(await page.locator('#googleCalendarSync').isVisible(),false);
-  await page.locator('#ddCalendar [data-dd-day="2026-11-12"]').click();assert.equal(await page.locator('#ddCalendar [data-dd-copy="a4"]').isVisible(),true,'Google event can still be copied');
-  await page.locator('#ddCalendar [data-dd-new-day]').click();assert.equal(await page.locator('#ddLePush').isVisible(),false);await page.locator('#ddLeCancel').click();
-  const before=requests.length;await page.evaluate(async()=>{bizGoogleAccessToken='t';bizGoogleTokenExpiresAt=Date.now()+3600e3;await bizGoogleSyncMonth();await bizGooglePatchNow('a2');});
-  assert.equal(requests.filter(u=>u.includes('googleapis')).length-requests.slice(0,before).filter(u=>u.includes('googleapis')).length,0,'no Google calls when off');
-  await page.reload();await page.evaluate(()=>bizSwitchPage('calendar'));assert.equal(await page.locator('#googleCalendarSync').isVisible(),false,'setting kept on this device');
-  await page.evaluate(()=>bizGoogleSetEnabled(true));assert.equal(await page.locator('#googleCalendarSync').isVisible(),true);
+  // Google Calendar 連携 removed: no setting, no Google controls; stored Google events stay visible, read-only, with 本地にコピー; no Google calls.
+  await page.evaluate(()=>{bizSwitchPage('settings');});
+  assert.equal(await page.locator('#googleCalendarEnabled, #googleCalendarSelect, #googleCalendarStatus, #icsFile, #ddGooglePanel').count(),0,'no Google 連携 settings');
+  await page.evaluate(()=>bizSwitchPage('calendar'));
+  await page.locator('#ddCalendar [data-dd-day="2026-11-12"]').click();assert.equal(await page.locator('#ddCalendar [data-dd-copy="a4"]').isVisible(),true,'stored Google event can still be copied');
+  await page.locator('#ddCalendar [data-dd-new-day]').click();assert.equal(await page.locator('#ddLePush').count(),0);await page.locator('#ddLeCancel').click();
+  await page.evaluate(()=>TsukinowaBusinessUI.patchPending());await page.waitForTimeout(300);
+  assert.equal(requests.filter(u=>u.includes('googleapis.com')||u.includes('accounts.google.com')).length,0,'no Google calls');
+  await page.reload();await page.evaluate(()=>bizSwitchPage('calendar'));assert.equal(await page.locator('#googleCalendarSync').count(),0);
   assert.deepEqual(errors,[]);await page.close();console.log('PASS '+width+'px 日程 page');
  }
 }finally{await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});

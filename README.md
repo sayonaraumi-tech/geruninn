@@ -4,12 +4,9 @@ Production site: https://sayonaraumi-tech.github.io/geruninn/
 
 The application was restored from the last complete upload (`fd28363`) on top of the empty main commit (`c1007809`), retaining the original document, Onoda, estimate and business interfaces.
 
-## Calendar connection
+## Calendar
 
-1. Open 日程 → Googleに接続 and grant both Calendar events and CalendarList read access. Existing users must consent again to grant the added scope.
-2. The exact calendar name `月輪合同会社 業務システム` is preferred after login. The selector also supports manual choice. Reader access is sufficient to import; writer/owner access is required to update Google events.
-3. Choose a month and sync. Boundaries use Asia/Tokyo. CalendarList and events are paginated; events are keyed by source calendar plus Google event ID. Cancelled events, Japanese holiday entries and rest/leave titles are excluded from incoming data. Existing business records are never automatically removed.
-4. Save the linked invoice, estimate or receipt through the existing PDF save action. Customer, official amount, status and a system link are written to the original calendar event. Remote notes are preserved and ETag conflicts are retried. A failed update remains pending locally and is retried on month sync.
+The Google Calendar connection (OAuth via Google Identity Services, the Calendar API import/sync and write-back, and ICS file import) was removed on 2026-12-09 at the owner's request; schedules are entered locally in the system. Previously imported Google / ICS events stay stored in calendarLinks and are still displayed with their original source labels (Google / 取込). Their fields (googleEventId, googleCalendarId, pushToGoogle, pending flags) are kept as-is; no data is migrated or deleted.
 
 ## Data and PWA
 
