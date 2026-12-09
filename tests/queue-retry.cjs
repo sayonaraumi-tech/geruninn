@@ -214,3 +214,28 @@ test('a blocked dismissal only holds later commands for the same event',async()=
  await sync.flush();
  assert.deepEqual(attempts.sort(),['d-a','d-b'],'evB is not held by the blocked evA dismissal; the second evA command waits');
 });
+test('発行元情報 (saveCompanyProfile) is independent of finance: a refused payment never holds it, a refused profile holds only a later profile',async()=>{
+ const values=new Map(),attempts=[];let online=false;const refuse=new Set(['pay-bad','profile-bad']);
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async id=>{attempts.push(id);if(refuse.has(id))throw Error('refused '+id);return {id};}};
+ const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},sync=createSync({client,storage,online:()=>online});
+ sync.enqueue({type:'payment',operationId:'pay-bad',saleId:'s1',amount:9000});
+ sync.enqueue({type:'payment',operationId:'pay-later',saleId:'s2',amount:63052});
+ sync.enqueue({type:'saveCompanyProfile',operationId:'profile-1',profile:{postalCode:'000-0000'}});
+ // the profile is not held by the refused payment (before and after it is queued) while the later payment still is
+ assert.equal(sync.holderFor({type:'saveCompanyProfile'}),null);
+ online=true;await sync.flush();
+ assert.deepEqual(attempts,['pay-bad','profile-1'],'the profile is sent although an unrelated payment is refused; the later payment stays held');
+ assert.deepEqual(sync.getQueue().map(x=>[x.command.operationId,!!x.blocked]),[['pay-bad',true],['pay-later',false]]);
+ assert.equal(sync.heldBy('pay-later').command.operationId,'pay-bad');assert.equal(sync.holderFor({type:'payment',saleId:'s9'}).command.operationId,'pay-bad');
+ // a refused profile holds neither payments nor schedules, only a later profile save
+ sync.enqueue({type:'saveCompanyProfile',operationId:'profile-bad',profile:{postalCode:'x'}});await sync.flush();
+ assert.equal(sync.getQueue().find(x=>x.command.operationId==='profile-bad').blocked,true);
+ sync.archiveBlocked();// archives the oldest refused command (the payment) so the later payment is released and sent
+ await sync.flush();assert.deepEqual(attempts.slice(2),['profile-bad','pay-later']);
+ assert.deepEqual(sync.getQueue().map(x=>x.command.operationId),['profile-bad']);
+ assert.equal(sync.holderFor({type:'payment',saleId:'s3'}),null,'a refused 発行元情報 save does not hold payments');
+ assert.equal(sync.holderFor({type:'calendarLocal',event:{id:'e1'}}),null);
+ assert.equal(sync.holderFor({type:'saveCompanyProfile'}).command.operationId,'profile-bad','but it holds a later profile save (same document)');
+ sync.enqueue({type:'saveCompanyProfile',operationId:'profile-2',profile:{postalCode:'000-0000'}});sync.enqueue({type:'payment',operationId:'pay-ok',saleId:'s3',amount:1});await sync.flush();await sync.flush();
+ assert.deepEqual(attempts.slice(4),['pay-ok']);assert.equal(sync.heldBy('profile-2').command.operationId,'profile-bad');
+});
