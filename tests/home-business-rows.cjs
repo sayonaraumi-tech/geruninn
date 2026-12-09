@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),A=require('../js/accounting');
 const period=month=>A.periodFilter({month});
-const sale=(id='tsukai',over={})=>({id,salesDate:'2026-09-30',customer:'塚居株式会社',content:'施工',amount:112376,...over});
+const sale=(id='tsukai',over={})=>({id,salesDate:'2026-09-30',customer:'乙川株式会社',content:'施工',amount:112376,...over});
 const pay=(id,amount,date,over={})=>({id,saleId:'tsukai',amount,paymentDate:date,method:'銀行振込',confirmation:'bank-confirmed',...over});
 test('Tsukai 112376: one linked business row; pending record is visible without phantom unpaid row',()=>{
  const d={sales:[sale()],payments:[pay('one',112376,'2026-10-20'),pay('pending',112376,'2026-10-20',{confirmation:'pending'})]};

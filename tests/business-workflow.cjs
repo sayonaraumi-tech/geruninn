@@ -142,8 +142,8 @@ test('void excludes unpaid sale, is idempotent, preserves snapshot and audit; va
 
 test('production gate: backed-up Invalid Date outbox recovers subsequent void; committed observer failure cannot poison next command',async()=>{
  const {createSync}=require('../js/business-sync'),h=await harness(),m=new Map(),storage={getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v)};
- await h.execute({type:'saveDocument',snapshot:{documentId:'recovery-est',docType:'estimate',invoiceDate:'2026-10-03',customerName:'琢居株式会社',items:[]},expectedRevision:0});
- await h.execute({type:'saveDocument',snapshot:{documentId:'recovery-inv',docType:'invoice',invoiceDate:'2026-10-03',customerName:'琢居株式会社',items:[{qty:1,price:97160}]},expectedRevision:0});
+ await h.execute({type:'saveDocument',snapshot:{documentId:'recovery-est',docType:'estimate',invoiceDate:'2026-10-03',customerName:'甲野株式会社',items:[]},expectedRevision:0});
+ await h.execute({type:'saveDocument',snapshot:{documentId:'recovery-inv',docType:'invoice',invoiceDate:'2026-10-03',customerName:'甲野株式会社',items:[{qty:1,price:97160}]},expectedRevision:0});
  const first={command:{operationId:'bad-date',type:'acceptEstimate',estimateId:'est_recovery-est',workDate:'2026/10/7'},blocked:true,error:'Invalid Date'},second={command:{operationId:'pending-void',type:'documentStatus',documentId:'recovery-inv',status:'void',reason:'誤登録',expectedRevision:1}};
  const key='tsukinowa_cloud_v2_demo_tsukinowa_admin_outbox';storage.setItem(key,JSON.stringify([first,second]));const failures=[];
  const sync=createSync({client:h.client,storage,onCommitted:cmd=>{if(cmd.type==='acceptEstimate')throw Error('bad display observer');},onFailure:(cmd,e)=>failures.push([cmd.type,e])});await sync.flush();
@@ -156,8 +156,8 @@ test('production gate: calendar UTC storage displays Japan time and local ICS ti
 
 
 test('restored business filenames use first main work, skip expenses, honorific once and fixed Onoda branch',()=>{
- for(const [docType,label]of [['estimate','見積書'],['invoice','請求書'],['receipt','領収書']])assert.equal(B.documentFilename({docType,invoiceDate:'2026-04-08',customerName:'中村成男',items:[{content:'出張費'},{content:'クロス張替'},{content:'穴補修'}]}),`26／4／8 中村成男様クロス張替${label}.pdf`);
- assert.equal(B.documentFilename({docType:'invoice',invoiceDate:'2026-09-24',customerName:'蛍火株式会社様',items:[{content:'網戸張替'},{content:'クロス張替'}]}),'26／9／24 蛍火株式会社様網戸張替請求書.pdf');
+ for(const [docType,label]of [['estimate','見積書'],['invoice','請求書'],['receipt','領収書']])assert.equal(B.documentFilename({docType,invoiceDate:'2026-04-08',customerName:'山田太郎',items:[{content:'出張費'},{content:'クロス張替'},{content:'穴補修'}]}),`26／4／8 山田太郎様クロス張替${label}.pdf`);
+ assert.equal(B.documentFilename({docType:'invoice',invoiceDate:'2026-09-24',customerName:'丙田株式会社様',items:[{content:'網戸張替'},{content:'クロス張替'}]}),'26／9／24 丙田株式会社様網戸張替請求書.pdf');
  assert.equal(B.documentFilename({docType:'onoda',invoiceDate:'2026-08-31',customerName:'変更顧客',items:[{content:'穴補修'}]}),'26／8／31 dynast合同会社様8月分クロス張替請求書.pdf');
  assert.equal(B.filenameProject({items:[{content:'材料費 クロス'},{content:'雑費'},{content:'清掃'},{content:'洗浄'}]}),'清掃');
  assert.equal(B.filenameProject({items:[{content:'材料費'},{content:'雑費'}]}),'工事');

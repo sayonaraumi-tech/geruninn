@@ -8,7 +8,7 @@ HOME previously appended every sale and every payment as independent rows, even 
 
 A sale and its explicitly linked payments now appear as one business row. Displayed sales are only sales in the selected period, cumulative collected amounts stop at period end, period receipts stop at both period boundaries, and collection dates list each confirmed installment. Prior-month collections retain the original sales date, say 過月売上の入金, and contribute zero new sales. Receivable-only anchors remain non-sales. Pending payments remain an 入金確認待ち warning on the business row and contribute no receipts. Confirmed unlinked payments remain standalone 要確認 rows and are included once in receipt KPIs/channels, never in sales or invented receivables. Review counts use business IDs to avoid counting an unpaid business twice.
 
-The 塚居株式会社 112,376円 synthetic regression verifies one linked business, pending payments, partial receipts and cross-month collections. A distinct second sale remains a separate record and row. Same-day/customer/amount sales are only marked 重複候補・要確認, never hidden or merged. This is a code and fixture diagnosis, not certification of production Tsukai IDs. No historical record was inspected, rewritten, marked duplicate, deleted, or repaired.
+The 乙川株式会社 112,376円 synthetic regression verifies one linked business, pending payments, partial receipts and cross-month collections. A distinct second sale remains a separate record and row. Same-day/customer/amount sales are only marked 重複候補・要確認, never hidden or merged. This is a code and fixture diagnosis, not certification of production Tsukai IDs. No historical record was inspected, rewritten, marked duplicate, deleted, or repaired.
 
 ## Cash and advances
 

@@ -56,7 +56,7 @@ const pick=(page,sel)=>page.locator(sel).evaluateAll(els=>els.map(e=>{const c=ge
   assert.equal(after,before,'保存帳票, 売上, 入金 are unchanged');
   const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsukinowa_business_v1')).calendar.find(e=>e.id==='x4'));assert.ok(stored.dismissedAt&&stored.title,'a flag, the row itself is kept');
   // not in the normal view, not in 非表示・要確認, not after a Google import of the same event, not after a reload
-  await page.evaluate(()=>{bizGoogleMergeEvent({id:'g_primary_gx4',googleEventId:'gx4',googleCalendarId:'primary',date:'2026-11-17',start:'2026-11-17',end:'2026-11-17',title:'株式会社WOOC、カーペット張り替え, 61600, 日本橋、請求済,line',source:'google'});});
+  await page.evaluate(()=>{bizGoogleMergeEvent({id:'g_primary_gx4',googleEventId:'gx4',googleCalendarId:'primary',date:'2026-11-17',start:'2026-11-17',end:'2026-11-17',title:'株式会社QXYZ、カーペット張り替え, 61600, 日本橋、請求済,line',source:'google'});});
   await go('2026-11-17');assert.equal(await page.locator('#ddCalendar [data-dd-event="x4"]').count(),0);
   await page.locator('#calendarReview').uncheck();await go('2026-11-17');assert.equal(await page.locator('#ddCalendar [data-dd-event="x4"]').count(),0);
   assert.equal(await page.evaluate(()=>bizCalendarVisibleRows().filter(e=>e.id==='x4').length),0);

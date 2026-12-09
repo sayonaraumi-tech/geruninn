@@ -6,7 +6,7 @@ Base: production main `0aef706bef37ec6a3e55ad22aed1604d4a567490` (PR #16).
 
 The old suggestion helper only read sales/receivables, compared the bank date to the invoice/sales date within seven days, and did not read invoice due dates. The old dropdown also only enumerated sales/payments: a document without a live accounting anchor could never appear there. Already-confirmed receipt payments were also omitted from recommendations once the outstanding amount reached zero.
 
-The supplied regression fixture is a 2026-10-31 deposit of 1,594,900 yen, description `ダイナスト（ド`, linked to the 2026-09-30 invoice `20260930-001`, customer `dynast合同会社`, due 2026-10-30. It now appears in the dropdown with exact amount and near-date/due-date reasons. Latin `dynast` is deliberately not treated as proven equivalent to Japanese `ダイナスト`: the candidate says `名称要確認`. No customer-specific hardcoded alias is installed.
+The supplied regression fixture is a 2026-10-31 deposit of 1,594,900 yen, description `サンプルカイシャ（ド`, linked to the 2026-09-30 invoice `20260930-001`, customer `dynast合同会社`, due 2026-10-30. It now appears in the dropdown with exact amount and near-date/due-date reasons. Latin `dynast` is deliberately not treated as proven equivalent to Japanese `サンプルカイシャ`: the candidate says `名称要確認`. No customer-specific hardcoded alias is installed.
 
 This is a code/fixture diagnosis, not a claim to have inspected or repaired production Firebase records. If the production document lacks a live sale/receivable link, its candidate is visible but disabled (`売上・未収リンク要確認`); bank confirmation cannot invent a sale. Normal historical imports already have a receivable anchor.
 

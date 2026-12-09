@@ -10,7 +10,7 @@ async function harness(){
 
 const A=require('../js/accounting');
 
-const customer='（株）益田工房東京',amount=79500,date='2026-10-23';
+const customer='（株）サンプル工房東京',amount=79500,date='2026-10-23';
 const data=h=>Object.fromEntries(['sales','receivables','payments','cashLedger','bankTransactions','documents'].map(n=>[n,h.list(n).map(r=>({...r.payload,id:r.id}))]));
 const invoice=(id,over={})=>({documentId:id,docType:'invoice',customerName:customer,invoiceDate:date,items:[{content:'クロス張替',qty:1,price:amount/1.1}],...over});
 const receipt=(id,over={})=>({documentId:id,docType:'receipt',customerName:customer,invoiceDate:date,paymentDate:date,paymentMethod:'銀行振込',receiptTotal:amount,tadashi:'クロス張替',...over});

@@ -12,16 +12,16 @@ const {start,assert}=require('./emulator-ui-harness.cjs');
   // ---- B: quota failure, 保存 clicked three times
   await page.evaluate(()=>{window.__quota=true;});
   await page.locator('#pageCalendar button',{hasText:'＋ 本地予定'}).first().click();
-  await page.locator('#ddLeDate').fill('2026-12-02');await page.locator('#ddLeTitle').fill('溝口様 クロス張替 テスト');
+  await page.locator('#ddLeDate').fill('2026-12-02');await page.locator('#ddLeTitle').fill('戊山様 クロス張替 テスト');
   for(let i=0;i<3;i++){await page.locator('#ddLeSave').click();await page.waitForFunction(()=>/resource-exhausted|Quota|未同期|同期/.test(document.getElementById('ddLeError').textContent)&&!document.getElementById('ddLeSave').disabled);}
   assert.ok(await page.locator('#ddLocalEvent').evaluate(d=>d.open),'dialog stays open while unsynced');
   let queue=await page.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().map(x=>({type:x.command.type,id:x.command.event?.id,blocked:!!x.blocked})));
   assert.equal(new Set(queue.map(q=>q.id)).size,1,width+': every 保存 click targets the same event id: '+JSON.stringify(queue));
   assert.ok(queue.every(q=>!q.blocked),'a quota error does not block the outbox for good');
   await page.evaluate(()=>{window.__quota=false;});await page.evaluate(()=>TsukinowaBusinessUI.getSync().flush());await h.drain(page);
-  assert.equal((await local('溝口様 クロス張替 テスト')).length,1,width+': exactly one event after recovery');
+  assert.equal((await local('戊山様 クロス張替 テスト')).length,1,width+': exactly one event after recovery');
   await page.locator('#ddLeSave').click();await page.waitForFunction(()=>!document.getElementById('ddLocalEvent').open);
-  assert.equal((await local('溝口様 クロス張替 テスト')).length,1,'saving the open dialog again does not duplicate');
+  assert.equal((await local('戊山様 クロス張替 テスト')).length,1,'saving the open dialog again does not duplicate');
   // ---- B: 本地にコピー repeated while the first copy is queued
   await page.evaluate(async()=>{await TsukinowaBusiness.createService(TsukinowaBusinessUI.getClient()).execute({type:'migrateRecord',collection:'calendarLinks',id:'g_orig',payload:{id:'g_orig',source:'google',date:'2026-12-01',start:'2026-12-01',end:'2026-12-02',title:'小野田 コピー元',googleEventId:'gorig',calendarId:'x',googleCalendarId:'x'},operationId:crypto.randomUUID()});});
   await page.waitForFunction(()=>bizState.calendar.some(e=>e.id==='g_orig'));

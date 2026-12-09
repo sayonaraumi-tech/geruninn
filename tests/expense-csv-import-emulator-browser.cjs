@@ -19,7 +19,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  if(pathname.startsWith('/sdk/')){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(path.join(root,'node_modules/firebase',path.basename(pathname)),'utf8').replaceAll('https://www.gstatic.com/firebasejs/12.19.0/','/sdk/'));}
  const file=path.join(root,pathname==='/'?'index.html':pathname);res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.html')?'text/html':'application/octet-stream');res.end(fs.readFileSync(file));
  }catch{res.statusCode=404;res.end();}});
-const CSV=['日付,科目,支払方法,金額,取引先,内容・備考','2026-11-02,旅費交通費,現金,800,タイムズ新小岩,駐車場','2026-11-05,車両費,現金,5200,ENEOS新小岩,ガソリン','2026-11-08,ガソリン,現金,4800,出光葛飾,ガソリン','2026-11-10,旅費交通費,現金,600,三井のリパーク,駐車場','2026-11-14,車両費,現金,1709,コスモ石油,ガソリン','2026-11-18,旅費交通費,現金,400,タイムズ亀有,駐車場','2026-11-21,旅費交通費,現金,500,タイムズ金町,駐車場','2026-11-25,旅費交通費,現金,400,名鉄協商,駐車場'].join('\n');
+const CSV=['日付,科目,支払方法,金額,取引先,内容・備考','2026-11-02,旅費交通費,現金,800,タイムズテスト町,駐車場','2026-11-05,車両費,現金,5200,ENEOSテスト町,ガソリン','2026-11-08,ガソリン,現金,4800,出光葛飾,ガソリン','2026-11-10,旅費交通費,現金,600,三井のリパーク,駐車場','2026-11-14,車両費,現金,1709,コスモ石油,ガソリン','2026-11-18,旅費交通費,現金,400,タイムズ亀有,駐車場','2026-11-21,旅費交通費,現金,500,タイムズ金町,駐車場','2026-11-25,旅費交通費,現金,400,名鉄協商,駐車場'].join('\n');
 (async()=>{
  const env=await initializeTestEnvironment({projectId:'demo-tsukinowa',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});await env.clearFirestore();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`,browser=await chromium.launch({headless:true}),errors=[];
  try{

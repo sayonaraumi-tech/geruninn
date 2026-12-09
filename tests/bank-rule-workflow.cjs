@@ -44,11 +44,11 @@ test('入金 alias matches only with exactly one equal-amount open sale; otherwi
  const alias=(desc,customer)=>({id:'a_'+desc,type:'bankPartyAlias',key:A.classificationKey(desc),customerKey:A.classificationKey(customer),enabled:true,deletedAt:null});
  const b=bank({id:'i1',incoming:100000,description:'振込 カタヒラ クルミ'});
  const base={bankTransactions:[b],payments:[],documents:[],expenses:[]};
- assert.equal(A.bankRuleWork({...base,settings:[],sales:[sale('s1','片平 胡桃',100000)]}).income.length,0,'no alias: suggest only');
- const ok=A.bankRuleWork({...base,settings:[alias('振込 カタヒラ クルミ','片平 胡桃')],sales:[sale('s1','片平 胡桃',100000)]});
+ assert.equal(A.bankRuleWork({...base,settings:[],sales:[sale('s1','丁村 胡桃',100000)]}).income.length,0,'no alias: suggest only');
+ const ok=A.bankRuleWork({...base,settings:[alias('振込 カタヒラ クルミ','丁村 胡桃')],sales:[sale('s1','丁村 胡桃',100000)]});
  assert.equal(ok.income.length,1);assert.equal(ok.income[0].target.targetId,'s1');
- assert.equal(A.bankRuleWork({...base,settings:[alias('振込 カタヒラ クルミ','片平 胡桃')],sales:[sale('s1','片平 胡桃',100000),sale('s2','別の客',100000)]}).income.length,0,'two equal-amount candidates: suggest only');
- assert.equal(A.bankRuleWork({...base,settings:[alias('振込 カタヒラ クルミ','片平 胡桃')],sales:[sale('s1','片平 胡桃',90000)]}).income.length,0,'amount differs');
- assert.equal(A.bankRuleWork({...base,settings:[alias('振込 カタヒラ クルミ','別の客')],sales:[sale('s1','片平 胡桃',100000)]}).income.length,0,'alias points at another customer');
- assert.equal(A.bankRuleWork({...base,settings:[{...alias('振込 カタヒラ クルミ','片平 胡桃'),deletedAt:'2026-11-21T00:00:00Z'}],sales:[sale('s1','片平 胡桃',100000)]}).income.length,0,'deleted rule');
+ assert.equal(A.bankRuleWork({...base,settings:[alias('振込 カタヒラ クルミ','丁村 胡桃')],sales:[sale('s1','丁村 胡桃',100000),sale('s2','別の客',100000)]}).income.length,0,'two equal-amount candidates: suggest only');
+ assert.equal(A.bankRuleWork({...base,settings:[alias('振込 カタヒラ クルミ','丁村 胡桃')],sales:[sale('s1','丁村 胡桃',90000)]}).income.length,0,'amount differs');
+ assert.equal(A.bankRuleWork({...base,settings:[alias('振込 カタヒラ クルミ','別の客')],sales:[sale('s1','丁村 胡桃',100000)]}).income.length,0,'alias points at another customer');
+ assert.equal(A.bankRuleWork({...base,settings:[{...alias('振込 カタヒラ クルミ','丁村 胡桃'),deletedAt:'2026-11-21T00:00:00Z'}],sales:[sale('s1','丁村 胡桃',100000)]}).income.length,0,'deleted rule');
 });

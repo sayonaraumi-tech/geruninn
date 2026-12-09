@@ -7,18 +7,18 @@ async function harness(){
  const service=B.createService(client),list=n=>[...rows].filter(([p])=>p.includes('/'+n+'/')).map(([p,r])=>({id:p.split('/').at(-1),...r}));
  const execute=cmd=>service.execute({...cmd,operationId:crypto.randomUUID()});return {client,rows,service,list,execute,retries:()=>retries};
 }
-const snapshot={documentId:'estimate',docType:'estimate',invoiceDate:'2026-10-03',customerName:'琢居株式会社',items:[{content:'クロス張替',qty:1,price:10000},{content:'穴補修',qty:1,price:2000},{content:'クロス張替',qty:1,price:1000}]};
+const snapshot={documentId:'estimate',docType:'estimate',invoiceDate:'2026-10-03',customerName:'甲野株式会社',items:[{content:'クロス張替',qty:1,price:10000},{content:'穴補修',qty:1,price:2000},{content:'クロス張替',qty:1,price:1000}]};
 async function saved(){const h=await harness();await h.execute({type:'saveDocument',snapshot,expectedRevision:0});return h;}
 test('classification, all requested categories, deduplication, filename and old snapshots',()=>{
  assert.equal(B.projectCategory(snapshot),'クロス張替・穴補修');assert.equal(B.projectCategory({snapshot}),'クロス張替・穴補修');assert.equal(B.projectCategory({content:'クロス張替 / 穴補修'}),'クロス張替・穴補修');
- assert.equal(B.estimateFilename(snapshot),'26／10／3 琢居株式会社様クロス張替見積書.pdf');assert(!/[\\/:*?"<>|\x00-\x1f]/.test(B.estimateFilename({...snapshot,customerName:'a/b:*?"<>|\x01'})));
+ assert.equal(B.estimateFilename(snapshot),'26／10／3 甲野株式会社様クロス張替見積書.pdf');assert(!/[\\/:*?"<>|\x00-\x1f]/.test(B.estimateFilename({...snapshot,customerName:'a/b:*?"<>|\x01'})));
  for(const [name]of B.CATEGORY_RULES)assert.equal(B.projectCategory({items:[{content:name}]}),name);assert.equal(B.projectCategory({content:'清掃'}),'その他');
 });
 test('independent acceptance creates one immediate schedule with metadata; concurrent clients and repeat clicks do not duplicate',async()=>{
  const h=await saved(),cmd={type:'acceptEstimate',estimateId:'est_estimate',workDate:'2026-10-10',expectedRevision:1};
  await Promise.all([h.execute(cmd),B.createService(h.client).execute({...cmd,operationId:crypto.randomUUID()})]);assert(h.retries()>0);
  for(let i=0;i<3;i++)await h.execute(cmd);assert.equal(h.list('calendarLinks').length,1);assert.equal(h.list('projects').length,1);
- const e=h.list('calendarLinks')[0].payload;assert.equal(e.title,'琢居株式会社｜クロス張替・穴補修｜¥14,300｜施工予定');assert.equal(e.date,'2026-10-10');assert.equal(e.end,'2026-10-11');assert.equal(e.documentId,'estimate');assert.equal(e.estimateId,'est_estimate');assert(e.projectId);assert(e.googleCreatePending);assert.match(e.googleEventId,/^[0-9a-v]{5,1024}$/);
+ const e=h.list('calendarLinks')[0].payload;assert.equal(e.title,'甲野株式会社｜クロス張替・穴補修｜¥14,300｜施工予定');assert.equal(e.date,'2026-10-10');assert.equal(e.end,'2026-10-11');assert.equal(e.documentId,'estimate');assert.equal(e.estimateId,'est_estimate');assert(e.projectId);assert(e.googleCreatePending);assert.match(e.googleEventId,/^[0-9a-v]{5,1024}$/);
  for(const n of ['sales','payments','receivables'])assert.equal(h.list(n).length,0);
  // Import from another client before create-completion still addresses the same row.
  await h.execute({type:'calendar',event:{googleEventId:e.googleEventId,googleCalendarId:'shared',date:'2026-10-10',start:'2026-10-10',end:'2026-10-11',title:e.title}});assert.equal(h.list('calendarLinks').length,1);

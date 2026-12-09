@@ -16,7 +16,7 @@ const digest=async s=>crypto.createHash('sha256').update(s).digest('hex');
 const expense={expenseDate:'2026-10-25',category:'消耗品費',paymentMethod:'銀行振込',amount:6060,vendor:'試験店',description:'備品確認'};
 const data=h=>Object.fromEntries(['sales','payments','expenses','bankTransactions'].map(n=>[n,h.list(n).map(r=>({...r.payload,id:r.id}))]));
 async function seed(h,s){await h.execute({type:'migrateRecord',collection:'sales',id:s.id,payload:s});}
-const csv='取引日,摘要,入金,出金,残高\n2026-10-31,振込 ダイナスト（ド,1594900,,2000000\n2026-10-30,ネットプロテクションズ,,207949,405100\n2026-10-30,振込手数料,,100,405000\n2026-10-28,Visaデビット AMAZON TID:46301325931956,,1172,612949';
+const csv='取引日,摘要,入金,出金,残高\n2026-10-31,振込 サンプルカイシャ（ド,1594900,,2000000\n2026-10-30,ネットプロテクションズ,,207949,405100\n2026-10-30,振込手数料,,100,405000\n2026-10-28,Visaデビット AMAZON TID:46301325931956,,1172,612949';
 async function rule(h,ruleType,key,extra={}){return h.execute({type:'saveBankRule',ruleType,key,...extra});}
 test('reviewed aliases reuse strong existing evidence, retain occurrences and real equal-value transfers',async()=>{
  const h=await harness();await rule(h,'bankAccountAlias','メイン口座',{canonical:'GMOあおぞら'});
@@ -45,7 +45,7 @@ test('confirmed payment reused, hand date is not bank evidence and bank date is 
 });
 test('untrusted names, partial, multiple anchors, orphan and missing strong identity require review',async()=>{
  for(const mode of ['untrusted','partial','multiple','orphan','weak']){const h=await harness();await seed(h,sale());if(mode!=='untrusted')await rule(h,'bankPartyAlias','振込 株式会社テスト',{customer:'株式会社テスト'});if(mode==='multiple')await seed(h,sale('two'));if(mode==='partial')await h.execute({type:'payment',paymentId:'partial',saleId:'sale',amount:100,paymentDate:'2026-10-24',method:'銀行振込',manualConfirmed:true});
-  await h.execute({type:'importBank',bank:bank(mode,{balance:mode==='weak'?'':100000,incoming:mode==='partial'?79400:79500,amount:mode==='partial'?79400:79500,description:mode==='orphan'?'ダイナスト':'振込 株式会社テスト'})});assert.equal(h.list('bankTransactions')[0].payload.status,'未照合',mode);
+  await h.execute({type:'importBank',bank:bank(mode,{balance:mode==='weak'?'':100000,incoming:mode==='partial'?79400:79500,amount:mode==='partial'?79400:79500,description:mode==='orphan'?'サンプルカイシャ':'振込 株式会社テスト'})});assert.equal(h.list('bankTransactions')[0].payload.status,'未照合',mode);
  }
 });
 test('special accounting is policy gated, interest never sales, fees once, debit is not monthly card',async()=>{

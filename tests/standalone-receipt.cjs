@@ -67,7 +67,7 @@ test('standalone cash receipt creates its own sale/payment/cash mirror without g
 });
 
 function seedLegacy(h,method='現金',extra={}){
- const snapshot={...receipt,documentId:'legacy',invoiceNo:'20261023-1200-01',invoiceDate:'2026-10-23',customerName:'（株）益田工房東京',paymentMethod:method,...extra};
+ const snapshot={...receipt,documentId:'legacy',invoiceNo:'20261023-1200-01',invoiceDate:'2026-10-23',customerName:'（株）サンプル工房東京',paymentMethod:method,...extra};
  const payload={documentId:'legacy',docType:'receipt',status:'active',confirmed:true,amount:1000,customerName:snapshot.customerName,invoiceDate:snapshot.invoiceDate,snapshot};
  h.rows.set('companies/tsukinowa/documents/legacy',{revision:1,payload});return payload;
 }
@@ -77,7 +77,7 @@ for(const method of ['現金','銀行振込','プラットフォーム経由','�
  await repair(h);assert.equal(h.list('sales').length,1);assert.equal(h.list('payments').length,1);assert.equal(h.list('calendarLinks').length,1);assert.equal(h.list('cashLedger').length,method==='現金'?1:0);
  const pay=h.list('payments')[0].payload,e=h.list('calendarLinks')[0].payload;
  assert.equal(pay.confirmation,method==='現金'?'cash-received':'bank-confirmed');assert.equal(require('../js/accounting').ledger(h.list('sales').map(r=>r.payload),[pay]).sales[0].outstanding,0);
- assert(e.googleCreatePending);assert(e.googlePatchPending);assert.equal(e.date,'2026-10-23');assert.equal(e.status,'領収済');assert.match(e.title,/益田工房東京.*1,000.*領収済/);
+ assert(e.googleCreatePending);assert(e.googlePatchPending);assert.equal(e.date,'2026-10-23');assert.equal(e.status,'領収済');assert.match(e.title,/サンプル工房東京.*1,000.*領収済/);
  assert.equal(C.canonical(h.list('documents')[0].payload.snapshot),original);
  const frozen=JSON.stringify([...h.rows]);for(let i=0;i<3;i++)await repair(h);assert.equal(JSON.stringify([...h.rows]),frozen);
  // A new operation ID, like another login, still makes no writes.

@@ -58,7 +58,7 @@ const money=n=>n.toLocaleString('ja-JP'),A_key=v=>require('../js/accounting.js')
   await page.waitForFunction(id=>{const s=bizState.sales.find(x=>x.id===id);return s&&bizOutstanding(s)===0;},on.id);
   // ---------- 3 支出CSV and 銀行出金
   await page.evaluate(()=>bizSwitchPage('expenses'));await page.getByRole('button',{name:'CSVインポート'}).click();
-  await page.locator('#expenseFile').setInputFiles({name:'e.csv',mimeType:'text/csv',buffer:Buffer.from('日付,科目,支払方法,金額,取引先,内容・備考\n2026-11-02,旅費交通費,現金,800,タイムズ新小岩,駐車場\n2026-11-08,ガソリン,現金,4800,出光葛飾,ガソリン\n')});
+  await page.locator('#expenseFile').setInputFiles({name:'e.csv',mimeType:'text/csv',buffer:Buffer.from('日付,科目,支払方法,金額,取引先,内容・備考\n2026-11-02,旅費交通費,現金,800,タイムズテスト町,駐車場\n2026-11-08,ガソリン,現金,4800,出光葛飾,ガソリン\n')});
   await page.locator('#ddPark_expenseCsv').getByRole('button',{name:'取込前確認'}).click();await page.waitForFunction(()=>document.querySelectorAll('#expenseImportRows tbody tr').length===2);
   await page.locator('#expenseImportRows [data-expense-cat="3"]').selectOption('車両費');await page.waitForFunction(()=>/エラー 0件/.test(document.getElementById('expenseImportPreview').textContent));
   await page.locator('#expenseImportCommit').click();await page.waitForFunction(()=>/^2件を同期キューに保存しました/.test(document.getElementById('expenseImportPreview').textContent));await h.drain(page);
@@ -74,7 +74,7 @@ const money=n=>n.toLocaleString('ja-JP'),A_key=v=>require('../js/accounting.js')
   const calSale=async(date,title,amount)=>{await page.evaluate(()=>bizSwitchPage('calendar'));await page.locator('#pageCalendar button',{hasText:'＋ 本地予定'}).first().click();
    await page.locator('#ddLeDate').fill(date);await page.locator('#ddLeTitle').fill(title);await page.locator('#ddLeSaleOn').check();await page.locator('#ddLsContent').fill('クロス張替');await page.locator('#ddLsAmount').fill(String(amount));await page.locator('#ddLsMethod').selectOption('銀行振込');
    await page.locator('#ddLeSave').click();await page.waitForFunction(()=>!document.getElementById('ddLocalEvent').open);await h.drain(page);};
-  await calSale('2026-11-25','片平様 クロス張替',80000);
+  await calSale('2026-11-25','丁村様 クロス張替',80000);
   const sa=(await sales()).find(s=>s.amount===80000&&!s.deletedAt);assert.ok(sa,'売上 80,000');await page.waitForFunction(id=>bizState.sales.some(s=>s.id===id),sa.id);
   const KANA='振込 ｶﾀﾋﾗ ｸﾙﾐ';
   await importBank(`取引日,摘要,入金,出金,残高\n2026-11-26,${KANA},80000,,1180000\n2026-11-27,${KANA},12345,,1192345\n`);

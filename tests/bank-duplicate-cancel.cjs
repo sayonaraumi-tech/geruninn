@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const A=require('../js/accounting'),AD=require('../js/accounting-domain'),C=require('../js/cloud-core');
 const digest=async x=>crypto.createHash('sha256').update(C.canonical(C.normalizeDates(Object.fromEntries(Object.entries(x).map(([n,rs])=>[n,rs.slice().sort((a,b)=>a.id.localeCompare(b.id))]))))).digest('hex');
-const b={bankTxnId:'duplicate',bankAccount:'メイン口座',bankTransactionDate:'2026-10-31',description:'ダイナスト',incoming:1594900,outgoing:0,amount:1594900,balance:2000000,status:'未照合',deletedAt:null};
+const b={bankTxnId:'duplicate',bankAccount:'メイン口座',bankTransactionDate:'2026-10-31',description:'サンプルカイシャ',incoming:1594900,outgoing:0,amount:1594900,balance:2000000,status:'未照合',deletedAt:null};
 function setup(){
  const rows={bankTransactions:[{id:'duplicate',revision:1,payload:{...b}},{id:'keeper',revision:1,payload:{...b,bankTxnId:'keeper',bankAccount:'GMO あおぞら'}}],settings:[{id:'alias',revision:1,payload:{type:'bankAccountAlias',key:'メイン口座',canonical:'gmo あおぞら',enabled:true,reviewedBy:'admin'}}],payments:[],sales:[],expenses:[],documents:[],cashLedger:[]};
  const writes=[];

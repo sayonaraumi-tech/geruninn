@@ -4,7 +4,7 @@ Review base: `a47e42783fe6d8d5c16cdc27427c4eeb323e8ea8`. Review only; no merge o
 
 ## Reported Masuda event
 
-2026-10-23 / （株）益田工房東京 / クロス張替 / ¥79,500 is reproduced in isolated tests. One `売上` row plus one `入金` row is correct when both refer to the same sale: HOME sales = ¥79,500, receipts = ¥79,500, outstanding = ¥0. The sale ledger row has incoming=0; the payment row has incoming=¥79,500. These are separate measures, not ¥159,000 of revenue or receipts.
+2026-10-23 / （株）サンプル工房東京 / クロス張替 / ¥79,500 is reproduced in isolated tests. One `売上` row plus one `入金` row is correct when both refer to the same sale: HOME sales = ¥79,500, receipts = ¥79,500, outstanding = ¥0. The sale ledger row has incoming=0; the payment row has incoming=¥79,500. These are separate measures, not ¥159,000 of revenue or receipts.
 
 This does not certify the actual production records. The screenshot supplies neither sale/payment IDs nor the complete relationship graph. Existing disconnected duplicates cannot safely be inferred from date, customer and amount alone.
 

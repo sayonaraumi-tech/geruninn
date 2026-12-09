@@ -17,14 +17,14 @@ const expense={expenseDate:'2026-10-25',category:'消耗品費',paymentMethod:'�
 const data=h=>Object.fromEntries(['sales','payments','expenses','bankTransactions'].map(n=>[n,h.list(n).map(r=>({...r.payload,id:r.id}))]));
 async function seed(h,s){await h.execute({type:'migrateRecord',collection:'sales',id:s.id,payload:s});}
 test('Dynast September invoice is recommended on October 31 using linked due date without writes',()=>{
- const b=bank('dynast',{bankTransactionDate:'2026-10-31',description:'ダイナスト（ド',incoming:1594900,amount:1594900});
+ const b=bank('dynast',{bankTransactionDate:'2026-10-31',description:'サンプルカイシャ（ド',incoming:1594900,amount:1594900});
  const d={id:'dynast-doc',docType:'invoice',confirmed:true,status:'active',saleId:'dynast-sale',amount:1594900,snapshot:{invoiceNo:'20260930-001',invoiceDate:'2026-09-30',dueDate:'2026-10-30',customerName:'dynast合同会社'}};
  const s=sale('dynast-sale',{salesDate:'2026-09-30',invoiceDate:'2026-09-30',customer:'dynast合同会社',amount:1594900,documentId:d.id});
  const data={sales:[s],documents:[d],payments:[]},before=JSON.stringify(data),c=A.suggestions(b,data);assert.equal(c.length,1);assert.equal(c[0].id,s.id);assert.equal(c[0].invoiceNo,'20260930-001');assert(c[0].reasons.includes('日付・支払期限7日以内'));assert.equal(JSON.stringify(data),before);
  assert.equal(A.suggestions(b,{...data,sales:[{...s,paymentMethod:'現金',sourceType:'calendar-cash'}]}).length,0);
  assert.equal(A.suggestions(b,{documents:[d]})[0].blocked,true);
  assert.equal(A.suggestions(b,{...data,documents:[{...d,status:'void'}],sales:[{...s,status:'void'}]}).length,0);
- assert(A.nameMatch('ﾀﾞｲﾅｽﾄ(ﾄﾞ','ダイナスト合同会社'));assert(!A.nameMatch('A','A'));
+ assert(A.nameMatch('ｻﾝﾌﾟﾙｶｲｼｬ(ﾄﾞ','サンプルカイシャ合同会社'));assert(!A.nameMatch('A','A'));
 });
 test('confirmed receipt payment remains a candidate at zero outstanding and is reused',async()=>{
  const h=await harness();await seed(h,sale());await h.execute({type:'payment',paymentId:'receipt-payment',saleId:'sale',amount:79500,paymentDate:'2026-10-24',method:'銀行振込',manualConfirmed:true});

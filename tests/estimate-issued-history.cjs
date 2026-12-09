@@ -16,7 +16,7 @@ test('legacy exact document-to-sale-to-estimate references work without name/amo
  assert.equal(estimateInvoices(estimate,[doc],[{id:'s',sourceId:'invoice',estimateId:estimate}]).length,1);
  assert.equal(estimateInvoices(estimate,[{...doc,saleId:'s'}],[{id:'s',estimateId:estimate}]).length,1);
  assert.equal(estimateInvoices(estimate,[{...doc,snapshot:{estimateId:estimate}}]).length,1);
- for(const sale of [{id:'s',customer:'琢居株式会社',amount:112376},{id:'s',estimateId:'other',documentId:'invoice'},{id:'s',estimateId:estimate,documentId:'other'}])assert.equal(estimateInvoices(estimate,[doc],[sale]).length,0);
+ for(const sale of [{id:'s',customer:'甲野株式会社',amount:112376},{id:'s',estimateId:'other',documentId:'invoice'},{id:'s',estimateId:estimate,documentId:'other'}])assert.equal(estimateInvoices(estimate,[doc],[sale]).length,0);
 });
 test('same amount, shared project/calendar and conflicting references cannot hide another job',()=>{
  assert.equal(estimateInvoices('other',[invoice]).length,0);
