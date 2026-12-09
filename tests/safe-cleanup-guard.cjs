@@ -78,3 +78,8 @@ test('A-07: the 印影 image is embedded once and the 領収書 bottom seal copi
  assert.match(html,/document\.getElementById\('sealBottom'\)\.src = document\.getElementById\('sealMid'\)\.getAttribute\('src'\);/);
  assert(html.indexOf('id="sealBottom"')<html.indexOf("getElementById('sealBottom')"),'copy runs after the element is parsed');
 });
+test('B8: removed CSS was fully overridden; the overriding rules that make the removal safe are still present',()=>{
+ for(const gone of ['#pageDashboard .home-secondary .biz-card{gap:8px}','body.dd .biz-sync,body.dd .biz-user{color:var(--dd-mut)}','body.dd #ddRecentSales{margin-top:13px}','body.dd #ddCalendar,body.dd #ddCompanyInfo{grid-template-columns:1fr}','top:72px;bottom:0;'])assert(!html.includes(gone),gone);
+ for(const keep of ['body.dd #bizNav{bottom:118px}','body.dd .biz-sync,body.dd .biz-user{position:fixed;','color:var(--dd-side-mut)}','body.dd #ddRecentSales{margin-top:12px}','body.dd #ddCompanyInfo{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);'])assert(html.includes(keep),keep);
+ assert.match(html,/#pageDashboard \.home-secondary \.biz-card\{[^}]*gap/,'a later home-secondary card gap rule still applies');
+});

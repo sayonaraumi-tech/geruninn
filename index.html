@@ -938,7 +938,7 @@ body{padding-top:72px}
 #homeLedger .home-status{display:inline-block;border-radius:12px;background:#edf7f2;color:#367c65;padding:4px 7px;font-size:11px}
 #homeLedger .home-status.pending{background:#fff6df;color:#8a5a00}
 #pageBank form label{display:block;margin:8px 0}#pageBank form input:not([type=checkbox]),#pageBank form select{display:block;width:100%;padding:8px;border:1px solid var(--biz-border);border-radius:8px}#pageBank .bank-order{padding:6px;background:#fff;border-radius:6px}
-@media(max-width:600px){#pageDashboard .biz-card{padding:14px}#pageDashboard .biz-card:after{display:none}#pageDashboard .biz-kpi{font-size:21px}#pageDashboard .home-secondary .biz-kpi{font-size:20px}#pageDashboard .home-secondary .biz-card{gap:8px}}
+@media(max-width:600px){#pageDashboard .biz-card{padding:14px}#pageDashboard .biz-card:after{display:none}#pageDashboard .biz-kpi{font-size:21px}#pageDashboard .home-secondary .biz-kpi{font-size:20px}}
 #pageDashboard .home-secondary{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
 #pageDashboard .home-secondary .biz-card{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 #pageDashboard .home-secondary h3{margin:0;white-space:nowrap}
@@ -1047,7 +1047,7 @@ body.dd .dd-hide{display:none!important}
 body.dd .biz-topbar{left:var(--dd-side-w);height:var(--dd-top-h);background:var(--dd-panel);color:var(--dd-fg);border-bottom:1px solid var(--dd-line);box-shadow:none;padding:0 23px;gap:12px}
 body.dd .biz-brand{position:fixed;left:0;top:0;width:var(--dd-side-w);height:72px;padding:22px 21px 0;background:var(--dd-side);color:var(--dd-side-fg);font-size:18px;letter-spacing:.01em;border-right:1px solid var(--dd-line);z-index:1}
 body.dd .biz-brand small{color:var(--dd-side-mut);letter-spacing:.02em;font-weight:400;margin-top:5px}
-body.dd #bizNav{position:fixed;left:0;top:72px;bottom:0;width:var(--dd-side-w);display:grid;align-content:start;gap:4px;padding:4px 11px 17px;background:var(--dd-side);border-right:1px solid var(--dd-line);overflow-y:auto;flex:none}
+body.dd #bizNav{position:fixed;left:0;top:72px;width:var(--dd-side-w);display:grid;align-content:start;gap:4px;padding:4px 11px 17px;background:var(--dd-side);border-right:1px solid var(--dd-line);overflow-y:auto;flex:none}
 body.dd #bizNav button{display:block;width:100%;text-align:left;padding:11px;border-radius:5px;color:var(--dd-side-mut);font-weight:600;font-size:13px;background:none}
 body.dd #bizNav button[hidden]{display:none}
 body.dd #bizNav button.active{background:var(--dd-side-active);color:var(--dd-nav-active)}
@@ -1056,7 +1056,6 @@ body.dd #ddCrumb{flex:1;font-size:12px;color:var(--dd-fg);font-weight:600;white-
 body.dd #ddThemes{display:flex!important;gap:5px}
 body.dd #ddThemes button{border:1px solid var(--dd-line);background:var(--dd-panel);color:var(--dd-fg);border-radius:7px;padding:7px 10px;font:inherit;font-size:11px;cursor:pointer;transition:background .15s,border-color .15s}
 body.dd #ddThemes button.on{background:var(--dd-selected);border-color:var(--dd-acc);color:var(--dd-acc);font-weight:750}
-body.dd .biz-sync,body.dd .biz-user{color:var(--dd-mut)}
 body.dd #bizCloudAccountButton{background:var(--dd-panel);color:var(--dd-fg);border:1px solid var(--dd-line);border-radius:5px}
 /* page frame and header */
 body.dd .biz-page,body.dd #pageEstimates{max-width:1650px;margin:0 auto;padding:0 20px 40px}
@@ -1192,7 +1191,7 @@ body.dd #ddChohyoHead h1{font-size:20px;font-weight:750;color:var(--dd-fg)}
  body.dd #pageChohyo.editor{grid-template-columns:minmax(0,1fr)}
  body.dd #pageChohyo.editor>#previewArea,body.dd #pageChohyo.editor>#ddPreviewPlaceholder{grid-column:1;grid-row:auto;position:static;max-height:950px}
  body.dd #previewArea .invoice{zoom:.86}
- body.dd #ddHomeAnalytics,body.dd #ddCalendar,body.dd #ddCompanyInfo{grid-template-columns:1fr}
+ body.dd #ddHomeAnalytics,body.dd #ddCalendar{grid-template-columns:1fr}
 }
 /* home: monthly balance (primary = existing 収支差額) and recent sales */
 body.dd .balance-primary{margin-top:15px;border:1px solid var(--dd-acc);background:var(--dd-selected);border-radius:7px;padding:12px}
@@ -1203,7 +1202,6 @@ body.dd .balance-primary small{display:block;margin-top:8px;font-size:11px;color
 body.dd .balance-primary small b{color:var(--dd-fg);margin-left:4px}
 body.dd .legend-sw.income{background:var(--dd-side-active)}
 body.dd .balance-row.income i{background:color-mix(in srgb,var(--dd-acc) 55%,var(--dd-panel))}
-body.dd #ddRecentSales{margin-top:13px}
 body.dd .dd-panel>h3{justify-content:space-between}
 /* metric cards on 売上・支出・銀行 */
 body.dd #ddSalesMetrics,body.dd #ddExpenseMetrics,body.dd #ddBankMetrics{display:grid!important;margin:0 0 13px}
