@@ -1,28 +1,33 @@
 // 発行元情報 in cloud mode: real browser UI + Firestore emulator + repo rules. Fake values only.
-// Admin saves through 設定 -> settings/companyProfile; another admin device prints it; a STAFF session loads and prints it.
+// Admin saves through 設定 -> settings/companyProfile (seal, contact, bank, email); another admin device and a STAFF session load and print it.
 const {start,assert}=require('./emulator-ui-harness.cjs');
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
 const SEAL='data:image/png;base64,'+PNG.toString('base64');
-const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').textContent,address:document.getElementById('dCoAddress').textContent,seal:document.getElementById('sealMid').getAttribute('src'),warn:document.getElementById('companyProfileWarning').hidden}));
+const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').textContent,address:document.getElementById('dCoAddress').textContent,seal:document.getElementById('sealMid').getAttribute('src'),email:document.getElementById('dCoEmail').textContent,bank:[...document.querySelectorAll('#leftCard .bank-row')].map(x=>x.textContent).join('|'),warn:document.getElementById('companyProfileWarning').hidden}));
 (async()=>{const h=await start();try{
  const admin=await h.login(1440);
- let v=await view(admin);assert.deepEqual(v,{phone:'',address:'',seal:null,warn:false});
+ let v=await view(admin);assert.deepEqual(v,{phone:'',address:'',seal:null,email:'',bank:'銀行：|支店：|口座番号：|口座名義：',warn:false});
  await admin.evaluate(()=>bizSwitchPage('settings'));
  await admin.fill('#coPostal','000-0000');await admin.fill('#coAddress','東京都テスト区サンプル1-2-3');await admin.fill('#coPhone','00-0000-0000');
+ await admin.fill('#coEmail','info@example.com');await admin.fill('#coBankName','テスト銀行');await admin.fill('#coBankBranch','本店営業部');await admin.fill('#coBankNumber','0000000');await admin.fill('#coBankHolder','テスト株式会社');
  await admin.setInputFiles('#coSeal',{name:'seal.png',mimeType:'image/png',buffer:PNG});await admin.waitForFunction(()=>document.getElementById('coSealPreview').getAttribute('src'));
  await admin.locator('#companyProfileSection button.primary').click();await h.drain(admin);
  const rows=(await h.records(admin,'settings')).filter(r=>r.id==='companyProfile');
- assert.equal(rows.length,1);assert.deepEqual({...rows[0],id:undefined},{id:undefined,type:'companyProfile',postalCode:'000-0000',address:'東京都テスト区サンプル1-2-3',phone:'00-0000-0000',sealImage:SEAL});
+ assert.equal(rows.length,1);assert.deepEqual({...rows[0],id:undefined},{id:undefined,type:'companyProfile',postalCode:'000-0000',address:'東京都テスト区サンプル1-2-3',phone:'00-0000-0000',sealImage:SEAL,bankName:'テスト銀行',bankBranch:'本店営業部',bankAccountType:'',bankAccountNumber:'0000000',bankAccountHolder:'テスト株式会社',email:'info@example.com'});
  await admin.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'));
- v=await view(admin);assert.deepEqual(v,{phone:'TEL：00-0000-0000',address:'東京都テスト区サンプル1-2-3',seal:SEAL,warn:true});
+ const FULL={phone:'TEL：00-0000-0000',address:'東京都テスト区サンプル1-2-3',seal:SEAL,email:'MAIL：info@example.com',bank:'銀行：テスト銀行|支店：本店営業部|口座番号：0000000|口座名義：テスト株式会社',warn:true};
+ v=await view(admin);assert.deepEqual(v,FULL);
  assert.equal(await admin.evaluate(()=>localStorage.getItem('tsukinowa_company_profile_v1')),null,'cloud mode does not copy the profile into the local-mode key');
  // a second admin device receives it from Firestore
  const other=await h.login(390);await other.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'),null,{timeout:30000});
- assert.deepEqual(await view(other),{phone:'TEL：00-0000-0000',address:'東京都テスト区サンプル1-2-3',seal:SEAL,warn:true});
- // staff: rules allow reading (only) this document -> staff-made 帳票 carry the seal and contact lines too
+ assert.deepEqual(await view(other),FULL);
+ // staff: rules allow reading (only) this document -> staff-made 帳票 carry the seal, contact and bank info too
  const staff=await h.login(1440,{role:'staff'});await staff.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'),null,{timeout:30000});
- assert.deepEqual(await view(staff),{phone:'TEL：00-0000-0000',address:'東京都テスト区サンプル1-2-3',seal:SEAL,warn:true});
+ assert.deepEqual(await view(staff),FULL);
+ await staff.evaluate(()=>{bizSwitchPage('chohyo');setDocType('invoice');recalc();});assert.deepEqual(await view(staff),FULL);
  assert.equal(await staff.evaluate(()=>TsukinowaBusinessUI.getClient().getState().role),'staff');
+ assert.equal(await staff.locator('#companyProfileWarning').isVisible(),false);
+ // staff still cannot write it (command refused / rules) and cannot list settings
  const denied=await staff.evaluate(async()=>{try{await TsukinowaBusinessUI.getClient().listRecords('settings');return 'listed';}catch(e){return 'denied';}});assert.equal(denied,'denied');
  assert.deepEqual(h.errors,[]);console.log('PASS company profile cloud: admin save via 設定, second admin device prints it, staff loads it too');
 }finally{await h.stop();}})().catch(e=>{console.error(e);process.exit(1);});

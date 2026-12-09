@@ -27,7 +27,9 @@ async function handle(cmd,context){
  }
  if(cmd.type==='saveCompanyProfile'){
   const p=cmd.profile||{},text=(v,max,label)=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw Error(label+'を確認してください。');return v.trim();};
-  const payload={type:'companyProfile',postalCode:text(p.postalCode,8,'郵便番号'),address:text(p.address,120,'所在地'),phone:text(p.phone,20,'電話番号'),sealImage:text(p.sealImage,400000,'印影画像')};
+  const opt=(v,max,label,re)=>{if(v==null||v==='')return '';if(typeof v!=='string'||v.trim().length>max||(re&&!re.test(v.trim())))throw Error(label+'を確認してください。');return v.trim();};
+  const payload={type:'companyProfile',postalCode:text(p.postalCode,8,'郵便番号'),address:text(p.address,120,'所在地'),phone:text(p.phone,20,'電話番号'),sealImage:text(p.sealImage,400000,'印影画像'),
+   bankName:opt(p.bankName,40,'銀行名'),bankBranch:opt(p.bankBranch,40,'支店名'),bankAccountType:opt(p.bankAccountType,10,'口座種別'),bankAccountNumber:opt(p.bankAccountNumber,15,'口座番号',/^[0-9 -]{4,15}$/),bankAccountHolder:opt(p.bankAccountHolder,60,'口座名義'),email:opt(p.email,100,'メールアドレス',/^[^\s@]+@[^\s@]+\.[^\s@]+$/)};
   if(!/^\d{3}-?\d{4}$/.test(payload.postalCode))throw Error('郵便番号を確認してください。');if(!/^[0-9+()\- ]{6,20}$/.test(payload.phone))throw Error('電話番号を確認してください。');
   if(!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(payload.sealImage))throw Error('印影画像を確認してください。');
   const old=await read('settings','companyProfile');if(old&&old.payload.type!=='companyProfile')throw Error('設定が一致しません。');

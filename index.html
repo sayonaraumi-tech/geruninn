@@ -1690,13 +1690,19 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
  <div class="biz-title"><div><h1><span class="dd-only">設定</span><span class="dd-hide">Google Calendar API 接続設定</span></h1><div class="biz-muted"><span class="dd-hide">Google Calendar API は接続済みです。日程の取得と、帳票確定後の元イベントへの反映を行います。</span><span class="dd-only">Google カレンダー連携と各種 CSV 取込</span></div></div></div>
  <div id="companyProfileSection" class="biz-section">
   <div class="biz-section-head"><h2>発行元情報（帳票に印字）</h2><div class="biz-badge warn" data-company-profile-missing hidden>未登録</div></div>
-  <p class="biz-alert" data-company-profile-missing hidden>印影・郵便番号・所在地・電話番号が未登録です。登録するまで帳票PDFは印影なし・空欄で作成されます。</p>
+  <p class="biz-alert" data-company-profile-missing hidden>印影・郵便番号・所在地・電話番号・振込先・メールのいずれかが未登録です。登録するまで、未登録の項目は帳票PDFで空欄（印影は非表示）になります。</p>
   <p class="biz-muted">公開コードには含めず、クラウドでは管理者だけが読める設定（settings/companyProfile）に、端末内モードではこの端末に保存します。</p>
   <div class="biz-form-grid">
    <div class="biz-field"><label for="coPostal">郵便番号</label><input id="coPostal" inputmode="numeric" placeholder="000-0000" autocomplete="off"></div>
    <div class="biz-field span2"><label for="coAddress">所在地</label><input id="coAddress" placeholder="都道府県・市区町村・番地" autocomplete="off"></div>
    <div class="biz-field"><label for="coPhone">電話番号</label><input id="coPhone" inputmode="tel" placeholder="000-0000-0000" autocomplete="off"></div>
    <div class="biz-field"><label for="coSeal">印影画像（PNG/JPEG・300KBまで）</label><input type="file" id="coSeal" accept="image/png,image/jpeg"></div>
+   <div class="biz-field"><label for="coEmail">メールアドレス</label><input id="coEmail" type="email" inputmode="email" placeholder="info@example.com" autocomplete="off"></div>
+   <div class="biz-field"><label for="coBankName">銀行名</label><input id="coBankName" maxlength="40" autocomplete="off"></div>
+   <div class="biz-field"><label for="coBankBranch">支店名</label><input id="coBankBranch" maxlength="40" autocomplete="off"></div>
+   <div class="biz-field"><label for="coBankType">口座種別（任意）</label><input id="coBankType" maxlength="10" placeholder="普通 / 当座" autocomplete="off"></div>
+   <div class="biz-field"><label for="coBankNumber">口座番号</label><input id="coBankNumber" inputmode="numeric" maxlength="15" autocomplete="off"></div>
+   <div class="biz-field span2"><label for="coBankHolder">口座名義</label><input id="coBankHolder" maxlength="60" autocomplete="off"></div>
    <div class="biz-field"><label>現在の印影</label><img id="coSealPreview" alt="印影" style="width:20mm;height:20mm;object-fit:contain;visibility:hidden"></div>
   </div>
   <div class="biz-actions"><button class="biz-btn primary" type="button" onclick="saveCompanyProfileForm()">発行元情報を保存</button></div>
@@ -1872,7 +1878,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
   <div class="editor-card">
     <button id="onodaRegenerate" class="biz-btn" type="button" hidden onclick="importOnodaFromCalendar({month:document.getElementById('invoiceDate').value.slice(0,7)||currentMonthKey()})">最新日程で月次再生成</button>
     <button class="btn-preview" onclick="togglePreview()">👁 预览</button>
-    <div class="biz-alert" id="companyProfileWarning" data-company-profile-missing hidden role="status">⚠ 発行元情報（印影・郵便番号・所在地・電話）が未登録です。このままでは印影なし・空欄でPDFが作成されます。<a href="#" onclick="bizSwitchPage('settings');return false;">設定で登録</a></div>
+    <div class="biz-alert" id="companyProfileWarning" data-company-profile-missing hidden role="status">⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。<a href="#" onclick="bizSwitchPage('settings');return false;">設定で登録</a></div>
     <button class="btn-print" onclick="doPrint()">📄 PDFをダウンロード（保存）</button>
     <div id="estimateConvertWrap" style="display:none; margin-top:10px;">
       <button class="btn-download" type="button" onclick="requestEstimateInvoice()">見積書を請求書に変換</button>
@@ -1931,7 +1937,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
       <div class="contact-line" id="dCoPostal"></div>
       <div class="contact-line" id="dCoAddress"></div>
       <div class="contact-line" id="dCoPhone"></div>
-      <div class="contact-line">MAIL：geturinnkaisha@gmail.com</div>
+      <div class="contact-line" id="dCoEmail"></div>
     </div>
     <img class="seal-classic" id="sealMid" alt="seal" style="visibility:hidden">
   </div>
@@ -2011,13 +2017,7 @@ const DOC_CONFIGS = {
     showTadashi: false,
     leftCardType: 'bank',
     leftCard: {
-      label: 'お振込先 / REMIT TO',
-      rows: [
-        ['銀行', 'GMOあおぞらネット銀行'],
-        ['支店', '法人営業部'],
-        ['口座番号', '2218374'],
-        ['口座名義', '月輪合同会社 ゲツリン(ド']
-      ]
+      label: 'お振込先 / REMIT TO'   // 行は発行元情報 (companyBankRows) から
     }
   },
   estimate: {
@@ -2071,13 +2071,7 @@ const DOC_CONFIGS = {
     monthlyMode: true,        // 月度模式：不填充空行，允许多页
     leftCardType: 'bank',
     leftCard: {
-      label: 'お振込先 / REMIT TO',
-      rows: [
-        ['銀行', 'GMOあおぞらネット銀行'],
-        ['支店', '法人営業部'],
-        ['口座番号', '2218374'],
-        ['口座名義', '月輪合同会社 ゲツリン(ド']
-      ]
+      label: 'お振込先 / REMIT TO'   // 行は発行元情報 (companyBankRows) から
     }
   }
 };
@@ -2086,10 +2080,21 @@ const DOC_CONFIGS = {
 // Not in the public code: cloud mode reads companies/{c}/settings/companyProfile (admin-only by firestore.rules),
 // local mode reads this device's localStorage. Missing data → blank lines, no seal, and a visible warning.
 const COMPANY_PROFILE_LOCAL_KEY = 'tsukinowa_company_profile_v1';
-const COMPANY_PROFILE_FIELDS = ['postalCode','address','phone','sealImage'];
+const COMPANY_PROFILE_FIELDS = ['postalCode','address','phone','sealImage','bankName','bankBranch','bankAccountType','bankAccountNumber','bankAccountHolder','email'];
+const COMPANY_PROFILE_PRINT_FIELDS = ['bankName','bankBranch','bankAccountNumber','bankAccountHolder','email']; // 口座種別 is optional: printed only when set
+let companyProfileCardReady = false; // set once the template state (docType) exists
 function companyProfileValid(p) {
+  const t = k => String((p && p[k]) || '').trim();
   return !!p && typeof p === 'object' && /^\d{3}-?\d{4}$/.test(p.postalCode || '') && !!String(p.address || '').trim()
-    && /^[0-9+()\- ]{6,20}$/.test(p.phone || '') && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.sealImage || '');
+    && /^[0-9+()\- ]{6,20}$/.test(p.phone || '') && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.sealImage || '')
+    && t('bankName').length <= 40 && t('bankBranch').length <= 40 && t('bankAccountType').length <= 10 && t('bankAccountHolder').length <= 60
+    && (!t('bankAccountNumber') || /^[0-9 -]{4,15}$/.test(t('bankAccountNumber'))) && (!t('email') || (t('email').length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t('email'))));
+}
+// Everything a 帳票 prints is registered (used for the warning only; saving needs the core fields above).
+function companyProfileComplete(p) { return companyProfileValid(p) && COMPANY_PROFILE_PRINT_FIELDS.every(k => String(p[k] || '').trim()); }
+function companyBankRows() {
+  const p = loadCompanyProfile() || {}, v = k => String(p[k] || '').trim();
+  return [['銀行', v('bankName')], ['支店', v('bankBranch')], ...(v('bankAccountType') ? [['口座種別', v('bankAccountType')]] : []), ['口座番号', v('bankAccountNumber')], ['口座名義', v('bankAccountHolder')]];
 }
 function companyProfileCloud() { try { return !!window.TsukinowaBusinessUI?.isEnabled?.(); } catch (e) { bizWarn('company-profile-mode', e); return false; } }
 function loadCompanyProfile() {
@@ -2102,11 +2107,12 @@ function loadCompanyProfile() {
   catch (e) { bizWarn('company-profile-read', e); return null; }
 }
 function applyCompanyProfile() {
-  const p = loadCompanyProfile() || {}, ok = companyProfileValid(p);
+  const p = loadCompanyProfile() || {}, ok = companyProfileComplete(p);
   const set = (id, text) => { const el = document.getElementById(id); if (el && el.textContent !== text) el.textContent = text; };
   set('dCoPostal', p.postalCode ? '〒' + p.postalCode : '');
   set('dCoAddress', p.address || '');
   set('dCoPhone', p.phone ? 'TEL：' + p.phone : '');
+  set('dCoEmail', String(p.email || '').trim() ? 'MAIL：' + String(p.email).trim() : '');
   for (const id of ['sealMid', 'sealBottom']) {
     const img = document.getElementById(id); if (!img) continue;
     const src = /^data:image\/(png|jpeg);base64,/.test(p.sealImage || '') ? p.sealImage : '';
@@ -2115,19 +2121,21 @@ function applyCompanyProfile() {
   }
   for (const el of document.querySelectorAll('[data-company-profile-missing]')) el.hidden = ok;
   if (!document.getElementById('pageSettings')?.classList.contains('active') && typeof fillCompanyProfileForm === 'function') fillCompanyProfileForm();
+  if (companyProfileCardReady) renderLeftCard();
   return ok;
 }
 window.applyCompanyProfile = applyCompanyProfile;
 let companyProfileSealDraft = null;
 function fillCompanyProfileForm(previewOnly = false) {
   const p = loadCompanyProfile() || {}, v = (id, x) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = x || ''; };
-  if (!previewOnly) { v('coPostal', p.postalCode); v('coAddress', p.address); v('coPhone', p.phone); }
+  if (!previewOnly) { v('coPostal', p.postalCode); v('coAddress', p.address); v('coPhone', p.phone); v('coBankName', p.bankName); v('coBankBranch', p.bankBranch); v('coBankType', p.bankAccountType); v('coBankNumber', p.bankAccountNumber); v('coBankHolder', p.bankAccountHolder); v('coEmail', p.email); }
   const img = document.getElementById('coSealPreview'), src = companyProfileSealDraft || p.sealImage || '';
   if (img) { if (src) { img.src = src; img.style.visibility = ''; } else { img.removeAttribute('src'); img.style.visibility = 'hidden'; } }
 }
 function readCompanyProfileForm() {
   const val = id => (document.getElementById(id)?.value || '').trim(), old = loadCompanyProfile() || {};
-  return { postalCode: val('coPostal'), address: val('coAddress'), phone: val('coPhone'), sealImage: companyProfileSealDraft || old.sealImage || '' };
+  return { postalCode: val('coPostal'), address: val('coAddress'), phone: val('coPhone'), sealImage: companyProfileSealDraft || old.sealImage || '',
+    bankName: val('coBankName'), bankBranch: val('coBankBranch'), bankAccountType: val('coBankType'), bankAccountNumber: val('coBankNumber'), bankAccountHolder: val('coBankHolder'), email: val('coEmail') };
 }
 document.getElementById('coSeal')?.addEventListener('change', e => {
   const f = e.target.files?.[0]; if (!f) return;
@@ -2136,7 +2144,7 @@ document.getElementById('coSeal')?.addEventListener('change', e => {
 });
 async function saveCompanyProfileForm() {
   const p = readCompanyProfileForm();
-  if (!companyProfileValid(p)) return alert('郵便番号（000-0000）・所在地・電話番号・印影画像をすべて確認してください。');
+  if (!companyProfileValid(p)) return alert('郵便番号（000-0000）・所在地・電話番号・印影画像・振込先・メールの入力内容を確認してください。');
   if (companyProfileCloud()) {
     if (typeof window.accountingSaveCompanyProfile !== 'function') return alert('クラウド接続を確認してください。');
     if (!window.accountingSaveCompanyProfile(p)) return;
@@ -2152,6 +2160,7 @@ const COMPANY_INVOICE_REG_NO = 'T7040003023888';
 const INVOICE_REGISTRATION_START_DATE = '2026-10-01';
 let registrationSnapshotLocked = false;
 let docType = 'invoice';
+companyProfileCardReady = true;
 let items = [{ content: 'クロス張替', qty: 24.4, unit: 'm', unitAuto: true, price: 1300, taxable: true }];
 
 // 通常帳票（請求書・見積書・領収書）は小野田と完全に分離する。
@@ -2533,7 +2542,7 @@ function renderLeftCard(total) {
 
   if (cfg.leftCardType === 'bank' && cfg.leftCard) {
     // 振込先卡片（ラベルと内容を揃える）
-    const r = cfg.leftCard.rows || [];
+    const r = companyBankRows();
     const rowsHtml = r.map(function(row){
       return '<div class="bank-row"><span class="bank-label">' + escapeHtml(row[0]) + '</span><span class="bank-colon">：</span><span class="bank-value">' + escapeHtml(row[1]) + '</span></div>';
     }).join('');
@@ -4605,7 +4614,7 @@ function renderCompanyInfo(){
  const box=$('ddCompanyInfo');if(!box)return;
  const t=document.querySelector('#previewArea .invoice'),text=sel=>t?.querySelector(sel)?.textContent.trim()||'';
  const contact=[...(t?.querySelectorAll('.contact-info-right .contact-line')||[])].map(x=>x.textContent.trim());
- const bank=(typeof DOC_CONFIGS!=='undefined'&&DOC_CONFIGS.invoice?.leftCard?.rows)||[];
+ const bank=typeof companyBankRows==='function'?companyBankRows():[];
  const rows=[['会社名',text('.brand-jp-big')],['英文名',text('.brand-en-classic')],['登録番号',typeof COMPANY_INVOICE_REG_NO!=='undefined'?COMPANY_INVOICE_REG_NO:''],['所在地',contact.filter(x=>!/^(TEL|MAIL)/.test(x)).join(' ')],['連絡先',contact.filter(x=>/^(TEL|MAIL)/.test(x)).join(' / ')],['お振込先',bank.map(([k,v])=>k+' '+v).join(' / ')],['会計年度','10月1日〜翌年9月30日']];
  const item=([k,v])=>'<div><label>'+esc(k)+'</label><input readonly tabindex="-1" value="'+esc(v||'—')+'"></div>';
  const wide=([k,v])=>'<div class="full"><label>'+esc(k)+'</label><input readonly tabindex="-1" value="'+esc(v||'—')+'"></div>';

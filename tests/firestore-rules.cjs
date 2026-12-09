@@ -810,7 +810,8 @@ test('hostile direct finance writes require coupled audit and correct tenant ide
 
 // 発行元情報 (印影・郵便番号・所在地・電話) are kept out of the public code in settings/companyProfile. Fake values only.
 const FAKE_SEAL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const fakeProfile={postalCode:'000-0000',address:'東京都テスト区サンプル1-2-3',phone:'00-0000-0000',sealImage:FAKE_SEAL};
+const fakeBank={bankName:'テスト銀行',bankBranch:'本店営業部',bankAccountType:'',bankAccountNumber:'0000000',bankAccountHolder:'テスト株式会社',email:'info@example.com'};
+const fakeProfile={postalCode:'000-0000',address:'東京都テスト区サンプル1-2-3',phone:'00-0000-0000',sealImage:FAKE_SEAL,...fakeBank};
 test('company profile: admin writes; every member reads; staff write, non-member read and other settings reads denied',async()=>{
  const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin),s=createService(staff);
  await exec(a,{type:'saveCompanyProfile',profile:fakeProfile});
@@ -830,6 +831,10 @@ test('company profile: admin writes; every member reads; staff write, non-member
  await assertFails(getDoc(ref(env.unauthenticatedContext().firestore(),'settings','companyProfile')));
  await assertFails(getDoc(ref(db('admin','other'),'settings','companyProfile')));
  await assert.rejects(exec(s,{type:'saveCompanyProfile',profile:{...fakeProfile,phone:'11-1111-1111'}}));
+ await assert.rejects(exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,email:'not-an-email'}}));
+ await assert.rejects(exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,bankAccountNumber:'12ab'}}));
+ await exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,bankAccountType:'普通'}});assert.equal((await admin.listRecords('settings')).find(r=>r.id==='companyProfile').payload.bankAccountType,'普通');
+ await exec(a,{type:'saveCompanyProfile',profile:{postalCode:'000-0000',address:'東京都テスト区サンプル1-2-3',phone:'00-0000-0000',sealImage:FAKE_SEAL}});assert.equal((await admin.listRecords('settings')).find(r=>r.id==='companyProfile').payload.email,'','optional fields default to empty');await exec(a,{type:'saveCompanyProfile',profile:fakeProfile});
  await exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,phone:'99-9999-9999'}});
  assert.equal((await admin.listRecords('settings')).find(r=>r.id==='companyProfile').payload.phone,'99-9999-9999');
  await assert.rejects(exec(a,{type:'saveCompanyProfile',profile:{...fakeProfile,sealImage:'https://example.com/seal.png'}}));
@@ -843,6 +848,12 @@ test('company profile: rules reject extra fields, bad seal and companyProfile ty
   if(p.endsWith('/settings/companyProfile'))return {...v,payload:{...v.payload,address:'東京都テスト区別住所9'}};
   if(p.includes('/auditLogs/')&&v.entityId==='companyProfile')return {...v,after:{...v.after,address:'東京都テスト区別住所9'}};return v;});
  await exec(createService(control),{type:'saveCompanyProfile',profile:fakeProfile});await env.clearFirestore();
+ for(const [k,v] of [['email','a b@example.com'],['bankAccountNumber','12ab'],['bankName','x'.repeat(41)],['bankAccountHolder',5],['unknownBankField','x']]){
+  const bad=await clientFor('admin',(p,x)=>{
+   if(p.endsWith('/settings/companyProfile'))return {...x,payload:{...x.payload,[k]:v}};
+   if(p.includes('/auditLogs/')&&x.entityId==='companyProfile')return {...x,after:{...x.after,[k]:v}};return x;});
+  await assert.rejects(exec(createService(bad),{type:'saveCompanyProfile',profile:fakeProfile}),undefined,'rules reject '+k);
+ }
  const seal='data:image/svg+xml;base64,PHN2Zy8+';
  const svg=await clientFor('admin',(p,v)=>{
   if(p.endsWith('/settings/companyProfile'))return {...v,payload:{...v.payload,sealImage:seal}};

@@ -201,11 +201,15 @@ service cloud.firestore {
   function companyProfileGuard(n,id) {
    let p=request.resource.data.payload;
    return n!='settings' || ((id=='companyProfile')==(p.get('type','')=='companyProfile')
-    && (id!='companyProfile' || (p.keys().hasOnly(['type','postalCode','address','phone','sealImage'])
+    && (id!='companyProfile' || (p.keys().hasOnly(['type','postalCode','address','phone','sealImage','bankName','bankBranch','bankAccountType','bankAccountNumber','bankAccountHolder','email'])
      && p.postalCode is string && p.postalCode.matches('^[0-9]{3}-?[0-9]{4}$')
      && p.address is string && p.address.size()>0 && p.address.size()<=120
      && p.phone is string && p.phone.matches('^[0-9+() -]{6,20}$')
-     && p.sealImage is string && p.sealImage.size()<=400000 && p.sealImage.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$'))));
+     && p.sealImage is string && p.sealImage.size()<=400000 && p.sealImage.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$')
+     && p.get('bankName','') is string && p.get('bankName','').size()<=40 && p.get('bankBranch','') is string && p.get('bankBranch','').size()<=40
+     && p.get('bankAccountType','') is string && p.get('bankAccountType','').size()<=10 && p.get('bankAccountHolder','') is string && p.get('bankAccountHolder','').size()<=60
+     && p.get('bankAccountNumber','') is string && (p.get('bankAccountNumber','')=='' || p.get('bankAccountNumber','').matches('^[0-9 -]{4,15}$'))
+     && p.get('email','') is string && (p.get('email','')=='' || (p.get('email','').size()<=100 && p.get('email','').matches('^[^ @]+@[^ @]+[.][^ @]+$'))))));
   }
   function staffWrite(c,n,id) {
    let p=request.resource.data.payload;

@@ -31,7 +31,7 @@ function createSheet(n){
  const table=document.createElement('table');table.className='items-classic';table.style.cssText='margin:16px 0;width:100%';const body=table.createTBody();
  for(const [label,value] of [['原請求書No.',n.invoiceNo],['対象',n.target],['原請求額',fmtNum(n.invoiceAmount)+'円'],['累計入金額',fmtNum(n.paidAmount)+'円'],['未入金残高',fmtNum(n.outstandingAmount)+'円'], [n.period+'請求額',fmtNum(n.invoiceAmount)+'円'],['ご入金額','▲'+fmtNum(n.paidAmount)+'円'],['未入金残高',fmtNum(n.outstandingAmount)+'円']]){const row=body.insertRow();text(row,'th',label);text(row,'td',value).style.textAlign='right';}
  sheet.append(table);
- const cards=document.createElement('div');cards.className='bottom-cards';const bank=document.createElement('div');bank.className='bank-card-classic';text(bank,'div','お振込先').className='bank-header';for(const [k,v] of DOC_CONFIGS.invoice.leftCard.rows){const line=text(bank,'div',k+'：'+v);line.className='bank-row';}cards.append(bank);
+ const cards=document.createElement('div');cards.className='bottom-cards';const bank=document.createElement('div');bank.className='bank-card-classic';text(bank,'div','お振込先').className='bank-header';for(const [k,v] of companyBankRows()){const line=text(bank,'div',k+'：'+v);line.className='bank-row';}cards.append(bank);
  const notes=document.createElement('div');notes.className='remarks-card-classic';text(notes,'div','備考').className='remarks-label';text(notes,'div',n.note).className='remarks-text';cards.append(notes);sheet.append(cards);
  // Detached IDs must never interfere with the main document editor.
  for(const node of sheet.querySelectorAll('[id]'))node.removeAttribute('id');
