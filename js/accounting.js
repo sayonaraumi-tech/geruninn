@@ -276,7 +276,7 @@ function autoBankTarget(bank,data){
  return {targetType:'sale',targetId:s.id,paymentId:c.paymentId};
 }
 // Recorded transfers are evidence-only: invoice due dates and fuzzy suggestions are never used.
-const autoReconcileStart='2026-10-01';
+const autoReconcileStart=periodFilter({year:2026}).start;
 function bankReconcileKey(bank,rules=[]){
  const day=bank?.bankTransactionDate;
  if(!bank||!live(bank)||!day||day<autoReconcileStart||(!bank.incoming&&!bank.outgoing)||
