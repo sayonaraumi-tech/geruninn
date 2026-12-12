@@ -275,6 +275,62 @@ function autoBankTarget(bank,data){
  if(trusted.length!==1||trusted[0].customerKey!==classificationKey(s.customer))return null;
  return {targetType:'sale',targetId:s.id,paymentId:c.paymentId};
 }
+// Recorded transfers are evidence-only: invoice due dates and fuzzy suggestions are never used.
+const autoReconcileStart=periodFilter({year:2026}).start;
+function bankReconcileKey(bank,rules=[]){
+ const day=bank?.bankTransactionDate;
+ if(!bank||!live(bank)||!day||day<autoReconcileStart||(!bank.incoming&&!bank.outgoing)||
+    !isGmoAccountName(bankAccountKey(bank.bankAccount,rules))||!bankIdentity(bank,rules))return '';
+ return JSON.stringify([bankAccountKey(bank.bankAccount,rules),day,bank.incoming,bank.outgoing,classificationKey(bank.description)]);
+}
+function autoRecordedBankTarget(bank,data){
+ const key=bankReconcileKey(bank,data.settings);
+ if(!key||['照合済','除外'].includes(bank.status)||platformBank(bank)||bankSpecial(bank)||bankCashback(bank)||cardSettlement(bank)||knownSupplierAdvance(bank))return null;
+ const bankId=bank.id||bank.bankTxnId;
+ // Equal-value separate bank lines are not collapsed; strong legacy duplicates are reviewed manually too.
+ const rivals=(data.bankTransactions||[]).filter(b=>(b.id||b.bankTxnId)!==bankId&&
+   (bankReconcileKey(b,data.settings)===key||(bankIdentity(b,data.settings)===bankIdentity(bank,data.settings)&&live(b))));
+ if(rivals.length)return null;
+ if(bank.outgoing){
+  const name=classificationKey(bank.description);
+  const candidates=expenseMatch(bank,data).candidates;
+  if(candidates.length!==1)return null;
+  const matches=(data.expenses||[]).filter(e=>live(e)&&!e.bankTxnId&&bankExpense(e)&&
+    e.expenseDate===bank.bankTransactionDate&&e.amount===bank.outgoing&&name&&
+    [e.vendor,e.description].map(classificationKey).includes(name)&&
+    (!e.bankAccount||bankAccountKey(e.bankAccount,data.settings)===bankAccountKey(bank.bankAccount,data.settings)));
+  if(matches.length!==1||candidates[0].id!==(matches[0].expenseId||matches[0].id))return null;
+  return {targetType:'expense',targetId:candidates[0].id};
+ }
+ const name=classificationKey(bank.description);
+ const aliases=(data.settings||[]).filter(r=>r.type==='bankPartyAlias'&&live(r)&&r.enabled!==false&&r.key===name);
+ if(!name||aliases.length>1)return null;
+ const who=aliases[0]?.customerKey||name;
+ const pay=(data.payments||[]).filter(p=>live(p)&&p.amount===bank.incoming&&
+  (p.paymentDate||p.date)===bank.bankTransactionDate&&paymentChannel(p).channel==='銀行振込'&&
+  ['pending-bank','bank-confirmed'].includes(p.confirmation)&&!p.bankTxnId&&!p.bankId);
+ const sales=unique([...(data.sales||[]),...(data.receivables||[])]).filter(live);
+ const matches=[];
+ for(const p of pay){
+  const sale=sales.find(s=>s.id===p.saleId);
+  if(!sale||!(sale.paymentIds||[]).includes(p.id||p.paymentId)||classificationKey(sale.customer)!==who||
+     ((sale.salesDate||sale.saleDate||sale.invoiceDate||'')<autoReconcileStart)||
+     sale.accountingReviewRequired||sale.reviewRequired||sale.paymentMethod==='現金'||/代表者立替/.test(sale.paymentMethod||''))continue;
+  if(p.bankAccount&&bankAccountKey(p.bankAccount,data.settings)!==bankAccountKey(bank.bankAccount,data.settings))continue;
+  const doc=(data.documents||[]).some(d=>live(d)&&d.confirmed===true&&['invoice','onoda','receipt'].includes(d.docType)&&
+   ([p.documentId,sale.documentId].includes(d.id)||[d.saleId,d.receivableId,d.snapshot?.saleId].includes(sale.id)));
+  if(doc)matches.push({targetType:'sale',targetId:sale.id,paymentId:p.id||p.paymentId});
+ }
+ return matches.length===1?matches[0]:null;
+}
+// A row with no recorded candidate on the synced screen needs no extra query.
+// Candidate discovery here cannot match or write. The service re-reads the
+// candidate and the bank rows after the complete CSV is persisted.
+function recordedBankRecheckCandidates(records,data){
+ const scoped={...data,bankTransactions:[]},picked=new Map();
+ for(const b of records)if(autoRecordedBankTarget(b,scoped))picked.set(bankIdentity(b,data.settings),b);
+ return [...picked.values()];
+}
 const pendingBankCancellationEligible=p=>!!p&&live(p)&&p.confirmation==='pending-bank'&&!p.bankTxnId&&!p.bankId&&!p.documentId&&
  paymentChannel(p).channel==='銀行振込'&&Number.isSafeInteger(p.amount)&&p.amount>0;
 // A combined transfer is evidence for already recorded, separately issued invoices.
@@ -292,5 +348,5 @@ function bankEvidence(p,data){return (data.bankTransactions||[]).some(b=>live(b)
 const knownSupplierAdvance=b=>b?.bankTransactionDate==='2026-10-13'&&b.outgoing===1000000&&/東鵬/.test(b.description||'');
 function bankMatch(bank,data){if(!live(bank))return {status:'取消済',candidates:[]};if(['照合済','除外'].includes(bank.status))return {status:bank.status,candidates:[]};if(bank.outgoing)return expenseMatch(bank,data);const candidates=suggestions(bank,data);return {status:candidates.length?'要確認':'未一致',candidates};}
 function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
-return {FISCAL_YEAR,FISCAL_MONTHS,fiscalYearOf,fiscalMonthKey,expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankAccountLabel,isGmoAccountName,isGmoBankCsv,bankDisplayRows,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,pendingBankCancellationEligible,bankExpenseRule,bankRuleWork,bankPaymentMethod,combinedInvoiceBank,combinedInvoicePayment,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
+return {FISCAL_YEAR,FISCAL_MONTHS,fiscalYearOf,fiscalMonthKey,expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankAccountLabel,isGmoAccountName,isGmoBankCsv,bankDisplayRows,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,autoRecordedBankTarget,recordedBankRecheckCandidates,bankReconcileKey,autoReconcileStart,pendingBankCancellationEligible,bankExpenseRule,bankRuleWork,bankPaymentMethod,combinedInvoiceBank,combinedInvoicePayment,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
 });

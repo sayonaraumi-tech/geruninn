@@ -188,11 +188,30 @@ function createService(client,{now=()=>new Date()}={}){
  // expenses only for a 支払手数料 row that has a reviewed bankSpecialPolicy. The result of the import is unchanged.
  const importBankSeed=async bank=>{
   const base=await readCollections(['settings','bankTransactions']),rules=(base.settings||[]).map(r=>({...r.payload,id:r.id})),key=A.classificationKey(bank?.description),special=A.bankSpecial(bank||{});
-  const alias=bank?.incoming>0&&rules.some(r=>r.type==='bankPartyAlias'&&A.live(r)&&r.enabled!==false&&r.key===key);
+  const alias=bank?.incoming>0&&cmd.recordedOnly!==true&&rules.some(r=>r.type==='bankPartyAlias'&&A.live(r)&&r.enabled!==false&&r.key===key);
   const policy=bank?.outgoing>0&&special&&rules.some(r=>r.type==='bankSpecialPolicy'&&r.key===special&&A.live(r)&&r.enabled!==false);
   return {...base,sales:[],receivables:[],payments:[],documents:[],expenses:[],...(alias?await readCollections(['sales','receivables','payments','documents']):{}),...(policy?await readCollections(['expenses']):{})};
  };
- const bankSeed=cmd.type==='supplierFromBank'
+ // Narrow seed by amount/date before transaction; each selected existing row is re-read transactionally.
+ let allRecordedPayments;
+ const recordedSeed=async(bank)=>{
+  const names=bank.incoming?['settings','bankTransactions','payments','sales','receivables','documents']:['settings','bankTransactions','expenses'];
+  const data=await readCollections(names);
+  data.bankTransactions=data.bankTransactions.filter(r=>r.payload.bankTransactionDate===bank.bankTransactionDate||
+    (bank.externalId&&r.payload.externalId===bank.externalId));
+  if(bank.incoming){
+   allRecordedPayments=data.payments;
+   data.payments=data.payments.filter(r=>r.payload.amount===bank.incoming&&(r.payload.paymentDate||r.payload.date)===bank.bankTransactionDate);
+   const sales=new Set(data.payments.map(r=>r.payload.saleId));
+   data.sales=data.sales.filter(r=>sales.has(r.id));data.receivables=data.receivables.filter(r=>sales.has(r.id));
+   const docIds=new Set([...data.payments,...data.sales,...data.receivables].map(r=>r.payload.documentId).filter(Boolean));
+   data.documents=data.documents.filter(r=>docIds.has(r.id)||[r.payload.saleId,r.payload.receivableId,r.payload.snapshot?.saleId].some(id=>sales.has(id)));
+  }else data.expenses=data.expenses.filter(r=>r.payload.amount===bank.outgoing);
+  return data;
+ };
+ const bankSeed=cmd.type==='recheckRecordedBank'
+   ?await recordedSeed(cmd.bank||{})
+   :cmd.type==='supplierFromBank'
   ?await readCollections(['suppliers','supplierTransactions','expenses'])
   :cmd.type==='importBank'
    ?await importBankSeed(cmd.bank)
@@ -204,7 +223,7 @@ function createService(client,{now=()=>new Date()}={}){
  const calendarSeed=(repairing||(cmd.type==='calendar'&&typeof cmd.existingId!=='string')||['registerCalendarSale','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&formalType(cmd.snapshot?.docType))?await client.listRecords('calendarLinks'):[];
  const saleSeed=(repairing||cmd.type==='registerCalendarSale'||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?await client.listRecords('sales'):[];
  const deletionSeed=cmd.type==='deleteMisregistration'?await readCollections(['documents','sales','receivables','payments','projects','estimates','calendarLinks','bankTransactions','cashLedger']):null;
- const paymentSeed=(repairing||lifecycle||['importBank','bankMatch','bankMatchInvoiceBatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(bankSeed?.payments??await client.listRecords('payments')):[];
+ const paymentSeed=(repairing||lifecycle||['importBank','recheckRecordedBank','bankMatch','bankMatchInvoiceBatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(allRecordedPayments??bankSeed?.payments??await client.listRecords('payments')):[];
  const cleanup=typeof module==='object'&&module.exports?require('./test-data-cleanup.js'):globalThis.TsukinowaTestCleanup;
  const cleanupPlan=cmd.type==='cleanTestData'?cleanup.plan(await readCollections(cleanup.COLLECTIONS)):null;
  try{return await client.transact(cmd.operationId,cmd,async({read,write:rawWrite,remove,who,archiveAudit,reserveDocumentNumber,reserveUnique})=>{
@@ -758,7 +777,19 @@ function createService(client,{now=()=>new Date()}={}){
   if(cmd.type!=='payment')return execute(cmd);
   const key=cmd.operationId,fingerprint=core.canonical(cmd),previous=paymentOperations.get(key);
   if(previous){if(previous.fingerprint!==fingerprint)return Promise.reject(Error('Operation ID conflict'));return previous.promise;}
-  const promise=execute(cmd).finally(()=>paymentOperations.delete(key));paymentOperations.set(key,{fingerprint,promise});return promise;
+  const promise=execute(cmd).then(async result=>{
+   if(client.getState().role!=='admin'||cmd.method!=='銀行振込'||String(cmd.paymentDate)<A.autoReconcileStart)return result;
+   try{
+    const rows=(await client.listRecords('bankTransactions')).filter(r=>A.live(r.payload)&&
+      !['照合済','除外'].includes(r.payload.status)&&r.payload.incoming===cmd.amount&&r.payload.bankTransactionDate===cmd.paymentDate);
+    for(const row of rows){
+     const operationId=await stable('recheck',cmd.operationId+'|'+row.id);
+     const matched=await execute({type:'recheckRecordedBank',operationId,bank:row.payload,expectedPaymentId:cmd.paymentId});
+     if(matched.matched)return {...result,bankTxnId:matched.bankTxnId};
+    }
+   }catch(error){return {...result,bankReviewPending:true};}
+   return result;
+  }).finally(()=>paymentOperations.delete(key));paymentOperations.set(key,{fingerprint,promise});return promise;
  }
  return {execute:executeCommand,stable,eventId};
 }
