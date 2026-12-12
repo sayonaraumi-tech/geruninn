@@ -1,6 +1,6 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./accounting.js'):root.TsukinowaAccounting);if(typeof module==='object'&&module.exports)module.exports=api;else root.TsukinowaAccountingDomain=api;})(globalThis,function(A){
 'use strict';
-const TYPES=['reviewBankIncome','settleSupplierInvoice','supplierFromBank','bankCancelDuplicate','bankRestoreDuplicate','saveBankRule','saveExpenseCategoryRule','saveCompanyProfile','saveExpense','deleteExpense','cashAdjustment','saveSupplier','supplierTransaction','deleteSupplierTransaction','importBank','bankMatch','expenseFromBank','bankUnmatch','bankExclude','backfillCash','migrateAccounting','accountingMigrationComplete'];
+const TYPES=['reviewBankIncome','settleSupplierInvoice','supplierFromBank','bankCancelDuplicate','bankRestoreDuplicate','saveBankRule','saveExpenseCategoryRule','saveCompanyProfile','saveExpense','deleteExpense','cashAdjustment','saveSupplier','supplierTransaction','deleteSupplierTransaction','importBank','bankMatchInvoiceBatch','bankMatch','expenseFromBank','bankUnmatch','bankExclude','backfillCash','migrateAccounting','accountingMigrationComplete'];
 
 async function mirrorCash(name,id,p,read,write){
  let eligible=false,type='expense',category='',description='',date='',linkedPaymentId='',linkedExpenseId='',linkedSupplierTransactionId='';
@@ -179,6 +179,39 @@ async function handle(cmd,context){
   await handle({type:'saveExpense',expenseId,expense:{...e,bankAccount:b.bankAccount},learnCategory:cmd.learnCategory,expectedRevision:0},context);
   return handle({type:'bankMatch',bankTxnId:cmd.bankTxnId,targetType:'expense',targetId:expenseId,expectedRevision:cmd.expectedRevision},context);
  }
+ if(cmd.type==='bankMatchInvoiceBatch'){
+  const chosen=cmd.allocations;
+  const validRevision=n=>Number.isSafeInteger(n)&&n>0;
+  if(!Array.isArray(chosen)||chosen.length!==2||chosen.some(x=>!x||typeof x.paymentId!=='string'||!x.paymentId||!validRevision(x.expectedRevision))||
+     new Set(chosen.map(x=>x.paymentId)).size!==2||!validRevision(cmd.expectedRevision))throw Error('重複しない2件の入金を選択してください。');
+  const row=await read('bankTransactions',cmd.bankTxnId),b=row?.payload;
+  if(!A.combinedInvoiceBank(b)||b.bankTxnId!==cmd.bankTxnId)throw Error('通常の銀行振込明細を選択してください。');
+  const ids=chosen.map(x=>x.paymentId).sort();
+  if(b.status==='照合済'){
+   const current=(b.invoiceAllocations||[]).map(a=>a.id).sort();
+   if(b.matchType==='invoiceBatch'&&current.length===2&&current.every((id,n)=>id===ids[n]))return {bankTxnId:cmd.bankTxnId,unchanged:true};
+   throw Error('別の記録と照合済みです。');
+  }
+  if(b.status==='除外'||row.revision!==cmd.expectedRevision)throw Error('銀行明細が変更されました。再確認してください。');
+  const records=[];
+  for(const x of chosen){
+   const p=await read('payments',x.paymentId),saleId=p?.payload.saleId;
+   if(!p||p.revision!==x.expectedRevision||!saleId)throw Error('入金記録が変更されました。再確認してください。');
+   const s=await read(saleId.startsWith('receivable_')?'receivables':'sales',saleId);
+   const d=s?.payload.documentId?await read('documents',s.payload.documentId):null;
+   if(!s||!d||!A.combinedInvoicePayment(b,{...p.payload,id:x.paymentId},{...s.payload,id:saleId},{...d.payload,id:s.payload.documentId}))
+    throw Error('同日・未照合の確認済み振込と、有効な請求書を選択してください。');
+   records.push({p,x,s,d,saleId});
+  }
+  if(records[0].saleId===records[1].saleId||records[0].s.payload.documentId===records[1].s.payload.documentId||
+     A.classificationKey(records[0].s.payload.customer)!==A.classificationKey(records[1].s.payload.customer))
+   throw Error('同じ取引先の異なる2枚の請求書を選択してください。');
+  if(records.reduce((n,r)=>n+r.p.payload.amount,0)!==b.incoming)throw Error('選択した入金の合計が銀行明細と一致しません。');
+  const invoiceAllocations=records.map(({p,x,s,saleId})=>({id:x.paymentId,saleId,documentId:s.payload.documentId,amount:p.payload.amount}));
+  for(const {p,x} of records)await write('payments',x.paymentId,{...p.payload,bankTxnId:cmd.bankTxnId,bankTransactionDate:b.bankTransactionDate},'bank match confirm',p.revision);
+  await write('bankTransactions',cmd.bankTxnId,{...b,status:'照合済',matchType:'invoiceBatch',matchId:cmd.bankTxnId,paymentId:'',invoiceAllocations,confirmedBy:who.uid},'bank match confirm',row.revision);
+  return {bankTxnId:cmd.bankTxnId,paymentIds:ids};
+ }
  if(cmd.type==='bankMatch'){
   const row=await read('bankTransactions',cmd.bankTxnId);if(!row)throw Error('銀行取引がありません。');const b=row.payload;if(!A.live(b))throw Error('取消済み銀行明細です。');if(b.status==='照合済'){if(b.matchId===cmd.targetId&&b.matchType===cmd.targetType&&(cmd.targetType!=='cardSettlement'||JSON.stringify([...(cmd.expenseIds||[])].sort())===JSON.stringify(b.expenseIds))&&(cmd.targetType!=='platformSettlement'||JSON.stringify([...(cmd.paymentIds||[])].sort())===JSON.stringify((b.platformPayments||[]).map(p=>p.id).sort())&&(cmd.feeExpenseId||'')===(b.feeExpenseId||'')))return {unchanged:true};throw Error('別の記録と照合済みです。先に解除してください。');}if(b.status==='除外')throw Error('除外を解除してください。');
   if(cmd.targetType==='expense'&&A.knownSupplierAdvance(b))throw Error('東鵬の壁紙前渡金は費用ではありません。仕入先の前渡金を選択してください。');
@@ -233,11 +266,24 @@ async function handle(cmd,context){
   if(b.matchType==='platformSettlement'){
    for(const {id,payload} of b.platformBefore||[]){const p=await read('payments',id);if(!p||p.payload.bankTxnId!==cmd.bankTxnId)throw Error('関連入金が変更されています。');const next={...p.payload};for(const key of ['confirmation','paymentDate','date','bankTxnId','bankTransactionDate','platformStatement']){if(Object.hasOwn(payload,key))next[key]=payload[key];else delete next[key];}await context.writePaymentEvidence(id,next);}
    if(b.feeExpenseId){const e=await read('expenses',b.feeExpenseId);if(!e||e.payload.platformSettlementBankId!==cmd.bankTxnId)throw Error('手数料の関連が変更されています。');const p={...e.payload};delete p.platformSettlementBankId;await write('expenses',b.feeExpenseId,p,'adjustment');}
+  }else if(b.matchType==='invoiceBatch'){
+   if(cmd.expectedRevision!==row.revision||!Array.isArray(b.invoiceAllocations)||b.invoiceAllocations.length!==2||
+      new Set(b.invoiceAllocations.map(a=>a.id)).size!==2||b.invoiceAllocations.reduce((n,a)=>n+a.amount,0)!==b.incoming)
+    throw Error('一括照合の記録が変更されました。再確認してください。');
+   const pending=[];
+   for(const a of b.invoiceAllocations){
+    const p=await read('payments',a.id);
+    if(!p||!A.confirmed(p.payload)||p.payload.confirmation!=='bank-confirmed'||p.payload.bankTxnId!==cmd.bankTxnId||
+       p.payload.bankTransactionDate!==b.bankTransactionDate||p.payload.amount!==a.amount||p.payload.saleId!==a.saleId)
+     throw Error('関連入金が変更されています。');
+    const next={...p.payload};delete next.bankTxnId;delete next.bankTransactionDate;pending.push({id:a.id,p,next});
+   }
+   for(const {id,p,next} of pending)await write('payments',id,next,'adjustment',p.revision);
   }else if(b.matchType==='sale'){const p=await read('payments',b.paymentId);if(!p||p.payload.bankTxnId!==b.bankTxnId)throw Error('関連入金が変更されています。');await write('payments',b.paymentId,b.pendingBefore?{...b.pendingBefore}:{...p.payload,deletedAt:now(),deleteReason:reason},'adjustment');}
   else if(b.matchType==='cardSettlement'){
    for(const id of b.expenseIds||[]){const r=await read('expenses',id);if(!r||r.payload.bankTxnId!==b.bankTxnId)throw Error('関連支出が変更されています。');const p={...r.payload};delete p.bankTxnId;delete p.bankTransactionDate;await write('expenses',id,p,'adjustment');}
   }else if(b.matchType!=='bankIncome'){const n=b.matchType==='expense'?'expenses':'supplierTransactions',r=await read(n,b.matchId);if(!r||r.payload.bankTxnId!==b.bankTxnId)throw Error('関連取引が変更されています。');const p={...r.payload};delete p.bankTxnId;delete p.bankTransactionDate;await write(n,b.matchId,p,'adjustment');}
-  await write('bankTransactions',cmd.bankTxnId,{...b,status:'未照合',matchType:'',matchId:'',expenseIds:[],paymentId:'',pendingBefore:null,...(b.matchType==='platformSettlement'?{platformPayments:[],platformBefore:[],feeExpenseId:'',platformStatement:''}:{}),unmatchReason:reason},'adjustment',cmd.expectedRevision);return {bankTxnId:cmd.bankTxnId};
+  await write('bankTransactions',cmd.bankTxnId,{...b,status:'未照合',matchType:'',matchId:'',expenseIds:[],paymentId:'',pendingBefore:null,...(b.matchType==='invoiceBatch'?{invoiceAllocations:[]}:{}),...(b.matchType==='platformSettlement'?{platformPayments:[],platformBefore:[],feeExpenseId:'',platformStatement:''}:{}),unmatchReason:reason},'adjustment',cmd.expectedRevision);return {bankTxnId:cmd.bankTxnId};
  }
  if(cmd.type==='backfillCash'){if(!['payments','expenses','supplierTransactions'].includes(cmd.collection))throw Error('対象が不正です。');const r=await read(cmd.collection,cmd.id);if(r)await mirrorCash(cmd.collection,cmd.id,r.payload,read,write);return {id:cmd.id};}
  if(cmd.type==='migrateAccounting'){if(!['expenses','bankTransactions'].includes(cmd.collection))throw Error('対象が不正です。');const r=await read(cmd.collection,cmd.id);if(r)return {unchanged:true};await write(cmd.collection,cmd.id,cmd.payload,'migration',0);return {id:cmd.id};}
