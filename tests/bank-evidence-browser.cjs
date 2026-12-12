@@ -24,7 +24,13 @@ await require("./legacy-ui.cjs").showParked(page);
  await page.evaluate(()=>bizSwitchPage('bank'));
  const csv='取引日,摘要,入金,出金,残高\n2026-10-31,振込 サンプルカイシャ（ド,1594900,,2000000\n2026-10-30,振込手数料,,100,405000\n2026-10-28,Visaデビット利用 AMAZON TID:46301325931956,,1172,612949';
  await page.locator('#bankAccountName').fill('GMOあおぞら');await page.locator('#bankFile').setInputFiles({name:'bank.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await page.evaluate(()=>importBankCsv());
- await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.length===3&&TsukinowaAccountingUI.getData().payments.length===1);
+ await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.length===3);
+ const legacy=await page.evaluate(()=>TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.incoming===1594900));
+ assert.equal(legacy.status,'未照合','an old invoice with no recorded payment is not auto-posted from the CSV');
+ assert.equal(await page.evaluate(()=>TsukinowaAccountingUI.getData().payments.length),0);
+ await page.evaluate(id=>accountingConfirmBank(id,{targetType:'sale',targetId:'dynast',paymentId:''}),legacy.id);
+ await page.waitForFunction(()=>TsukinowaAccountingUI.getData().payments.length===1);
+
  await page.evaluate(()=>accountingBankView('all'));assert.equal(await page.locator('#bankRows tr').count(),3);assert.match(await page.locator('#bankRows').innerText(),/照合済/);assert(!((await page.locator('#bankRows').innerText()).includes('カード決済まとめ候補')));
  await page.locator('#bankAccountName').fill('メイン口座');await page.evaluate(()=>importBankCsv());await page.waitForFunction(()=>TsukinowaBusinessUI.getSync().getQueue().length===0);assert.equal(await page.evaluate(()=>TsukinowaAccountingUI.getData().bankTransactions.length),3);
  // Historical duplicate IDs are display-only grouped after reviewed account alias.
@@ -55,7 +61,7 @@ await require("./legacy-ui.cjs").showParked(page);
  await page.locator('#bankExpenseForm [name=vendor]').fill('株式会社新店舗');await page.locator('#bankExpenseForm [name=category]').selectOption('消耗品費');
  await page.getByRole('button',{name:'支出登録・照合確認'}).click();await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.id==='new-bank').status==='照合済');
  assert(await page.locator('#pageBank').isVisible());assert.equal(await page.evaluate(()=>TsukinowaAccountingUI.getData().expenses.length),before+1);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- assert.deepEqual(errors,[]);console.log('PASS '+width+'px: CSV UI auto receipt, alias reimport, historical display grouping, compact bank rows, HOME periods, full categories and manual selection preserved');await page.close();
+ assert.deepEqual(errors,[]);console.log('PASS '+width+'px: CSV evidence with explicit legacy confirmation, alias reimport, historical display grouping, compact bank rows, HOME periods, full categories and manual selection preserved');await page.close();
  }}finally{await browser.close();server.close();}})().catch(e=>{console.error(e);server.close();process.exitCode=1;});
 
 

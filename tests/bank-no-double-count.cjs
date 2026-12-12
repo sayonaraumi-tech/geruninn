@@ -2,14 +2,15 @@
 // existing payment; it never adds a second 入金. Synthetic data only.
 const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const C=require('../js/cloud-core'),B=require('../js/business-domain'),A=require('../js/accounting');
-async function harness(){
+async function harness(role='admin'){
  const rows=new Map();let cb;
  const digest=async s=>crypto.createHash('sha256').update(s).digest('hex'),driver={initialize:async()=>{},observeAuth:f=>(cb=f,()=>{}),claims:async u=>u.claims,digest,timestamp:()=>123,
  list:async p=>[...rows].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>({id:k.split('/').at(-1),...v})),transaction:async f=>{const writes=[];const result=await f({get:async p=>rows.get(p)||null,set:(p,v)=>writes.push([p,v])});for(const [p,v]of writes)rows.set(p,v);return result;}};
- const client=C.createClient(driver);await client.start({enabled:true,companyId:'tsukinowa',firebase:{apiKey:'x',authDomain:'x',projectId:'demo',appId:'x'}});await cb({uid:'admin',claims:{role:'admin',companyId:'tsukinowa'}});
- const service=B.createService(client),list=n=>[...rows].filter(([p])=>p.includes('/'+n+'/')).map(([p,r])=>({id:p.split('/').at(-1),...r.payload}));
+ const client=C.createClient(driver);await client.start({enabled:true,companyId:'tsukinowa',firebase:{apiKey:'x',authDomain:'x',projectId:'demo',appId:'x'}});await cb({uid:'admin',claims:{role,companyId:'tsukinowa'}});
+ const service=B.createService(client),list=n=>[...rows].filter(([p])=>p.includes('/'+n+'/')).map(([p,r])=>({id:p.split('/').at(-1),...(r.payload||r)}));
  return {list,exec:cmd=>service.execute({operationId:crypto.randomUUID(),...cmd})};
 }
+const register=(h,saleId,paymentId,paymentDate,amount=55000)=>h.exec({type:'payment',paymentId,saleId,amount,paymentDate,method:'銀行振込',manualConfirmed:true});
 const live=rs=>rs.filter(r=>!r.deletedAt);
 const paid=(h,month)=>A.salesRegister({sales:h.list('sales'),payments:h.list('payments')},A.periodFilter({month}),'2026-12-31').reduce((n,s)=>n+s.paid,0);
 const bank=(id,date,incoming,description='フリコミ シケンキヤク')=>({type:'importBank',bank:{bankTxnId:id,bankTransactionDate:date,incoming,outgoing:0,amount:incoming,description,bankAccount:'GMO あおぞら'}});
@@ -44,4 +45,91 @@ test('領収書 (現金) = 売上 + 入金 + 現金出納; bank matching refuses
  assert.equal(h.list('payments')[0].confirmation,'cash-received');assert.equal(h.list('cashLedger').length,1);assert.equal(paid(h,'2026-11'),11000);
  await h.exec(bank('b4','2026-11-12',11000));await assert.rejects(h.exec({type:'bankMatch',bankTxnId:'b4',targetType:'sale',targetId:r.saleId,expectedRevision:1}),/現金/);
  assert.equal(live(h.list('payments')).length,1);
+});
+
+test('historical remaining 9000: cancel only a pending duplicate, keep audit, complete reviewed bank match once',async()=>{
+ const h=await harness();
+ const r=await h.exec({type:'saveDocument',expectedRevision:0,snapshot:{...invoice,documentId:'synthetic_old',invoiceDate:'2026-08-10',salesDate:'2026-08-10'}});
+ await register(h,r.saleId,'actual_part','2026-10-08',46000);
+ const pending={type:'payment',saleId:r.saleId,amount:9000,paymentDate:'2026-10-02',method:'銀行振込'};
+ await h.exec({...pending,paymentId:'pending_duplicate'});
+ await assert.rejects(register(h,r.saleId,'final_part','2026-11-28',9000),/未収金額/);
+ await assert.rejects(h.exec({type:'cancelPendingBankPayment',paymentId:'pending_duplicate',saleId:r.saleId,expectedRevision:1,reason:' '}),/取消理由/);
+ const cancel={type:'cancelPendingBankPayment',saleId:r.saleId,reason:'重複仮入金（テスト）',expectedRevision:1};
+ await assert.rejects(h.exec({...cancel,paymentId:'actual_part'}),/取消できません/);
+ await assert.rejects(h.exec({...cancel,paymentId:'pending_duplicate',expectedRevision:2}),/取消できません/);
+ await h.exec({...cancel,paymentId:'pending_duplicate'});
+ assert.equal(live(h.list('payments')).length,1);
+ assert.equal(h.list('payments').find(p=>p.id==='pending_duplicate').pendingCancellation.reason,cancel.reason);
+ assert.ok(h.list('auditLogs').some(d=>d.entityId==='pending_duplicate'&&d.before?.confirmation==='pending-bank'&&d.after?.deletedAt));
+ await register(h,r.saleId,'final_part','2026-11-28',9000);
+ await h.exec(bank('synthetic-9000','2026-11-28',9000));
+ const bankId=h.list('bankTransactions')[0].id;
+ await assert.rejects(h.exec({type:'bankMatch',bankTxnId:bankId,targetType:'sale',targetId:r.saleId,paymentId:'pending_duplicate',expectedRevision:1}),/取消済み/);
+ await h.exec({type:'bankMatch',bankTxnId:bankId,targetType:'sale',targetId:r.saleId,paymentId:'final_part',expectedRevision:1});
+ await h.exec(bank('synthetic-9000','2026-11-28',9000));
+ assert.equal(paid(h,'2026-08'),55000);
+ assert.equal(live(h.list('payments')).length,2,'only one active 9000 payment');
+ assert.equal(h.list('bankTransactions').length,1);
+ assert.equal(h.list('bankTransactions')[0].status,'照合済');
+});
+
+test('staff cannot cancel a pending payment',async()=>{
+ const h=await harness('staff');
+ await assert.rejects(h.exec({type:'cancelPendingBankPayment',saleId:'x',paymentId:'y',reason:'test',expectedRevision:1}),/管理者のみ/);
+ assert.equal(h.list('payments').length,0);
+});
+
+const evidence=(externalId,date,incoming,description='試験顧客')=>({bankTxnId:'csv_'+externalId,externalId,bankTransactionDate:date,incoming,outgoing:0,amount:incoming,description,bankAccount:'GMO あおぞら'});
+const importEvidence=(h,row)=>h.exec({type:'importBank',bank:row,recordedOnly:true});
+const checkRecorded=(h,row)=>h.exec({type:'recheckRecordedBank',bank:row});
+const issue=(h,id=invoice.documentId)=>h.exec({type:'saveDocument',snapshot:{...invoice,documentId:id,...(id===invoice.documentId?{}:{invoiceDate:'2026-10-01',salesDate:'2026-10-01'})},expectedRevision:0});
+
+test('registered payment matches only its actual date and preserves one payment on reimport',async()=>{
+ const h=await harness(),r=await issue(h);await register(h,r.saleId,'known','2026-11-20');
+ const wrong=evidence('near','2026-11-19',55000),right=evidence('actual','2026-11-20',55000);
+ await importEvidence(h,wrong);assert.equal((await checkRecorded(h,wrong)).matched,false);
+ await importEvidence(h,right);assert.equal((await checkRecorded(h,right)).matched,true);
+ await importEvidence(h,right);assert.equal((await checkRecorded(h,right)).matched,false);
+ assert.equal(h.list('payments').length,1);assert.equal(h.list('payments')[0].paymentDate,'2026-11-20');
+ assert.equal(h.list('bankTransactions').filter(b=>b.status==='照合済').length,1);
+});
+test('late registration matches an imported bank row after original save, but never acts on a different payment',async()=>{
+ const h=await harness(),r=await issue(h);const b=evidence('late','2026-11-20',55000);
+ await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,false);
+ const saved=await register(h,r.saleId,'latepay','2026-11-20');assert.ok(saved.bankTxnId);
+ assert.equal(h.list('payments').length,1);assert.equal(h.list('payments')[0].bankTxnId,saved.bankTxnId);
+});
+test('two separate equal bank transactions remain manual even with one existing payment',async()=>{
+ const h=await harness(),r=await issue(h);await register(h,r.saleId,'known','2026-11-20');
+ const a=evidence('a','2026-11-20',55000),b=evidence('b','2026-11-20',55000);
+ await importEvidence(h,a);await importEvidence(h,b);
+ assert.equal((await checkRecorded(h,a)).matched,false);assert.equal((await checkRecorded(h,b)).matched,false);
+ assert.equal(h.list('payments').length,1);assert.equal(h.list('bankTransactions').length,2);
+});
+test('two exact recorded payments or an invoice without a recorded payment do not auto-confirm',async()=>{
+ const h=await harness(),r=await issue(h),q=await issue(h,'invoice_two');
+ const b=evidence('for-two','2026-11-20',55000);
+ await register(h,r.saleId,'known1','2026-11-20');await register(h,q.saleId,'known2','2026-11-20');
+ await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,false);
+ const fresh=await harness();await issue(fresh);
+ await fresh.exec({type:'saveBankRule',ruleType:'bankPartyAlias',key:'試験顧客',customer:'試験顧客'});
+ await importEvidence(fresh,b);assert.equal((await checkRecorded(fresh,b)).matched,false);assert.equal(fresh.list('payments').length,0);
+});
+test('a recorded outgoing match reuses its expense; a card total cannot be linked as a purchase',async()=>{
+ const h=await harness();
+ const e=await h.exec({type:'saveExpense',expenseId:'existing_parking',expense:{expenseDate:'2026-11-20',category:'旅費交通費',amount:800,vendor:'試験駐車場',description:'試験駐車場',paymentMethod:'法人銀行デビット'}});
+ const b={...evidence('expense','2026-11-20',0,'試験駐車場'),outgoing:800,amount:800};
+ await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,true);
+ assert.equal(h.list('expenses').length,1);assert.equal(h.list('bankTransactions')[0].matchId,e.expenseId);
+ const card={...b,externalId:'card',bankTxnId:'card',description:'VISAカード一括引落'};
+ await importEvidence(h,card);assert.equal((await checkRecorded(h,card)).matched,false);
+ assert.equal(h.list('expenses').length,1);
+});
+test('pre-October bank evidence, untrusted payer and weak evidence stay untouched',async()=>{
+ const h=await harness(),r=await issue(h);await register(h,r.saleId,'known','2026-11-20');
+ for(const b of [evidence('old','2026-09-30',55000),evidence('other-payer','2026-11-20',55000,'別の振込人'),evidence('','2026-11-20',55000)]){
+  await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,false);
+ }
+ assert.ok(h.list('bankTransactions').every(b=>b.status==='未照合'));
 });

@@ -866,3 +866,82 @@ test('company profile: rules reject extra fields, bad seal and companyProfile ty
  const plain=await clientFor('admin');await exec(createService(plain),{type:'saveExpenseCategoryRule',vendor:'テスト店',category:'材料費',expectedRevision:0});
  assert.equal((await plain.listRecords('settings')).filter(r=>r.payload.type==='companyProfile').length,0);
 });
+
+test('pending bank cancellation: real rules keep the audit and prevent double cancellation or alteration by staff',async()=>{
+ const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin),s=createService(staff);
+ try{
+  const bill=await exec(a,{type:'saveDocument',snapshot:{...snapshot('cancel_pending'),paymentMethod:'銀行振込'},expectedRevision:0});
+  const base={type:'payment',saleId:bill.saleId,method:'銀行振込',amount:91000};
+  await exec(a,{...base,paymentId:'confirmed_part',paymentDate:'2026-10-08',manualConfirmed:true});
+  // Simulate a pending duplicate left by the older system, bypassing only new-payment validation.
+  await exec(a,{type:'migrateRecord',collection:'payments',id:'legacy_pending',payload:{
+   id:'legacy_pending',paymentId:'legacy_pending',saleId:bill.saleId,amount:91000,method:'銀行振込',confirmation:'pending-bank',paymentDate:'2026-10-02',date:'2026-10-02',documentId:''}});
+  const balance={...base,paymentDate:'2026-11-28',paymentId:'balance',amount:9000,manualConfirmed:true};
+  await assert.rejects(exec(a,balance),/未収金額/);
+  const cancel={type:'cancelPendingBankPayment',paymentId:'legacy_pending',saleId:bill.saleId,expectedRevision:1,reason:'明細と既存入金を照合した'};
+  await assert.rejects(exec(s,cancel),/管理者のみ/);
+  await assert.rejects(exec(a,{...cancel,paymentId:'confirmed_part'}),/取消できません/);
+  const op={...cancel,operationId:'cancel_pending_once'};
+  await a.execute(op);await a.execute(op);
+  await assert.rejects(exec(a,cancel),/取消できません/);
+  const records=await admin.listRecords('payments'),tombstone=records.find(r=>r.id==='legacy_pending');
+  assert.equal(tombstone.revision,2);
+  assert.ok(tombstone.payload.deletedAt);
+  assert.equal(tombstone.payload.pendingCancellation.reason,cancel.reason);
+  const log=(await admin.listRecords('auditLogs')).filter(r=>r.entityId==='legacy_pending'&&r.after?.pendingCancellation);
+  assert.equal(log.length,1);
+  assert.equal(log[0].before.confirmation,'pending-bank');
+  assert.equal(log[0].userId,'uid-admin');
+  await exec(a,balance);
+  assert.equal((await admin.listRecords('payments')).filter(r=>!r.payload.deletedAt).map(r=>r.payload.amount).reduce((n,m)=>n+m,0),100000);
+  assert.equal((await admin.listRecords('documents'))[0].payload.amount,100000);
+  for(const n of ['cashLedger','bankTransactions'])assert.equal((await admin.listRecords(n)).length,0);
+ }finally{admin.dispose();staff.dispose();}
+});
+
+test('ordinary combined transfer: one 849630 line confirms only the pending invoice payment and unmatches safely',async()=>{
+ const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin),s=createService(staff);
+ const A=require('../js/accounting');
+ try{
+  const asDoc=(id,date,amount)=>({...snapshot(id),paymentMethod:'銀行振込',invoiceDate:date,salesDate:date,
+   items:[{content:'試験施工',qty:1,price:amount,taxable:false}]});
+  const aug=await exec(a,{type:'saveDocument',expectedRevision:0,snapshot:asDoc('batch_aug','2026-08-01',779379)});
+  const oct=await exec(a,{type:'saveDocument',expectedRevision:0,snapshot:asDoc('batch_oct','2026-10-31',840630)});
+  const pay=(id,saleId,date,amount,manualConfirmed=true)=>exec(a,{type:'payment',paymentId:id,saleId,paymentDate:date,amount,method:'銀行振込',manualConfirmed});
+  await pay('batch_previous',aug.saleId,'2026-10-08',770379);
+  await pay('batch_tail',aug.saleId,'2026-11-28',9000,false);
+  await pay('batch_current',oct.saleId,'2026-11-28',840630);
+  const importRow=async(id,incoming)=>exec(a,{type:'importBank',bank:{bankTxnId:id,bankAccount:'GMO銀行',bankTransactionDate:'2026-11-28',description:'試験振込',incoming,outgoing:0,amount:incoming}});
+  await importRow('batch_bank',849630);await importRow('batch_wrong',849631);
+  const match={type:'bankMatchInvoiceBatch',bankTxnId:'batch_bank',expectedRevision:1,
+   allocations:[{paymentId:'batch_tail',expectedRevision:1},{paymentId:'batch_current',expectedRevision:1}]};
+  await assert.rejects(exec(s,match),/管理者のみ/);
+  await assert.rejects(exec(a,{...match,bankTxnId:'batch_wrong'}),/合計/);
+  await assert.rejects(exec(a,{...match,allocations:[match.allocations[0],match.allocations[0]]}),/重複しない/);
+  await assert.rejects(exec(a,{...match,allocations:[match.allocations[0],{...match.allocations[1],expectedRevision:2}]}),/変更されました/);
+  const contents=n=>admin.listRecords(n).then(rs=>rs.map(r=>({id:r.id,...r.payload})));
+  assert.ok((await contents('payments')).every(p=>!p.bankTxnId));
+  assert.equal((await contents('payments')).find(p=>p.id==='batch_tail').confirmation,'pending-bank');
+  const docRows=await contents('documents'),m={...match,operationId:'invoice_batch_once'};
+  await a.execute(m);await a.execute(m);assert.equal((await exec(a,match)).unchanged,true);
+  let ps=await contents('payments'),bs=await contents('bankTransactions');
+  assert.equal(ps.length,3);assert.equal(ps.filter(p=>p.bankTxnId==='batch_bank').length,2);
+  assert.ok(ps.filter(p=>p.bankTxnId==='batch_bank').every(p=>A.bankEvidence(p,{bankTransactions:bs})&&p.paymentDate==='2026-11-28'));
+  assert.equal(bs.find(b=>b.id==='batch_bank').invoiceAllocations.reduce((n,p)=>n+p.amount,0),849630);
+  const period=A.periodFilter({month:'2026-11'}),scope={payments:ps,bankTransactions:bs,sales:await contents('sales')};
+  assert.equal(A.aggregate(scope,period).income,849630);
+  assert.equal(A.aggregate(scope,period).otherIncome,0);
+  assert.deepEqual(await contents('documents'),docRows);
+  const unmatch={type:'bankUnmatch',bankTxnId:'batch_bank',expectedRevision:2,reason:'試験の解除'};
+  await assert.rejects(exec(a,{...unmatch,expectedRevision:1}),/変更されました/);
+  await exec(a,unmatch);
+  ps=await contents('payments');bs=await contents('bankTransactions');
+  assert.equal(bs.find(b=>b.id==='batch_bank').status,'未照合');
+  assert.ok(ps.every(p=>!p.bankTxnId));
+  assert.equal(ps.find(p=>p.id==='batch_tail').confirmation,'pending-bank');
+  assert.equal(ps.find(p=>p.id==='batch_current').confirmation,'bank-confirmed');
+  assert.equal(A.aggregate({...scope,payments:ps,bankTransactions:bs},period).income,840630);
+  assert.equal((await contents('cashLedger')).length,0);
+  assert.deepEqual(await contents('documents'),docRows);
+ }finally{admin.dispose();staff.dispose();}
+});
