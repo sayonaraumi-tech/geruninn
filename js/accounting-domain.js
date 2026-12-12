@@ -200,15 +200,19 @@ async function handle(cmd,context){
    const s=await read(saleId.startsWith('receivable_')?'receivables':'sales',saleId);
    const d=s?.payload.documentId?await read('documents',s.payload.documentId):null;
    if(!s||!d||!A.combinedInvoicePayment(b,{...p.payload,id:x.paymentId},{...s.payload,id:saleId},{...d.payload,id:s.payload.documentId}))
-    throw Error('同日・未照合の確認済み振込と、有効な請求書を選択してください。');
+    throw Error('同日・未照合の銀行振込と、有効な請求書を選択してください。');
+   if(p.payload.confirmation==='pending-bank'){
+    const paid=(await relatedPayments(saleId)).filter(A.confirmed).reduce((n,q)=>n+q.amount,0);
+    if(paid+p.payload.amount>s.payload.amount)throw Error('確認済み入金と合計すると請求金額を超えます。');
+   }
    records.push({p,x,s,d,saleId});
   }
   if(records[0].saleId===records[1].saleId||records[0].s.payload.documentId===records[1].s.payload.documentId||
      A.classificationKey(records[0].s.payload.customer)!==A.classificationKey(records[1].s.payload.customer))
    throw Error('同じ取引先の異なる2枚の請求書を選択してください。');
   if(records.reduce((n,r)=>n+r.p.payload.amount,0)!==b.incoming)throw Error('選択した入金の合計が銀行明細と一致しません。');
-  const invoiceAllocations=records.map(({p,x,s,saleId})=>({id:x.paymentId,saleId,documentId:s.payload.documentId,amount:p.payload.amount}));
-  for(const {p,x} of records)await write('payments',x.paymentId,{...p.payload,bankTxnId:cmd.bankTxnId,bankTransactionDate:b.bankTransactionDate},'bank match confirm',p.revision);
+  const invoiceAllocations=records.map(({p,x,s,saleId})=>({id:x.paymentId,saleId,documentId:s.payload.documentId,amount:p.payload.amount,priorConfirmation:p.payload.confirmation}));
+  for(const {p,x} of records)await write('payments',x.paymentId,{...p.payload,confirmation:'bank-confirmed',bankTxnId:cmd.bankTxnId,bankTransactionDate:b.bankTransactionDate},'bank match confirm',p.revision);
   await write('bankTransactions',cmd.bankTxnId,{...b,status:'照合済',matchType:'invoiceBatch',matchId:cmd.bankTxnId,paymentId:'',invoiceAllocations,confirmedBy:who.uid},'bank match confirm',row.revision);
   return {bankTxnId:cmd.bankTxnId,paymentIds:ids};
  }
@@ -276,7 +280,9 @@ async function handle(cmd,context){
     if(!p||!A.confirmed(p.payload)||p.payload.confirmation!=='bank-confirmed'||p.payload.bankTxnId!==cmd.bankTxnId||
        p.payload.bankTransactionDate!==b.bankTransactionDate||p.payload.amount!==a.amount||p.payload.saleId!==a.saleId)
      throw Error('関連入金が変更されています。');
-    const next={...p.payload};delete next.bankTxnId;delete next.bankTransactionDate;pending.push({id:a.id,p,next});
+    const prior=a.priorConfirmation||'bank-confirmed';
+    if(!['pending-bank','bank-confirmed'].includes(prior))throw Error('元の入金状態を確認してください。');
+    const next={...p.payload,confirmation:prior};delete next.bankTxnId;delete next.bankTransactionDate;pending.push({id:a.id,p,next});
    }
    for(const {id,p,next} of pending)await write('payments',id,next,'adjustment',p.revision);
   }else if(b.matchType==='sale'){const p=await read('payments',b.paymentId);if(!p||p.payload.bankTxnId!==b.bankTxnId)throw Error('関連入金が変更されています。');await write('payments',b.paymentId,b.pendingBefore?{...b.pendingBefore}:{...p.payload,deletedAt:now(),deleteReason:reason},'adjustment');}

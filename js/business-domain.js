@@ -204,7 +204,7 @@ function createService(client,{now=()=>new Date()}={}){
  const calendarSeed=(repairing||(cmd.type==='calendar'&&typeof cmd.existingId!=='string')||['registerCalendarSale','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&formalType(cmd.snapshot?.docType))?await client.listRecords('calendarLinks'):[];
  const saleSeed=(repairing||cmd.type==='registerCalendarSale'||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?await client.listRecords('sales'):[];
  const deletionSeed=cmd.type==='deleteMisregistration'?await readCollections(['documents','sales','receivables','payments','projects','estimates','calendarLinks','bankTransactions','cashLedger']):null;
- const paymentSeed=(repairing||lifecycle||['importBank','bankMatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(bankSeed?.payments??await client.listRecords('payments')):[];
+ const paymentSeed=(repairing||lifecycle||['importBank','bankMatch','bankMatchInvoiceBatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(bankSeed?.payments??await client.listRecords('payments')):[];
  const cleanup=typeof module==='object'&&module.exports?require('./test-data-cleanup.js'):globalThis.TsukinowaTestCleanup;
  const cleanupPlan=cmd.type==='cleanTestData'?cleanup.plan(await readCollections(cleanup.COLLECTIONS)):null;
  try{return await client.transact(cmd.operationId,cmd,async({read,write:rawWrite,remove,who,archiveAudit,reserveDocumentNumber,reserveUnique})=>{

@@ -212,13 +212,13 @@ root.accountingInvoiceBatch=guard(async id=>{
  });
  el('bankInvoiceBatchForm')?.remove();const form=document.createElement('form');form.id='bankInvoiceBatchForm';
  const opts='<option value="">選択してください</option>'+candidates.map(({p,sale,doc})=>
-  '<option value="'+esc(p.id)+'">'+esc((doc.invoiceNo||doc.snapshot?.invoiceNo||sale.invoiceNo||doc.id)+' / '+sale.customer+' / '+money(p.amount))+'</option>').join('');
+  '<option value="'+esc(p.id)+'">'+esc((doc.invoiceNo||doc.snapshot?.invoiceNo||sale.invoiceNo||doc.id)+' / '+sale.customer+' / '+money(p.amount)+' / '+(p.confirmation==='pending-bank'?'銀行確認待ち':'確認済'))+'</option>').join('');
  form.innerHTML='<h3>2枚の請求書に照合</h3><p>'+esc(b.bankTransactionDate+' / '+money(b.incoming))+'</p>'+
   '<label>入金 1<select name="first" required>'+opts+'</select></label>'+
   '<label>入金 2<select name="second" required>'+opts+'</select></label>'+
   '<p role="status" data-batch-total></p><label><input type="checkbox" name="reviewed" required>銀行明細と両方の請求書を確認しました</label>'+
   '<button class="biz-btn primary" type="submit" disabled>2件を照合</button> <button class="biz-btn" type="button" data-close>閉じる</button>'+
-  (candidates.length<2?'<p>同日・未照合の確認済み入金が2件必要です。</p>':'')+'<p role="alert"></p>';
+  (candidates.length<2?'<p>同日・未照合の銀行振込入金が2件必要です。</p>':'')+'<p role="alert"></p>';
  const ids=()=>[form.elements.first.value,form.elements.second.value];
  const selected=()=>ids().map(id=>candidates.find(r=>r.p.id===id)).filter(Boolean);
  const button=form.querySelector('[type=submit]'),total=form.querySelector('[data-batch-total]');

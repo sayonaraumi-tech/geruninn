@@ -899,7 +899,7 @@ test('pending bank cancellation: real rules keep the audit and prevent double ca
  }finally{admin.dispose();staff.dispose();}
 });
 
-test('ordinary combined transfer: one 849630 line links two confirmed invoice payments without booking again',async()=>{
+test('ordinary combined transfer: one 849630 line confirms only the pending invoice payment and unmatches safely',async()=>{
  const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin),s=createService(staff);
  const A=require('../js/accounting');
  try{
@@ -907,9 +907,9 @@ test('ordinary combined transfer: one 849630 line links two confirmed invoice pa
    items:[{content:'試験施工',qty:1,price:amount,taxable:false}]});
   const aug=await exec(a,{type:'saveDocument',expectedRevision:0,snapshot:asDoc('batch_aug','2026-08-01',779379)});
   const oct=await exec(a,{type:'saveDocument',expectedRevision:0,snapshot:asDoc('batch_oct','2026-10-31',840630)});
-  const pay=(id,saleId,date,amount)=>exec(a,{type:'payment',paymentId:id,saleId,paymentDate:date,amount,method:'銀行振込',manualConfirmed:true});
+  const pay=(id,saleId,date,amount,manualConfirmed=true)=>exec(a,{type:'payment',paymentId:id,saleId,paymentDate:date,amount,method:'銀行振込',manualConfirmed});
   await pay('batch_previous',aug.saleId,'2026-10-08',770379);
-  await pay('batch_tail',aug.saleId,'2026-11-28',9000);
+  await pay('batch_tail',aug.saleId,'2026-11-28',9000,false);
   await pay('batch_current',oct.saleId,'2026-11-28',840630);
   const importRow=async(id,incoming)=>exec(a,{type:'importBank',bank:{bankTxnId:id,bankAccount:'GMO銀行',bankTransactionDate:'2026-11-28',description:'試験振込',incoming,outgoing:0,amount:incoming}});
   await importRow('batch_bank',849630);await importRow('batch_wrong',849631);
@@ -921,6 +921,7 @@ test('ordinary combined transfer: one 849630 line links two confirmed invoice pa
   await assert.rejects(exec(a,{...match,allocations:[match.allocations[0],{...match.allocations[1],expectedRevision:2}]}),/変更されました/);
   const contents=n=>admin.listRecords(n).then(rs=>rs.map(r=>({id:r.id,...r.payload})));
   assert.ok((await contents('payments')).every(p=>!p.bankTxnId));
+  assert.equal((await contents('payments')).find(p=>p.id==='batch_tail').confirmation,'pending-bank');
   const docRows=await contents('documents'),m={...match,operationId:'invoice_batch_once'};
   await a.execute(m);await a.execute(m);assert.equal((await exec(a,match)).unchanged,true);
   let ps=await contents('payments'),bs=await contents('bankTransactions');
@@ -936,8 +937,10 @@ test('ordinary combined transfer: one 849630 line links two confirmed invoice pa
   await exec(a,unmatch);
   ps=await contents('payments');bs=await contents('bankTransactions');
   assert.equal(bs.find(b=>b.id==='batch_bank').status,'未照合');
-  assert.ok(ps.every(p=>p.confirmation==='bank-confirmed'&&!p.bankTxnId));
-  assert.equal(A.aggregate({...scope,payments:ps,bankTransactions:bs},period).income,849630);
+  assert.ok(ps.every(p=>!p.bankTxnId));
+  assert.equal(ps.find(p=>p.id==='batch_tail').confirmation,'pending-bank');
+  assert.equal(ps.find(p=>p.id==='batch_current').confirmation,'bank-confirmed');
+  assert.equal(A.aggregate({...scope,payments:ps,bankTransactions:bs},period).income,840630);
   assert.equal((await contents('cashLedger')).length,0);
   assert.deepEqual(await contents('documents'),docRows);
  }finally{admin.dispose();staff.dispose();}

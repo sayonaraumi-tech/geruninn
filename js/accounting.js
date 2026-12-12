@@ -281,7 +281,7 @@ const pendingBankCancellationEligible=p=>!!p&&live(p)&&p.confirmation==='pending
 const combinedInvoiceBank=b=>!!b&&live(b)&&Number.isSafeInteger(b.incoming)&&b.incoming>0&&!b.outgoing&&
  !platformBank(b)&&!bankSpecial(b)&&!bankCashback(b);
 function combinedInvoicePayment(b,p,s,d){
- return combinedInvoiceBank(b)&&!!p&&!!s&&!!d&&confirmed(p)&&p.confirmation==='bank-confirmed'&&
+ return combinedInvoiceBank(b)&&!!p&&!!s&&!!d&&live(p)&&['pending-bank','bank-confirmed'].includes(p.confirmation)&&
   paymentChannel(p).channel==='銀行振込'&&!p.bankTxnId&&!p.bankId&&!p.bankTransactionDate&&
   (p.paymentDate||p.date)===b.bankTransactionDate&&Number.isSafeInteger(p.amount)&&p.amount>0&&p.amount<b.incoming&&
   live(s)&&p.saleId===s.id&&(s.paymentIds||[]).includes(p.id||p.paymentId)&&s.documentId===d.id&&s.paymentMethod!=='現金'&&
