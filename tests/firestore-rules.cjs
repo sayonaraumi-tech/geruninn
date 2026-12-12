@@ -866,3 +866,35 @@ test('company profile: rules reject extra fields, bad seal and companyProfile ty
  const plain=await clientFor('admin');await exec(createService(plain),{type:'saveExpenseCategoryRule',vendor:'テスト店',category:'材料費',expectedRevision:0});
  assert.equal((await plain.listRecords('settings')).filter(r=>r.payload.type==='companyProfile').length,0);
 });
+
+test('pending bank cancellation: real rules keep the audit and prevent double cancellation or alteration by staff',async()=>{
+ const admin=await clientFor('admin'),staff=await clientFor('staff'),a=createService(admin),s=createService(staff);
+ try{
+  const bill=await exec(a,{type:'saveDocument',snapshot:{...snapshot('cancel_pending'),paymentMethod:'銀行振込'},expectedRevision:0});
+  const base={type:'payment',saleId:bill.saleId,method:'銀行振込',amount:91000};
+  await exec(a,{...base,paymentId:'confirmed_part',paymentDate:'2026-10-08',manualConfirmed:true});
+  // Simulate a pending duplicate left by the older system, bypassing only new-payment validation.
+  await exec(a,{type:'migrateRecord',collection:'payments',id:'legacy_pending',payload:{
+   id:'legacy_pending',paymentId:'legacy_pending',saleId:bill.saleId,amount:91000,method:'銀行振込',confirmation:'pending-bank',paymentDate:'2026-10-02',date:'2026-10-02',documentId:''}});
+  const balance={...base,paymentDate:'2026-11-28',paymentId:'balance',amount:9000,manualConfirmed:true};
+  await assert.rejects(exec(a,balance),/未収金額/);
+  const cancel={type:'cancelPendingBankPayment',paymentId:'legacy_pending',saleId:bill.saleId,expectedRevision:1,reason:'明細と既存入金を照合した'};
+  await assert.rejects(exec(s,cancel),/管理者のみ/);
+  await assert.rejects(exec(a,{...cancel,paymentId:'confirmed_part'}),/取消できません/);
+  const op={...cancel,operationId:'cancel_pending_once'};
+  await a.execute(op);await a.execute(op);
+  await assert.rejects(exec(a,cancel),/取消できません/);
+  const records=await admin.listRecords('payments'),tombstone=records.find(r=>r.id==='legacy_pending');
+  assert.equal(tombstone.revision,2);
+  assert.ok(tombstone.payload.deletedAt);
+  assert.equal(tombstone.payload.pendingCancellation.reason,cancel.reason);
+  const log=(await admin.listRecords('auditLogs')).filter(r=>r.entityId==='legacy_pending'&&r.after?.pendingCancellation);
+  assert.equal(log.length,1);
+  assert.equal(log[0].before.confirmation,'pending-bank');
+  assert.equal(log[0].userId,'uid-admin');
+  await exec(a,balance);
+  assert.equal((await admin.listRecords('payments')).filter(r=>!r.payload.deletedAt).map(r=>r.payload.amount).reduce((n,m)=>n+m,0),100000);
+  assert.equal((await admin.listRecords('documents'))[0].payload.amount,100000);
+  for(const n of ['cashLedger','bankTransactions'])assert.equal((await admin.listRecords(n)).length,0);
+ }finally{admin.dispose();staff.dispose();}
+});

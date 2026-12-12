@@ -211,6 +211,11 @@ async function handle(cmd,context){
    if(A.platformBank(b)&&!eligible.some(p=>A.paymentChannel(p).channel==='プラットフォーム経由'&&(!cmd.paymentId||cmd.paymentId===(p.id||p.paymentId))))throw Error('プラットフォーム精算を使用してください。');
    if(!cmd.paymentId&&eligible.length>1)throw Error('既存入金が複数あります。照合する入金を選択してください。');
    paymentId=cmd.paymentId||(eligible.length===1?(eligible[0].id||eligible[0].paymentId):'pay_'+b.bankTxnId);const storedPayment=await read('payments',paymentId),p=storedPayment&&!storedPayment.payload.deletedAt?storedPayment:null;
+   // A bank-derived receipt can be recreated only by rematching its original row.
+   // Never resurrect a manually cancelled pending payment, even with a stale selected ID.
+   const canRestoreBankReceipt=storedPayment?.payload.deletedAt&&!storedPayment.payload.pendingCancellation&&
+    paymentId==='pay_'+b.bankTxnId&&storedPayment.payload.bankTxnId===b.bankTxnId&&storedPayment.payload.saleId===cmd.targetId;
+   if(!p&&(storedPayment||cmd.paymentId)&&!canRestoreBankReceipt)throw Error('指定した入金は取消済み、または存在しません。入金を選び直してください。');
    if(!p&&b.incoming>sale.payload.amount-paid)throw Error('確認済み入金または未収金額を確認してください。');
    if(p){if(p.payload.saleId!==cmd.targetId||p.payload.amount!==b.incoming||!['pending-bank','bank-confirmed'].includes(p.payload.confirmation)||p.payload.bankTxnId||p.payload.bankId||p.payload.deletedAt)throw Error('仮入金の金額・対象・状態が一致しません。');pendingBefore=p.payload;}
    if(p?.payload.confirmation!=='bank-confirmed'&&b.incoming>sale.payload.amount-paid)throw Error('未収金額を超える入金です。');

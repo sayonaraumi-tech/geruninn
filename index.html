@@ -4376,6 +4376,7 @@ function openSalePay(id){
  const s=(window.TsukinowaBusinessUI?.isEnabled?.()?(window.TsukinowaAccountingUI?.getData?.().sales||[]):bizState.sales).find(x=>x.id===id);
  let note=$('ddPaySummary');if(!note){note=document.createElement('p');note.id='ddPaySummary';note.className='biz-muted dd-only dd-note';$('paymentRegistrationForm')?.querySelector('.biz-section-head')?.after(note);}
  if(s)note.textContent=(s.customer||'')+'　売上日 '+(s.salesDate||s.date||'')+'　未入金 '+yenS(typeof bizOutstanding==='function'?bizOutstanding(s):0);
+ window.accountingRenderPendingPayments?.();
  parks.get('payment')?.open();
  $('paymentAmount')?.focus();
 }

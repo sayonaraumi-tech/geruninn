@@ -675,6 +675,21 @@ function createService(client,{now=()=>new Date()}={}){
     const e=row.payload;if(e.googleEventId!==cmd.googleEventId||e.googleCalendarId!==cmd.calendarId)throw Error('Google関連が変更されました。');
     const revision=await write('calendarLinks',cmd.id,{...e,googleCreatePending:false,htmlLink:cmd.htmlLink||e.htmlLink||''});return {revision};
   }
+  if(cmd.type==='cancelPendingBankPayment'){
+    if(who.role!=='admin')throw Error('仮入金の取消は管理者のみです。');
+    const reason=String(cmd.reason||'').trim();
+    if(!reason||reason.length>500)throw Error('取消理由を入力してください（500文字以内）。');
+    if(!cmd.paymentId||!cmd.saleId||!Number.isSafeInteger(cmd.expectedRevision)||cmd.expectedRevision<1)throw Error('対象を再確認してください。');
+    const row=await read('payments',cmd.paymentId);
+    if(!row||row.payload.saleId!==cmd.saleId)throw Error('仮入金が見つかりません。');
+    const p=row.payload;
+    if(p.deletedAt&&p.pendingCancellation?.operationId===cmd.operationId)return {paymentId:cmd.paymentId,unchanged:true};
+    if(row.revision!==cmd.expectedRevision||!A.pendingBankCancellationEligible(p))throw Error('照合済み・確定済み・帳票付きの入金は取消できません。');
+    const sale=await read(anchorCollection(cmd.saleId),cmd.saleId);
+    if(!sale||!A.live(sale.payload)||!(sale.payload.paymentIds||[]).includes(cmd.paymentId))throw Error('請求との関連を確認してください。');
+    await write('payments',cmd.paymentId,{...p,deletedAt:new Date().toISOString(),pendingCancellation:{reason,operationId:cmd.operationId}},'payment',row.revision);
+    return {paymentId:cmd.paymentId,cancelled:true};
+  }
   if(cmd.type==='payment'){
     const sale=await read(anchorCollection(cmd.saleId),cmd.saleId);if(!sale||!A.live(sale.payload))throw Error('有効な対象請求書が見つかりません。');
     const amount=A.money(cmd.amount),paymentDate=A.date(cmd.paymentDate),method=cmd.method||'現金';
@@ -704,7 +719,7 @@ function createService(client,{now=()=>new Date()}={}){
     const confirmed=existing.filter(p=>p.confirmation==='bank-confirmed'&&!p.bankId&&!p.bankTxnId&&p.amount===cmd.amount);
     if(!cmd.pendingPaymentId&&confirmed.length){throw Error('確認済み入金があります。銀行照合から既存入金を選択してください。');}
     if(cmd.amount>sale.payload.amount-paid)throw Error('未収金額を超える入金です。');
-    if(cmd.pendingPaymentId){const pending=await read('payments',cmd.pendingPaymentId);if(!pending||pending.payload.saleId!==cmd.saleId||pending.payload.amount!==cmd.amount||pending.payload.confirmation!=='pending-bank')throw Error('仮入金と銀行明細が一致しません。');await write('payments',cmd.pendingPaymentId,{...pending.payload,confirmation:'bank-confirmed',bankId:cmd.bankId,paymentDate:cmd.paymentDate,date:cmd.paymentDate},'payment');
+    if(cmd.pendingPaymentId){const pending=await read('payments',cmd.pendingPaymentId);if(!pending||!A.live(pending.payload)||pending.payload.saleId!==cmd.saleId||pending.payload.amount!==cmd.amount||pending.payload.confirmation!=='pending-bank')throw Error('仮入金と銀行明細が一致しません。');await write('payments',cmd.pendingPaymentId,{...pending.payload,confirmation:'bank-confirmed',bankId:cmd.bankId,paymentDate:cmd.paymentDate,date:cmd.paymentDate},'payment');
       // A zero-value bank marker prevents importing the same bank row again.
       await write('payments',id,{id,paymentId:id,saleId:cmd.saleId,amount:0,confirmation:'bank-marker',bankId:cmd.bankId,confirmedPaymentId:cmd.pendingPaymentId,paymentDate:cmd.paymentDate,date:cmd.paymentDate},'payment',0);
     }else await write('payments',id,{id,paymentId:id,saleId:cmd.saleId,amount:cmd.amount,confirmation:'bank-confirmed',bankId:cmd.bankId,paymentDate:cmd.paymentDate,date:cmd.paymentDate,method:'GMO銀行',memo:'銀行CSV照合'},'payment',0);

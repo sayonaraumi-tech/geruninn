@@ -14,8 +14,41 @@ function autoValue(id,v){const e=el(id);if(!e)return;if(!e.value||e.dataset.auto
 root.bizAutoValue=autoValue;
 function guard(fn){return async(...args)=>{try{return await fn(...args);}catch(e){notice(e.message);alert(e.message);}};}
 function flatten(rows){return rows.map(r=>({...r.payload,id:r.id,createdAt:r.createdAt,updatedAt:r.updatedAt,createdBy:r.createdBy,updatedBy:r.updatedBy,revision:r.revision}));}
-function hydrate(rows){data={};for(const n of ['documents','sales','payments',...A.COLLECTIONS])data[n]=flatten(rows[n]||[]);data.sales.push(...flatten(rows.receivables||[]));bizState.expenses=data.expenses.filter(A.live).map(e=>({...e,date:e.expenseDate,method:e.paymentMethod,memo:e.description}));bizState.bank=data.bankTransactions.map(b=>({...b,date:b.bankTransactionDate,desc:b.description,matched:b.status==='照合済'}));renderCash();root.renderSales();renderCategoryRules();renderBankRules();renderDuplicateReview();renderSupplierLedger();root.applyCompanyProfile?.();}
+function hydrate(rows){data={};for(const n of ['documents','sales','payments',...A.COLLECTIONS])data[n]=flatten(rows[n]||[]);data.sales.push(...flatten(rows.receivables||[]));bizState.expenses=data.expenses.filter(A.live).map(e=>({...e,date:e.expenseDate,method:e.paymentMethod,memo:e.description}));bizState.bank=data.bankTransactions.map(b=>({...b,date:b.bankTransactionDate,desc:b.description,matched:b.status==='照合済'}));renderCash();root.renderSales();renderCategoryRules();renderBankRules();renderDuplicateReview();renderSupplierLedger();root.accountingRenderPendingPayments?.();root.applyCompanyProfile?.();}
 root.TsukinowaAccountingUI={hydrate,role:()=>{supplierCorrection=null;if(el('supplierMonth'))el('supplierMonth').disabled=false;if(el('supplierChoice'))el('supplierChoice').disabled=false;expenseBank=null;expenseEdit=null;expensePreview=null;if(el('expenseImportCommit'))el('expenseImportCommit').disabled=true;},getData:()=>data};
+// The existing 入金登録 dialog is also the entry to the pending-only correction.
+root.accountingRenderPendingPayments=()=>{
+ const form=el('paymentRegistrationForm');if(!form)return;
+ const saleId=value('paymentSale'),rows=enabled()&&B().getClient()?.getState().role==='admin'?
+  (data.payments||[]).filter(p=>p.saleId===saleId&&A.pendingBankCancellationEligible(p)):[];
+ let area=el('pendingBankPaymentList');
+ if(!area){
+  if(!rows.length)return;
+  area=document.createElement('div');area.id='pendingBankPaymentList';form.append(area);
+  el('paymentSale')?.addEventListener('change',root.accountingRenderPendingPayments);
+ }
+ area.replaceChildren();area.hidden=!rows.length;
+ for(const p of rows){
+  const row=document.createElement('p');
+  row.textContent=(p.paymentDate||p.date||'')+'　'+money(p.amount)+'　銀行確認待ち　';
+  if(p.memo)row.append(String(p.memo).slice(0,80)+'　');
+  const button=document.createElement('button');button.type='button';button.className='biz-btn danger';button.textContent='仮入金を取消';
+  button.addEventListener('click',guard(async()=>{
+   if(!isAdmin()||button.disabled||p.saleId!==value('paymentSale'))return;
+   const reason=prompt((p.paymentDate||p.date||'')+' '+money(p.amount)+' の仮入金を取り消します。記録は監査履歴に残ります。取消理由を入力してください。');
+   if(reason===null||!reason.trim())return;
+   button.disabled=true;try{
+    const operationId=send({type:'cancelPendingBankPayment',paymentId:p.id,saleId:p.saleId,expectedRevision:p.revision,reason});
+    if(!operationId)return;
+    await B().getSync().flush();
+    const pending=B().pendingMessage(operationId,'クラウドでの取消を確認できません。同期状態を確認してください。');
+    if(pending)throw Error(pending);
+    notice('仮入金を取り消しました。');
+   }finally{button.disabled=false;}
+  }));
+  row.append(button);area.append(row);
+ }
+};
 root.bizPaid=function(s){if(!enabled())return old.bizPaid(s);return A.ledger([s],data.payments||[]).sales[0]?.paid||0;};
 root.bizOutstanding=function(s){if(!enabled())return old.bizOutstanding(s);return Number(s.amount)-bizPaid(s);};
 root.addExpense=guard(async()=>{if(!enabled())return alert('支出登録はクラウドにログインしてご利用ください。');const expense={expenseDate:value('expDate'),category:value('expCategory'),paymentMethod:value('expMethod'),vendor:value('expVendor'),description:value('expMemo'),amount:A.money(value('expAmount')),bankAccount:value('expBankAccount'),receiptAttachmentRef:value('expAttachment')};A.date(expense.expenseDate);const learnCategory=!!el('expenseLearnCategory')?.checked&&A.classificationKey(expense.vendor).length>=2;const expenseId=expenseEdit?.id||'expense_csv_'+(await B().getClient().digest(A.expenseKey(expense))).slice(0,48);if(expenseBank&&!confirm('入力した科目・取引先・内容・支払方法で新規支出を登録し、この銀行明細と照合しますか？'))return;if(send(expenseBank?{type:'expenseFromBank',bankTxnId:expenseBank.id,expense,expectedRevision:expenseBank.revision,learnCategory}:{type:'saveExpense',expenseId,expense,skipDuplicate:!expenseEdit,learnCategory,expectedRevision:expenseEdit?.revision||0})){expenseEdit=null;expenseBank=null;categoryChosen=false;if(el('expenseLearnCategory'))el('expenseLearnCategory').checked=true;['expAmount','expVendor','expMemo','expAttachment'].forEach(id=>el(id).value='');notice('支出を同期キューに保存しました。');}});
