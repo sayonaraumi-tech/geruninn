@@ -58,7 +58,11 @@ root.accountingExcludeGoogleCash=guard(async cashId=>{
 });
 
 root.accountingCashAdjustment=guard(()=>{const cashTxnId='adjust_'+uid();if(send({type:'cashAdjustment',cashTxnId,date:value('cashAdjustDate'),direction:value('cashAdjustType'),amount:A.money(value('cashAdjustAmount')),description:value('cashAdjustReason')})){el('cashAdjustAmount').value='';el('cashAdjustReason').value='';}});
-root.importBankCsv=guard(async()=>{if(!enabled())return alert('銀行CSV取込はクラウドにログインしてご利用ください。');if(!isAdmin()||importing)return;const file=el('bankFile').files[0];if(!file)throw Error('CSVを選択してください。');importing=true;try{const bytes=await file.arrayBuffer();let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes);}const records=await A.parseBank(text,value('bankAccountName'),B().getClient().digest);let count=0;for(const bank of records){if(!send({type:'importBank',bank}))throw Error('端末に同期キューを保存できませんでした。元CSVを保持して再試行してください。');count++;}el('bankImportStatus').textContent=count+'件を確認しました。重複を除いて同期します。';}finally{importing=false;}});
+root.importBankCsv=guard(async()=>{if(!enabled())return alert('銀行CSV取込はクラウドにログインしてご利用ください。');if(!isAdmin()||importing)return;const file=el('bankFile').files[0];if(!file)throw Error('CSVを選択してください。');importing=true;try{const bytes=await file.arrayBuffer();let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes);}const records=await A.parseBank(text,value('bankAccountName'),B().getClient().digest);let count=0;for(const bank of records){if(!send({type:'importBank',bank,recordedOnly:true}))throw Error('端末に同期キューを保存できませんでした。元CSVを保持して再試行してください。');count++;}
+ const uniqueEvidence=new Map();
+ for(const bank of records){const key=A.bankIdentity(bank,data.settings);if(key&&bank.bankTransactionDate>=A.autoReconcileStart)uniqueEvidence.set(key,bank);}
+ for(const bank of uniqueEvidence.values())if(!send({type:'recheckRecordedBank',bank}))throw Error('自動照合を同期キューに保存できませんでした。再取込できます。');
+ el('bankImportStatus').textContent=count+'件を確認しました。重複を除いて同期します。';}finally{importing=false;}});
 root.accountingBankRule=()=>{if(!isAdmin())return;const ruleType=value('bankRuleType'),key=value('bankRuleKey'),target=value('bankRuleValue');if(!key)return alert('対象を入力してください。');if(confirm('ルールを保存します。口座別名は同じ実口座のみ、顧客名は確認した名称のみ登録してください。今後のCSV取込に適用し、過去の会計記録は変更しません。'))send({type:'saveBankRule',ruleType,key,canonical:target,customer:target,enabled:true});};
 // 発行元情報 (印影・郵便番号・所在地・電話): admin-only settings/companyProfile.
 root.accountingSaveCompanyProfile=profile=>{if(!isAdmin()){alert('発行元情報は管理者のみ保存できます。');return false;}return !!send({type:'saveCompanyProfile',profile});};
@@ -376,3 +380,4 @@ document.addEventListener('DOMContentLoaded',()=>{
  root.renderSales();
 });
 })(window);
+
