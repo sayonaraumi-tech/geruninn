@@ -201,9 +201,15 @@ function createService(client,{now=()=>new Date()}={}){
     (bank.externalId&&r.payload.externalId===bank.externalId));
   if(bank.incoming){
    allRecordedPayments=data.payments;
-   data.payments=data.payments.filter(r=>r.payload.amount===bank.incoming&&(r.payload.paymentDate||r.payload.date)===bank.bankTransactionDate);
-   const sales=new Set(data.payments.map(r=>r.payload.saleId));
+   const carryScope=A.recordedCarryoverScope(bank,Object.fromEntries(Object.entries(data).map(([name,rows])=>
+    [name,rows.map(r=>({...r.payload,id:r.id}))])));
+   const carrySales=new Set(carryScope.flatMap(x=>[x.sale.id,...x.sources.map(s=>s.id)]));
+   const evidence=allRecordedPayments.filter(r=>carrySales.has(r.payload.saleId)||
+    r.payload.amount===bank.incoming&&(r.payload.paymentDate||r.payload.date)===bank.bankTransactionDate);
+   const sales=new Set([...carrySales,...evidence.map(r=>r.payload.saleId)]);
    data.sales=data.sales.filter(r=>sales.has(r.id));data.receivables=data.receivables.filter(r=>sales.has(r.id));
+   const paymentIds=new Set([...evidence.map(r=>r.id),...[...data.sales,...data.receivables].filter(r=>carrySales.has(r.id)).flatMap(r=>r.payload.paymentIds||[])]);
+   data.payments=allRecordedPayments.filter(r=>paymentIds.has(r.id));
    const docIds=new Set([...data.payments,...data.sales,...data.receivables].map(r=>r.payload.documentId).filter(Boolean));
    data.documents=data.documents.filter(r=>docIds.has(r.id)||[r.payload.saleId,r.payload.receivableId,r.payload.snapshot?.saleId].some(id=>sales.has(id)));
   }else data.expenses=data.expenses.filter(r=>r.payload.amount===bank.outgoing);

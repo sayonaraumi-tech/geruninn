@@ -29,7 +29,7 @@ await require("./legacy-ui.cjs").showParked(page);
  assert.equal(legacy.status,'未照合','an old invoice with no recorded payment is not auto-posted from the CSV');
  assert.equal(await page.evaluate(()=>TsukinowaAccountingUI.getData().payments.length),0);
  await page.evaluate(id=>accountingConfirmBank(id,{targetType:'sale',targetId:'dynast',paymentId:''}),legacy.id);
- await page.waitForFunction(()=>TsukinowaAccountingUI.getData().payments.length===1);
+ await page.waitForFunction(id=>{const d=TsukinowaAccountingUI.getData();return d.payments.length===1&&d.bankTransactions.some(b=>b.id===id&&b.status==='照合済');},legacy.id);
 
  await page.evaluate(()=>accountingBankView('all'));assert.equal(await page.locator('#bankRows tr').count(),3);assert.match(await page.locator('#bankRows').innerText(),/照合済/);assert(!((await page.locator('#bankRows').innerText()).includes('カード決済まとめ候補')));
  await page.locator('#bankAccountName').fill('メイン口座');await page.evaluate(()=>importBankCsv());await page.waitForFunction(()=>TsukinowaBusinessUI.getSync().getQueue().length===0);assert.equal(await page.evaluate(()=>TsukinowaAccountingUI.getData().bankTransactions.length),3);
