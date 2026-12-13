@@ -15,7 +15,7 @@ function showError(message){el('cloudError').textContent=message;el('coreSyncSta
 // server-confirmed settings/companyProfile. A queued save (even one waiting behind or refused) must not look like "nothing saved".
 function pendingProfile(){const q=sync?sync.getQueue():[];for(let i=q.length-1;i>=0;i--)if(q[i].command?.type==='saveCompanyProfile')return q[i];return null;}
 function companyProfileState(){
- const item=pendingProfile();if(!item)return {profile:companyProfileRow,pending:false,blocked:false,error:'',held:false};
+ const item=pendingProfile();if(!item)return {profile:companyProfileRow,pending:false,blocked:false,error:'',held:false,loaded:companyProfileLoaded,readIssue:profileError};
  const holder=sync.heldBy(item.command.operationId);
  return {profile:{type:'companyProfile',...item.command.profile},pending:true,blocked:!!item.blocked,held:!!holder,error:item.error||holder?.error||'',operationId:item.command.operationId};
 }
@@ -134,11 +134,16 @@ function reloadCompanyProfile(){
  const request=current.readCompanyProfile().then(value=>{
   if(epoch===profileEpoch&&!companyProfileLoaded)acceptCompanyProfile(value);
  }).catch(error=>{
-  if(epoch===profileEpoch&&!companyProfileLoaded)profileError=error.code||'unavailable';
+  if(epoch===profileEpoch&&!companyProfileLoaded){profileError=error.code||'unavailable';root.applyCompanyProfile?.();}
  }).finally(()=>{if(profileRead===request)profileRead=null;});
  profileRead=request;return request;
 }
+function primeStaffIssuer(){
+ const state=client?.getState();
+ if(enabled&&state?.phase==='ready'&&state.role==='staff'&&!companyProfileLoaded&&profileError!=='permission-denied')void reloadCompanyProfile();
+}
 function waitForCompanyProfile(){
+ if(profileError==='permission-denied')return Promise.resolve();
  return new Promise(resolve=>{
   const done=()=>{clearTimeout(timeout);root.removeEventListener(profileReadyEvent,done);resolve();};
   const timeout=setTimeout(done,8000);
@@ -147,12 +152,13 @@ function waitForCompanyProfile(){
   reloadCompanyProfile().then(()=>{if(companyProfileLoaded||profileError==='permission-denied')done();});
  });
 }
-async function mobileBankProfileReady(type){
- if(!enabled||!['invoice','onoda'].includes(type)||!matchMedia('(max-width:800px)').matches)return true;
+async function issuerProfileReadyForOutput(type){
+ const staff=client?.getState()?.role==='staff',bankDoc=['invoice','onoda'].includes(type);
+ if(!enabled||!staff&&(!bankDoc||!matchMedia('(max-width:800px)').matches))return true;
  if(!ready())return false;
  if(!companyProfileLoaded&&!pendingProfile()){
   const button=document.querySelector('.btn-print'),label=button?.textContent;
-  if(button){button.textContent='振込先を確認中…';button.disabled=true;}
+  if(button){button.textContent='発行元情報を確認中…';button.disabled=true;}
   try{await waitForCompanyProfile();}
   finally{if(button){button.textContent=label;button.disabled=false;}}
  }
@@ -163,9 +169,10 @@ async function mobileBankProfileReady(type){
   return false;
  }
  const p=companyProfileState().profile;
- if((p||client.getState().role==='staff')&&!['bankName','bankBranch','bankAccountNumber','bankAccountHolder'].every(k=>String(p?.[k]||'').trim())){
-  alert('振込先が未登録です。管理者に「設定 ＞ 発行元情報」の確認を依頼してください。');return false;
- }
+ const missing=[];
+ if(staff&&!/^data:image\/(png|jpeg);base64,/.test(p?.sealImage||''))missing.push('印影');
+ if(bankDoc&&(p||staff)&&!['bankName','bankBranch','bankAccountNumber','bankAccountHolder'].every(k=>String(p?.[k]||'').trim()))missing.push('振込先');
+ if(missing.length){alert(missing.join('・')+'が未登録です。管理者に「設定 ＞ 発行元情報」の確認を依頼してください。');return false;}
  return true;
 }
 let pdfOutputPending=false;
@@ -174,13 +181,13 @@ root.doPrint=async function(){
  pdfOutputPending=true;
  try{
   const target=collectFormState();
-  if(await mobileBankProfileReady(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return await original.doPrint();
+  if(await issuerProfileReadyForOutput(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return await original.doPrint();
  }finally{pdfOutputPending=false;}
 };
 const originalSystemPrint=root.systemPrint;
 root.systemPrint=async function(){
  const target=collectFormState();
- if(await mobileBankProfileReady(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return originalSystemPrint();
+ if(await issuerProfileReadyForOutput(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return originalSystemPrint();
 };
 root.onodaStorageKey=function(month){if(!enabled)return original.onodaStorageKey(month);return 'tsukinowa_cloud_onoda_'+identity.replaceAll('/','_')+'_'+month;};
 root.saveOnodaDraft=function(){if(enabled&&!sync)return;return original.saveOnodaDraft();};
@@ -263,7 +270,7 @@ root.openManualSale=function(){if(!enabled)return original.openManualSale();
  d.showModal();};
 root.bizGoogleMergeEvent=function(e){if(!enabled)return original.bizGoogleMergeEvent(e);if(!ready())throw Error('クラウドにログインしてください。');if(!sync.hasServerData())throw Error('クラウドの日程を読み込み中です。数秒待ってからもう一度実行してください。');const known=e.googleEventId?bizState.calendar.find(x=>x.googleEventId===e.googleEventId):null;command({type:'calendar',event:copy(e),...(e.googleEventId?{existingId:known?.id||''}:{})});return known?'updated':'added';};
 root.bizLoadDocFromEvent=function(e,type){if(!enabled)return original.bizLoadDocFromEvent(e,type);if(!ready())return;if(original.bizLoadDocFromEvent(e,type)===false)return;if(viewBaseline)bizRestoreDocumentLinks(formBase);if(!docRevision&&type!=='receipt'){docId=type+'_'+e.id;docRevision=sync.getRevision('documents',docId);}if(type==='receipt'){const sale=bizState.sales.find(x=>x.calendarEventId===e.id);if(sale)el('receiptSale').value=sale.id;}};
-root.bizSwitchPage=function(page){if(enabled&&client?.getState().role==='staff'&&!['calendar','estimates','chohyo','savedDocs'].includes(page))page='calendar';if(page!==document.querySelector('#bizNav button.active')?.dataset.page)pendingInvoice=null;return original.bizSwitchPage(page);};
+root.bizSwitchPage=function(page){if(enabled&&client?.getState().role==='staff'&&!['calendar','estimates','chohyo','savedDocs'].includes(page))page='calendar';if(page!==document.querySelector('#bizNav button.active')?.dataset.page)pendingInvoice=null;if(page==='chohyo'||page==='savedDocs')primeStaffIssuer();return original.bizSwitchPage(page);};
 // Google Calendar 連携 removed (2026-12-09): nothing is pushed to Google any more; kept as a no-op for existing callers.
 function patchPending(){}
 function clearView(){companyProfileRow=null;companyProfileLoaded=false;profileSig='c';root.applyCompanyProfile?.();readOnly(false);viewBaseline=null;formBase={};root.TsukinowaHistoricalUI?.close();root.TsukinowaBalanceUI?.close();pendingInvoice=null;revisionSource=null;history=[];rows={};root.TsukinowaAccountingUI?.hydrate({});for(const key of ['estimates','projects','sales','payments','calendar','audit','expenses','bank'])bizState[key]=[];try{bizRefreshAll();renderConfirmedHistory();if(docType==='onoda')makeBlankOnodaMonth();else resetNormalFormBlank();if(el('bizJobMemo'))el('bizJobMemo').value='';if(el('receiptSale'))el('receiptSale').value='';docId='';docRevision=0;bizClearDocLink();}finally{}}
@@ -454,7 +461,8 @@ root.TsukinowaBusinessUI={companyProfile:()=>companyProfileRow,companyProfileSta
   if(next)el('bizSyncState').textContent='クラウド共有';
   if(!next){if(state.phase!=='authorizing')identity='';el('coreSyncStatus').textContent=state.phase==='error'?'Firestore同期失敗：'+(state.error||'ログイン状態を確認してください。'):['initializing','authorizing'].includes(state.phase)?'ログイン状態確認中':'ログイン待ち';return;}
   // 発行元情報 (seal, contact, bank): one document that admin AND staff may read; staff-made 帳票 print it too.
-  stopProfile=client.listen('settings','companyProfile',(value,meta)=>acceptCompanyProfile(value,meta?.fromCache===true),e=>{if(!companyProfileLoaded)profileError=e.code||'unavailable';console.warn('companyProfile listener',e);});
+  stopProfile=client.listen('settings','companyProfile',(value,meta)=>acceptCompanyProfile(value,meta?.fromCache===true),e=>{if(!companyProfileLoaded){profileError=e.code||'unavailable';root.applyCompanyProfile?.();}console.warn('companyProfile listener',e);});
+  primeStaffIssuer();
   try{root.TsukinowaSync.purgeConfirmedSnapshots(localStorage,state);const local=JSON.parse(localStorage.getItem(`tsukinowa_cloud_local_${state.projectId}_${state.companyId}_${state.user.uid}`)||'{}');bizState.expenses=[];bizState.bank=[];
    sync=root.TsukinowaSync.createSync({client,storage:localStorage,snapshotStorage:sessionStorage,online:()=>navigator.onLine,onData:hydrate,onStatus:status,onStorageError:()=>{if(!storageFailureCount++)setTimeout(()=>{storageFailureCount=0;alert('端末内の同期キューを保存できませんでした（端末の保存容量不足などの可能性）。未送信の操作はこの画面を開いている間は保持され、再送されます。同期完了を確認するまで画面を閉じないでください。');},0);},onSuperseded:(cmd,message)=>{if(cmd?.type==='calendarDismiss'){setTimeout(()=>alert('日程を削除できませんでした：'+message+'（端末内にバックアップ済み）'),0);return;}if(!supersededCount++)setTimeout(()=>{const n=supersededCount;supersededCount=0;alert('すでに削除された日程への変更 '+n+'件は保存できませんでした（端末内にバックアップ済み）。同期の失敗としては扱いません。');},0);},onFailure:(cmd,error)=>{if(pendingInvoice?.operationId===cmd.operationId)pendingInvoice=null;if(['documentStatus','deleteMisregistration','archiveDocument'].includes(cmd.type))alert('帳票操作に失敗しました：'+error);},onCommitted:(cmd,result)=>{if(cmd.type==='saveCompanyProfile'&&!pendingProfile())companyProfileRow={type:'companyProfile',...cmd.profile};
     if(cmd.type==='saveDocument'&&result.documentId===docId&&cmd.snapshot.docType===docType&&(result.snapshot?.docType||cmd.snapshot.docType)===docType){docRevision=result.revision;revisionSource=null;el('invoiceNo').value=result.invoiceNo||cmd.snapshot.invoiceNo||'';formBase={...copy(result.snapshot||cmd.snapshot),invoiceNo:el('invoiceNo').value,...(result.numberingMinute?{numberingMinute:result.numberingMinute,numberingSequence:result.numberingSequence}:{})};if(result.snapshot)bizRestoreDocumentLinks(result.snapshot);recalc();viewBaseline=root.TsukinowaCloudCore.canonical(root.TsukinowaBusiness.cleanSnapshot(formBase));readOnly(true);}

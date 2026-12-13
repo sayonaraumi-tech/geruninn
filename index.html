@@ -1839,7 +1839,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
   <div class="editor-card">
     <button id="onodaRegenerate" class="biz-btn" type="button" hidden onclick="importOnodaFromCalendar({month:document.getElementById('invoiceDate').value.slice(0,7)||currentMonthKey()})">最新日程で月次再生成</button>
     <button class="btn-preview" onclick="togglePreview()">👁 预览</button>
-    <div class="biz-alert" id="companyProfileWarning" data-company-profile-missing hidden role="status">⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。<a href="#" onclick="bizSwitchPage('settings');return false;">設定で登録</a></div>
+    <div class="biz-alert" id="companyProfileWarning" data-company-profile-missing hidden role="status"><span id="companyProfileWarningText">⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。</span> <a href="#" onclick="bizSwitchPage('settings');return false;">設定で登録</a></div>
     <button class="btn-print" onclick="doPrint()">📄 PDFをダウンロード（保存）</button>
     <div id="estimateConvertWrap" style="display:none; margin-top:10px;">
       <button class="btn-download" type="button" onclick="requestEstimateInvoice()">見積書を請求書に変換</button>
@@ -2083,6 +2083,16 @@ function applyCompanyProfile() {
     else { img.removeAttribute('src'); img.style.visibility = 'hidden'; }
   }
   for (const el of document.querySelectorAll('[data-company-profile-missing]')) el.hidden = ok;
+  const staff=companyProfileCloud()&&window.TsukinowaBusinessUI?.getClient?.()?.getState().role==='staff';
+  const state=staff?window.TsukinowaBusinessUI?.companyProfileState?.():null;
+  set('companyProfileWarningText', state&&!state.loaded
+    ? state.readIssue==='permission-denied'?'このアカウントでは会社の振込先を読み込めません。管理者に確認してください。'
+      :state.readIssue?'会社の振込先を取得できませんでした。通信を確認してください。':'会社の振込先を読み込み中です。'
+    : staff?'発行元情報に未登録の項目があります。管理者に確認してください。'
+      :'⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。');
+  const profileSettings=document.querySelector('#companyProfileWarning a');
+  if(profileSettings)profileSettings.hidden=staff;
+
   const un = companyProfileUnsynced();
   for (const el of document.querySelectorAll('[data-company-profile-unsynced]')) el.hidden = !un;
   set('companyProfileUnsyncedDetail', !un ? '' : un.blocked || un.held
