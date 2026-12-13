@@ -158,6 +158,45 @@ function calendarDuplicates(rows,isAnchor=()=>true){
  return result;
 }
 function schedule(e,p,link,ids,date){date=A.date(date);const end=new Date(date+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+1);return {...link,id:ids.calendarEventId,documentId:link.documentId||e.documentId||'',estimateId:e.id,linkedEstimateId:e.id,projectId:p.id,customerName:e.customer,projectCategory:projectCategory(e),officialAmount:e.amount,status:'施工予定',workDate:date,date,start:date,end:end.toISOString().slice(0,10),title:[e.customer,projectCategory(e),'¥'+Number(e.amount||0).toLocaleString('ja-JP'),'施工予定'].join('｜'),source:'google',googleEventId:link.googleEventId||e.googleEventId||ids.googleEventId,googleCalendarId:link.googleCalendarId||link.calendarId||e.calendarId||'',calendarId:link.calendarId||link.googleCalendarId||e.calendarId||'',googleCreatePending:link.googleEventId||e.googleEventId?!!link.googleCreatePending:true,googlePatchPending:true};}
+const duplicateBankReceiptReason='銀行振込の重複取消／';
+function calendarBankCandidates(bank,data){
+ const key=A.bankReconcileKey(bank,data.settings),id=bank.id||bank.bankTxnId;
+ if(!key||bank.status!=='未照合'||bank.bankTransactionDate<A.autoReconcileStart||!A.combinedInvoiceBank(bank))return [];
+ if((data.bankTransactions||[]).some(b=>(b.id||b.bankTxnId)!==id&&A.live(b)&&A.bankReconcileKey(b,data.settings)===key))return [];
+ const docs=(data.documents||[]).filter(d=>A.live(d)&&d.confirmed===true&&['invoice','onoda','receipt'].includes(d.docType));
+ const hasFormal=(id)=>docs.some(d=>[d.id,d.documentId,d.saleId,d.receivableId,d.snapshot?.saleId].includes(id));
+ if(A.bankReviewPlan(bank,data).token||A.recordedCarryoverScope(bank,data).length||
+    A.suggestions(bank,data).some(c=>c.kind==='document'||hasFormal(c.id)||(data.sales||[]).some(s=>s.id===c.id&&s.documentId)))return [];
+ const customerKey=v=>A.classificationKey(v).replace(/様$|さん$/,'').replace(/\s/g,'');
+ const candidates=(data.calendarLinks||[]).flatMap(e=>{
+  if(!A.live(e)||e.source!=='local'||e.googleStatus==='cancelled'||e.documentId||e.linkedInvoiceId||e.linkedReceiptId||e.receiptSaleId||e.cashSaleId)return [];
+  const parsed=parseCalendar(String(e.title||'').replace(/・/g,'｜')),date=e.workDate||e.date;
+  const gap=(Date.parse(bank.bankTransactionDate)-Date.parse(date))/86400000;
+  if(!Number.isFinite(gap)||gap< -7||gap>45||date<A.autoReconcileStart||/キャンセル|見積のみ|金額未定/.test(e.title||''))return [];
+  const own=(data.sales||[]).filter(s=>s.id===e.saleId||s.calendarEventId===e.id||s.sourceId===e.id);
+  if(own.length>1||e.saleId&&!own.length)return [];
+  const sale=own[0],amount=sale?.amount??e.officialAmount??e.amount??parsed.amount;
+  const method=sale?.paymentMethod||e.paymentMethod||parsed.payment,customer=sale?.customer||e.customerName||parsed.customer;
+  const content=sale?.content||e.content||parsed.work;
+  if(amount!==bank.incoming||!customer||!content||method&&method!=='銀行振込')return [];
+  if(docs.some(d=>[d.calendarEventId,d.snapshot?.calendarEventId].includes(e.id))||sale&&(!A.live(sale)||sale.sourceType!=='calendar-manual'||sale.documentId||hasFormal(sale.id)))return [];
+  const ps=sale?(data.payments||[]).filter(p=>A.live(p)&&p.saleId===sale.id&&p.confirmation!=='bank-marker'):[];
+  const pay=ps.length===1?ps[0]:null;
+  if(ps.length&&(!pay||pay.documentId||pay.bankId||pay.bankTxnId||(pay.paymentDate||pay.date)!==bank.bankTransactionDate||pay.amount!==amount||
+     pay.method!=='銀行振込'||!['bank-confirmed','pending-bank'].includes(pay.confirmation)))return [];
+  const payer=String(bank.description||'').normalize('NFKC').replace(/^(?:振込|振替)\s*/,'');
+  const payerReview=customerKey(payer)!==customerKey(customer);
+  const title=e.title||content,paymentId=pay?.id||pay?.paymentId||'';
+  return [{id:e.id,date,amount,customer,content,title,saleId:sale?.id||'',paymentId,payerReview,token:JSON.stringify([id,bank.bankTransactionDate,bank.description,e.id,date,title,amount,customer,content,sale?.id||'',paymentId])}];
+ });
+ return candidates.sort((a,b)=>Number(a.payerReview)-Number(b.payerReview)||Math.abs(Date.parse(a.date)-Date.parse(bank.bankTransactionDate))-Math.abs(Date.parse(b.date)-Date.parse(bank.bankTransactionDate))||a.id.localeCompare(b.id));
+}
+function duplicateBankReceiptPair(a,b){
+ const norm=v=>String(v||'').normalize('NFKC').replace(/\s/g,'');
+ const bank=r=>r&&A.live(r)&&r.docType==='receipt'&&r.confirmed===true&&r.snapshot?.paymentMethod==='銀行振込'&&r.snapshot?.invoiceNo&&r.saleId&&r.paymentId&&r.paymentDate;
+ return !!(bank(a)&&bank(b)&&a.documentId!==b.documentId&&a.saleId!==b.saleId&&a.paymentId!==b.paymentId&&
+  norm(a.customerName)&&norm(a.customerName)===norm(b.customerName)&&a.amount>0&&a.amount===b.amount&&a.paymentDate===b.paymentDate);
+}
 function canDeleteMisregistration(p){return p.sourceType==='system-error'&&p.confirmed!==true&&!p.invoiceNo&&!p.snapshot?.invoiceNo&&!['saleId','receivableId','paymentId','calendarEventId','googleEventId','projectId','estimateId','revisedFromDocumentId','revisedToDocumentId','duplicateOfDocumentId'].some(k=>p[k]||p.snapshot?.[k]);}
 function calendarTime(value){if(!value||String(value).length<=10)return '終日';const text=String(value),d=new Date(/[Zz]$|[+-]\d{2}:?\d{2}$/.test(text)?text:text+'+09:00');return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d):'未定';}
 function numberingMinute(now=new Date()){
@@ -178,50 +217,45 @@ function createService(client,{now=()=>new Date()}={}){
  if(cmd.type==='payment'&&cmd.manualConfirmed){if(client.getState().role!=='admin')throw Error('確認済み入金の登録は管理者のみです。');if(!cmd.paymentId||!cmd.operationId)throw Error('入金の操作IDがありません。');}
  if(cmd.type==='deleteMisregistration')cmd={...cmd,operationId:'delete_error_'+cmd.documentId+'_'+cmd.expectedRevision};
  let allocated=null;const observed=[];
- const lifecycle=cmd.type==='documentStatus'||(cmd.type==='saveDocument'&&cmd.revisedFromDocumentId);
+ const lifecycle=['documentStatus','cancelDuplicateBankReceipt'].includes(cmd.type)||(cmd.type==='saveDocument'&&cmd.revisedFromDocumentId);
  if(['bankCancelDuplicate','bankRestoreDuplicate'].includes(cmd.type))throw Error('取消・復元は無効です。安全な参照ロックの導入までは監査・バックアップのみ利用できます。');
+ if(cmd.type==='confirmCalendarBank'&&client.getState().role!=='admin')throw Error('銀行照合は管理者のみです。');
+ if(cmd.type==='cancelDuplicateBankReceipt'&&client.getState().role!=='admin')throw Error('重複領収書の取消は管理者のみです。');
  if(cmd.type==='historicalPdfImport'&&client.getState().role!=='admin')throw Error('過去帳票取込は管理者のみです。');
  if(cmd.type==='saveExpense'&&client.getState().role!=='admin')throw Error('この会計操作は管理者のみ実行できます。');
  const expenseSeed=(cmd.type==='expenseFromBank'||cmd.type==='saveExpense'&&cmd.skipDuplicate)?(await client.listRecords('expenses')).filter(r=>{try{return A.live(r.payload)&&(cmd.type==='expenseFromBank'||A.expenseKey(r.payload)===A.expenseKey(cmd.expense));}catch(_){return false;}}):[];
  // 銀行CSV取込 reads once per row, so it only lists what that row can use (quota): every row needs settings + bankTransactions (duplicates, aliases);
- // sales/receivables/payments/documents only when a reviewed bankPartyAlias exists for this 摘要 (autoBankTarget returns null without one);
  // expenses only for a 支払手数料 row that has a reviewed bankSpecialPolicy. The result of the import is unchanged.
  const importBankSeed=async bank=>{
-  const base=await readCollections(['settings','bankTransactions']),rules=(base.settings||[]).map(r=>({...r.payload,id:r.id})),key=A.classificationKey(bank?.description),special=A.bankSpecial(bank||{});
-  const alias=bank?.incoming>0&&cmd.recordedOnly!==true&&rules.some(r=>r.type==='bankPartyAlias'&&A.live(r)&&r.enabled!==false&&r.key===key);
+  const base=await readCollections(['settings','bankTransactions']),rules=(base.settings||[]).map(r=>({...r.payload,id:r.id})),special=A.bankSpecial(bank||{});
   const policy=bank?.outgoing>0&&special&&rules.some(r=>r.type==='bankSpecialPolicy'&&r.key===special&&A.live(r)&&r.enabled!==false);
-  return {...base,sales:[],receivables:[],payments:[],documents:[],expenses:[],...(alias?await readCollections(['sales','receivables','payments','documents']):{}),...(policy?await readCollections(['expenses']):{})};
+  return {...base,sales:[],receivables:[],payments:[],documents:[],expenses:[],...(policy?await readCollections(['expenses']):{})};
  };
- // Narrow seed by amount/date before transaction; each selected existing row is re-read transactionally.
  let allRecordedPayments;
- const recordedSeed=async(bank)=>{
-  const names=bank.incoming?['settings','bankTransactions','payments','sales','receivables','documents']:['settings','bankTransactions','expenses'];
-  const data=await readCollections(names);
-  data.bankTransactions=data.bankTransactions.filter(r=>r.payload.bankTransactionDate===bank.bankTransactionDate||
-    (bank.externalId&&r.payload.externalId===bank.externalId));
-  if(bank.incoming){
+ const bankSeed=cmd.type==='confirmBankProposal' ? await (async()=>{
+   const data=await readCollections(['settings','bankTransactions','payments','sales','receivables','documents']);
+   const bank=data.bankTransactions.find(r=>r.id===cmd.bankTxnId)?.payload;
+   if(!bank)return data;
    allRecordedPayments=data.payments;
-   const carryScope=A.recordedCarryoverScope(bank,Object.fromEntries(Object.entries(data).map(([name,rows])=>
-    [name,rows.map(r=>({...r.payload,id:r.id}))])));
-   const carrySales=new Set(carryScope.flatMap(x=>[x.sale.id,...x.sources.map(s=>s.id)]));
-   const evidence=allRecordedPayments.filter(r=>carrySales.has(r.payload.saleId)||
-    r.payload.amount===bank.incoming&&(r.payload.paymentDate||r.payload.date)===bank.bankTransactionDate);
-   const sales=new Set([...carrySales,...evidence.map(r=>r.payload.saleId)]);
-   data.sales=data.sales.filter(r=>sales.has(r.id));data.receivables=data.receivables.filter(r=>sales.has(r.id));
-   const paymentIds=new Set([...evidence.map(r=>r.id),...[...data.sales,...data.receivables].filter(r=>carrySales.has(r.id)).flatMap(r=>r.payload.paymentIds||[])]);
-   data.payments=allRecordedPayments.filter(r=>paymentIds.has(r.id));
-   const docIds=new Set([...data.payments,...data.sales,...data.receivables].map(r=>r.payload.documentId).filter(Boolean));
-   data.documents=data.documents.filter(r=>docIds.has(r.id)||[r.payload.saleId,r.payload.receivableId,r.payload.snapshot?.saleId].some(id=>sales.has(id)));
-  }else data.expenses=data.expenses.filter(r=>r.payload.amount===bank.outgoing);
-  return data;
- };
- const bankSeed=cmd.type==='recheckRecordedBank'
-   ?await recordedSeed(cmd.bank||{})
+   const flat=Object.fromEntries(Object.entries(data).map(([k,v])=>[k,v.map(r=>({...r.payload,id:r.id}))]));
+   const scope=A.recordedCarryoverScope(bank,flat);
+   const ids=new Set([...A.suggestions(bank,flat).map(c=>c.id),...scope.flatMap(c=>[c.sale.id,...c.older.map(s=>s.id)])]);
+   const bySale=r=>ids.has(r.id);
+   data.sales=data.sales.filter(bySale);data.receivables=data.receivables.filter(bySale);
+   const links=[...data.sales,...data.receivables].flatMap(r=>r.payload.paymentIds||[]);
+   const payIds=new Set(links);data.payments=data.payments.filter(r=>ids.has(r.payload.saleId)||payIds.has(r.id));
+   const docs=new Set([...data.sales,...data.receivables,...data.payments].map(r=>r.payload.documentId));
+   data.documents=data.documents.filter(r=>docs.has(r.id));
+   data.bankTransactions=data.bankTransactions.filter(r=>r.payload.bankTransactionDate===bank.bankTransactionDate||bank.externalId&&r.payload.externalId===bank.externalId);
+   return data;
+ })()
    :cmd.type==='supplierFromBank'
   ?await readCollections(['suppliers','supplierTransactions','expenses'])
   :cmd.type==='importBank'
    ?await importBankSeed(cmd.bank)
    :null;
+ const calendarBankSeed=cmd.type==='confirmCalendarBank'?await readCollections(['calendarLinks','documents','sales','receivables','payments','settings','bankTransactions']):null;
+ const receiptRemovalSeed=cmd.type==='cancelDuplicateBankReceipt'?await readCollections(['documents','bankTransactions']):null;
  const importSeed=cmd.type==='historicalPdfImport'?await readCollections(['documents','sales']):null;
  const repairing=receiptRepair||cmd.type==='repairFormalDocument';
  if(repairing&&client.getState().role!=='admin')throw Error('正式帳票の補録は管理者のみです。');
@@ -229,7 +263,7 @@ function createService(client,{now=()=>new Date()}={}){
  const calendarSeed=(repairing||(cmd.type==='calendar'&&typeof cmd.existingId!=='string')||['registerCalendarSale','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&formalType(cmd.snapshot?.docType))?await client.listRecords('calendarLinks'):[];
  const saleSeed=(repairing||cmd.type==='registerCalendarSale'||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?await client.listRecords('sales'):[];
  const deletionSeed=cmd.type==='deleteMisregistration'?await readCollections(['documents','sales','receivables','payments','projects','estimates','calendarLinks','bankTransactions','cashLedger']):null;
- const paymentSeed=(repairing||lifecycle||['importBank','recheckRecordedBank','bankMatch','bankMatchInvoiceBatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(allRecordedPayments??bankSeed?.payments??await client.listRecords('payments')):[];
+ const paymentSeed=(repairing||lifecycle||['importBank','confirmBankProposal','bankMatch','bankMatchInvoiceBatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(allRecordedPayments??bankSeed?.payments??await client.listRecords('payments')):[];
  const cleanup=typeof module==='object'&&module.exports?require('./test-data-cleanup.js'):globalThis.TsukinowaTestCleanup;
  const cleanupPlan=cmd.type==='cleanTestData'?cleanup.plan(await readCollections(cleanup.COLLECTIONS)):null;
  try{return await client.transact(cmd.operationId,cmd,async({read,write:rawWrite,remove,who,archiveAudit,reserveDocumentNumber,reserveUnique})=>{
@@ -250,6 +284,33 @@ function createService(client,{now=()=>new Date()}={}){
   }
   if(AD.TYPES.includes(cmd.type))return AD.handle(cmd,{read,write,who,stable,expenseSeed,relatedPayments,bankSeed,writePaymentEvidence:(id,payload)=>rawWrite('payments',id,payload,'bank match confirm'),backupDigest:x=>client.digest(core.canonical(core.normalizeDates(Object.fromEntries(Object.entries(x).map(([n,rs])=>[n,rs.slice().sort((a,b)=>a.id.localeCompare(b.id))])))))});
   const refs={};
+  if(cmd.type==='confirmCalendarBank'){
+    if(who.role!=='admin')throw Error('銀行照合は管理者のみです。');
+    const br=await read('bankTransactions',cmd.bankTxnId),link=await read('calendarLinks',cmd.calendarId);
+    if(!br||!link||br.payload.status!=='未照合'||br.revision!==cmd.expectedRevision||link.revision!==cmd.calendarRevision)throw Error('銀行明細または日程が変更されました。再確認してください。');
+    const data={};
+    for(const [n,seeds] of Object.entries(calendarBankSeed)){
+      data[n]=[];
+      // For confirmation, re-read any row capable of making the displayed amount or event ambiguous.
+      const selected=seeds.filter(({id,payload:p})=>n==='calendarLinks'?id===cmd.calendarId:
+        n==='settings'?true:n==='bankTransactions'?(p.bankTransactionDate===br.payload.bankTransactionDate||p.externalId&&p.externalId===br.payload.externalId):
+        n==='payments'?(p.amount===br.payload.incoming||p.saleId===link.payload.saleId||p.saleId===cmd.saleId):
+        (p.amount===br.payload.incoming||p.invoiceAmount===br.payload.incoming||id===link.payload.saleId||p.calendarEventId===cmd.calendarId||p.snapshot?.calendarEventId===cmd.calendarId||p.saleId===cmd.saleId||p.receivableId===cmd.saleId));
+      for(const seed of selected){const r=await read(n,seed.id);if(r)data[n].push({...r.payload,id:seed.id});}
+    }
+    const t=calendarBankCandidates({...br.payload,id:cmd.bankTxnId},data).find(x=>x.id===cmd.calendarId&&x.token===cmd.token);
+    if(!t)throw Error('照合候補が変わりました。再確認してください。');
+    const e=link.payload,saleId=t.saleId||'calendar_cash_'+cmd.calendarId;
+    if(!t.saleId){
+      if(await read('sales',saleId))throw Error('関連する売上があります。再確認してください。');
+      await write('sales',saleId,{id:saleId,sourceType:'calendar-manual',sourceId:cmd.calendarId,documentId:'',documentStatus:'active',
+       customer:t.customer,content:t.content,projectCategory:projectCategory({content:t.content}),amount:t.amount,salesDate:t.date,saleDate:t.date,
+       invoiceDate:'',paymentMethod:'銀行振込',calendarEventId:cmd.calendarId,googleEventId:'',calendarId:'',manualConfirmed:true,memo:'日程の銀行照合',paymentIds:[],paymentVersion:0});
+      await write('calendarLinks',cmd.calendarId,{...e,saleId,manualSaleConfirmed:true},'update',link.revision);
+    }
+    return AD.handle({type:'bankMatch',bankTxnId:cmd.bankTxnId,targetType:'sale',targetId:saleId,paymentId:t.paymentId||undefined,expectedRevision:br.revision},
+      {read,write,who,stable,relatedPayments});
+  }
   if(cmd.type==='registerCalendarSale'){
     if(who.role!=='admin')throw Error('売上登録は管理者のみです。');
     const row=await read('calendarLinks',cmd.id);if(!row||row.payload.deletedAt)throw Error('日程が見つかりません。');
@@ -568,6 +629,50 @@ function createService(client,{now=()=>new Date()}={}){
     await remove('documents',cmd.documentId,cmd.expectedRevision);
     return {documentId:cmd.documentId,backup:p,backupRevision:row.revision,reason};
   }
+  if(cmd.type==='cancelDuplicateBankReceipt'){
+    if(who.role!=='admin')throw Error('重複領収書の取消は管理者のみです。');
+    if(!cmd.documentId||!cmd.keeperId||cmd.documentId===cmd.keeperId)throw Error('残す領収書を確認してください。');
+    const wrong=await read('documents',cmd.documentId),keep=await read('documents',cmd.keeperId);
+    const x=wrong?.payload,k=keep?.payload;
+    if(x?.status==='duplicate'&&x.duplicateOfDocumentId===cmd.keeperId&&x.reason?.startsWith(duplicateBankReceiptReason))return {documentId:cmd.documentId,unchanged:true};
+    if(wrong?.revision!==cmd.expectedRevision||keep?.revision!==cmd.keeperRevision||!duplicateBankReceiptPair(x,k))throw Error('領収書が変更されたか、重複の条件に一致しません。');
+    const a=await read('sales',x.saleId),ap=await read('payments',x.paymentId),kp=await read('payments',k.paymentId),ks=await read(anchorCollection(k.saleId),k.saleId);
+    const v=a?.payload,p=ap?.payload,q=kp?.payload;
+    if(![v,p,q,ks?.payload].every(y=>y&&A.live(y))||
+       x.saleId!=='sale_'+cmd.documentId||v.documentId!==cmd.documentId||v.sourceType!=='receipt'||
+       p.sourceType!=='receipt'||p.documentId!==cmd.documentId||p.saleId!==x.saleId||
+       v.amount!==x.amount||norm(v.customer)!==norm(x.customerName)||p.amount!==x.amount||
+       p.method!=='銀行振込'||p.confirmation!=='bank-confirmed'||p.bankTxnId||p.bankId||p.bankTransactionDate||p.platformSettlementBankId||
+       q.documentId!==cmd.keeperId||q.saleId!==k.saleId||q.method!=='銀行振込'||q.confirmation!=='bank-confirmed'||
+       q.amount!==p.amount||q.paymentDate!==p.paymentDate||!q.bankTxnId)throw Error('銀行照合済みの原本と、照合されていない重複入金を区別できません。');
+    const b=(await read('bankTransactions',q.bankTxnId))?.payload;
+    if(!b||!A.live(b)||b.status!=='照合済'||b.matchType!=='sale'||b.paymentId!==k.paymentId||b.matchId!==k.saleId||b.incoming!==q.amount||b.bankTransactionDate!==q.paymentDate)throw Error('残す領収書の銀行明細が一致しません。');
+    const shares=(d)=>d.documentId!==cmd.documentId&&[d.saleId,d.receivableId,d.snapshot?.saleId].includes(x.saleId);
+    const pointsAt=(b)=>b.matchId===x.saleId||b.paymentId===x.paymentId||(b.invoiceAllocations||[]).some(v=>v.saleId===x.saleId||v.id===x.paymentId)||(b.platformPayments||[]).some(v=>v.id===x.paymentId);
+    for(const [name,match] of [['documents',shares],['bankTransactions',pointsAt]]){
+      for(const seed of receiptRemovalSeed[name].filter(r=>match(r.payload))){
+        const ref=await read(name,seed.id);
+        if(ref&&A.live(ref.payload)&&match(ref.payload))throw Error('他の帳票・銀行明細と関連するため、取り消せません。');
+      }
+    }
+    const other=await relatedPayments(x.saleId,x.paymentId);
+    if(other.length!==1||(other[0].paymentId||other[0].id)!==x.paymentId)throw Error('他の入金も関連するため、取り消せません。');
+    // Only the calendar row generated from this receipt can be retired. Never delete a source appointment or an external calendar event.
+    const calendarId=x.calendarEventId;
+    if(!calendarId||calendarId===k.calendarEventId)throw Error('元の日程を保護するため、取消を中止しました。');
+    const link=await read('calendarLinks',calendarId),e=link?.payload;
+    const generated='r'+(await client.digest('receipt_'+cmd.documentId)).slice(0,48);
+    if(!e||!A.live(e)||calendarId!==await eventId({googleEventId:generated})||e.googleEventId!==generated||
+       e.documentId!==cmd.documentId||e.linkedReceiptId!==cmd.documentId||e.receiptSaleId!==x.saleId||
+       e.linkedInvoiceId||e.linkedEstimateId||e.projectId||e.manualSaleConfirmed||e.cashSaleId||(e.source&&e.source!=='google')||e.googleCalendarId||e.calendarId||
+       (e.saleId&&e.saleId!==x.saleId))throw Error('元の日程と自動作成の日程を区別できません。');
+    const reason=duplicateBankReceiptReason+'No.'+k.snapshot.invoiceNo,at=now().toISOString();
+    await write('payments',x.paymentId,{...p,deletedAt:at,deleteReason:reason},'adjustment',ap.revision);
+    await write('sales',x.saleId,{...v,deletedAt:at,documentStatus:'duplicate',deleteReason:reason,duplicateOfSaleId:k.saleId},'status change',a.revision);
+    await write('calendarLinks',calendarId,{...e,deletedAt:at,deleteReason:reason,documentStatus:'duplicate',googleCreatePending:false,googlePatchPending:false},'status change',link.revision);
+    await write('documents',cmd.documentId,{...x,status:'duplicate',reason,duplicateOfDocumentId:cmd.keeperId},'status change',cmd.expectedRevision);
+    return {documentId:cmd.documentId,keeperId:cmd.keeperId,paymentId:x.paymentId,calendarId,amount:x.amount};
+  }
   if(cmd.type==='documentStatus'){
     if(who.role!=='admin')throw Error('帳票管理は管理者のみ実行できます。');
     if(!['void','cancelled','duplicate'].includes(cmd.status))throw Error('状態が不正です。');
@@ -778,24 +883,14 @@ function createService(client,{now=()=>new Date()}={}){
   }
   throw error;
  }}
- const paymentOperations=new Map();
+ const pendingPayments=new Map();
  async function executeCommand(cmd){
+  if(cmd.type==='recheckRecordedBank')return Promise.resolve({matched:false,requiresConfirmation:true});
   if(cmd.type!=='payment')return execute(cmd);
-  const key=cmd.operationId,fingerprint=core.canonical(cmd),previous=paymentOperations.get(key);
-  if(previous){if(previous.fingerprint!==fingerprint)return Promise.reject(Error('Operation ID conflict'));return previous.promise;}
-  const promise=execute(cmd).then(async result=>{
-   if(client.getState().role!=='admin'||cmd.method!=='銀行振込'||String(cmd.paymentDate)<A.autoReconcileStart)return result;
-   try{
-    const rows=(await client.listRecords('bankTransactions')).filter(r=>A.live(r.payload)&&
-      !['照合済','除外'].includes(r.payload.status)&&r.payload.incoming===cmd.amount&&r.payload.bankTransactionDate===cmd.paymentDate);
-    for(const row of rows){
-     const operationId=await stable('recheck',cmd.operationId+'|'+row.id);
-     const matched=await execute({type:'recheckRecordedBank',operationId,bank:row.payload,expectedPaymentId:cmd.paymentId});
-     if(matched.matched)return {...result,bankTxnId:matched.bankTxnId};
-    }
-   }catch(error){return {...result,bankReviewPending:true};}
-   return result;
-  }).finally(()=>paymentOperations.delete(key));paymentOperations.set(key,{fingerprint,promise});return promise;
+  const key=cmd.operationId,hash=core.canonical(cmd),old=pendingPayments.get(key);
+  if(old)return old.hash===hash?old.promise:Promise.reject(Error('Operation ID conflict'));
+  const promise=execute(cmd).finally(()=>pendingPayments.delete(key));
+  pendingPayments.set(key,{hash,promise});return promise;
  }
  return {execute:executeCommand,stable,eventId};
 }
@@ -823,5 +918,5 @@ function formalDocumentNeedsRepair(row,rows){
  if(!A.live(p)||!formalType(p.docType)||!p.saleId||!s.customerName?.trim()||!(p.amount>0)||!formalDate(s))return false;
  return !current||!current.googleEventId||current.linkedInvoiceId!==row.id;
 }
-return {isDocumentCalendarRow,calendarDismissed,estimateInvoices,formalDocumentNeedsRepair,formalCalendarTitle,receiptAccountingNeedsRepair,calendarTime,canDeleteMisregistration,CATEGORY_RULES,rawContent,projectCategory,filenameProject,onodaFilename,documentFilename,estimateFilename,parseCalendar,calendarDuplicates,schedule,numberingMinute,createService,COLLECTIONS,total,onodaTotals,cleanSnapshot,summary};
+return {isDocumentCalendarRow,calendarDismissed,estimateInvoices,formalDocumentNeedsRepair,formalCalendarTitle,receiptAccountingNeedsRepair,calendarTime,canDeleteMisregistration,calendarBankCandidates,duplicateBankReceiptReason,duplicateBankReceiptPair,CATEGORY_RULES,rawContent,projectCategory,filenameProject,onodaFilename,documentFilename,estimateFilename,parseCalendar,calendarDuplicates,schedule,numberingMinute,createService,COLLECTIONS,total,onodaTotals,cleanSnapshot,summary};
 });

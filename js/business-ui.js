@@ -5,7 +5,7 @@ const el=id=>document.getElementById(id),uuid=()=>crypto.randomUUID(),copy=x=>JS
 let enabled=false,sync=null,client=null,identity='',rows={},history=[],docId='',docRevision=0,lastStatus={},timer=null,pendingInvoice=null,revisionSource=null,formBase={},viewBaseline=null;
 const original={};
 for(const name of ['collectFormState','applyFormState','setDocType','saveConfirmedHistory','loadConfirmedHistory','writeConfirmedHistory','bizPersist','bizAudit','bizAcceptEstimate','bizConvertEstimateRecordToInvoice','convertEstimateToInvoice','bizRegisterEstimatePayment','addPayment','selectSaleForPayment','matchBankSale','bizGoogleMergeEvent','bizLoadDocFromEvent','bizSwitchPage','openManualSale','doPrint','onodaStorageKey','saveOnodaDraft','restoreOnodaDraft','bizEstimateFromHistory','renderAllSavedDocs','renderConfirmedHistory'])original[name]=root[name];
-let supersededCount=0,storageFailureCount=0,companyProfileRow=null,stopProfile=null;
+let supersededCount=0,storageFailureCount=0,companyProfileRow=null,companyProfileLoaded=false,stopProfile=null;
 function ready(){if(!sync||client?.getState().phase!=='ready'){alert('クラウドアカウントにログインしてください。端末内の原本は保持されています。');return false;}return true;}
 function command(value){if(!ready())return;try{return sync.enqueue({...value,operationId:value.operationId||uuid()});}catch(e){showError(e.message);return null;}}
 function showError(message){el('cloudError').textContent=message;el('coreSyncStatus').textContent='Firestore同期失敗：'+message;}
@@ -119,19 +119,34 @@ async function prepareFormalOutput(){
  original.applyFormState({...copy(formBase),cloudRevision:docRevision},formBase.docType);
  viewBaseline=root.TsukinowaCloudCore.canonical(root.TsukinowaBusiness.cleanSnapshot(collectFormState()));readOnly(true);return true;
 }
+async function mobileBankProfileReady(type){
+ if(!enabled||!['invoice','onoda'].includes(type)||!matchMedia('(max-width:800px)').matches)return true;
+ if(!ready())return false;
+ // The accounting sync indicator can finish before the separate issuer-profile listener.
+ const button=document.querySelector('.btn-print'),label=button?.textContent;
+ if(!companyProfileLoaded&&!pendingProfile()){
+  if(button){button.textContent='振込先を確認中…';button.disabled=true;}
+  try{for(let i=0;i<40&&!companyProfileLoaded&&!pendingProfile();i++)await new Promise(r=>setTimeout(r,100));}
+  finally{if(button){button.textContent=label;button.disabled=false;}}
+ }
+ const p=companyProfileState().profile;
+ if(!companyProfileLoaded&&!pendingProfile()){alert('振込先の読み込みに時間がかかっています。通信を確認し、同じ請求書から再ダウンロードしてください。');return false;}
+ if(p&&!['bankName','bankBranch','bankAccountNumber','bankAccountHolder'].every(k=>String(p[k]||'').trim())){alert('振込先が登録されていません。管理者が「設定 ＞ 発行元情報」を確認してください。');return false;}
+ return true;
+}
 let pdfOutputPending=false;
 root.doPrint=async function(){
  if(pdfOutputPending)return;
  pdfOutputPending=true;
  try{
   const target=collectFormState();
-  if(await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return await original.doPrint();
+  if(await mobileBankProfileReady(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return await original.doPrint();
  }finally{pdfOutputPending=false;}
 };
 const originalSystemPrint=root.systemPrint;
 root.systemPrint=async function(){
  const target=collectFormState();
- if(await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return originalSystemPrint();
+ if(await mobileBankProfileReady(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return originalSystemPrint();
 };
 root.onodaStorageKey=function(month){if(!enabled)return original.onodaStorageKey(month);return 'tsukinowa_cloud_onoda_'+identity.replaceAll('/','_')+'_'+month;};
 root.saveOnodaDraft=function(){if(enabled&&!sync)return;return original.saveOnodaDraft();};
@@ -217,8 +232,25 @@ root.bizLoadDocFromEvent=function(e,type){if(!enabled)return original.bizLoadDoc
 root.bizSwitchPage=function(page){if(enabled&&client?.getState().role==='staff'&&!['calendar','estimates','chohyo','savedDocs'].includes(page))page='calendar';if(page!==document.querySelector('#bizNav button.active')?.dataset.page)pendingInvoice=null;return original.bizSwitchPage(page);};
 // Google Calendar 連携 removed (2026-12-09): nothing is pushed to Google any more; kept as a no-op for existing callers.
 function patchPending(){}
-function clearView(){companyProfileRow=null;profileSig='c';root.applyCompanyProfile?.();readOnly(false);viewBaseline=null;formBase={};root.TsukinowaHistoricalUI?.close();root.TsukinowaBalanceUI?.close();pendingInvoice=null;revisionSource=null;history=[];rows={};root.TsukinowaAccountingUI?.hydrate({});for(const key of ['estimates','projects','sales','payments','calendar','audit','expenses','bank'])bizState[key]=[];try{bizRefreshAll();renderConfirmedHistory();if(docType==='onoda')makeBlankOnodaMonth();else resetNormalFormBlank();if(el('bizJobMemo'))el('bizJobMemo').value='';if(el('receiptSale'))el('receiptSale').value='';docId='';docRevision=0;bizClearDocLink();}finally{}}
+function clearView(){companyProfileRow=null;companyProfileLoaded=false;profileSig='c';root.applyCompanyProfile?.();readOnly(false);viewBaseline=null;formBase={};root.TsukinowaHistoricalUI?.close();root.TsukinowaBalanceUI?.close();pendingInvoice=null;revisionSource=null;history=[];rows={};root.TsukinowaAccountingUI?.hydrate({});for(const key of ['estimates','projects','sales','payments','calendar','audit','expenses','bank'])bizState[key]=[];try{bizRefreshAll();renderConfirmedHistory();if(docType==='onoda')makeBlankOnodaMonth();else resetNormalFormBlank();if(el('bizJobMemo'))el('bizJobMemo').value='';if(el('receiptSale'))el('receiptSale').value='';docId='';docRevision=0;bizClearDocLink();}finally{}}
 const documentLabels={active:'有効',void:'無効',cancelled:'取消',duplicate:'重複',revised:'訂正済'};
+function duplicateReceiptCandidates(record){
+ return (rows.documents||[]).filter(r=>root.TsukinowaBusiness.duplicateBankReceiptPair(record?.payload,r.payload));
+}
+async function deleteDuplicateBankReceipt(record,candidates){
+ if(!ready()||client.getState().role!=='admin')return;
+ const pays=new Map((rows.payments||[]).map(r=>[r.id,r.payload]));
+ const wrong=pays.get(record.payload.paymentId);
+ const keep=candidates.filter(r=>{const p=pays.get(r.payload.paymentId);return p&&!p.deletedAt&&p.bankTxnId&&p.confirmation==='bank-confirmed';});
+ if(!wrong||wrong.bankTxnId||wrong.bankId||keep.length!==1)return alert('残す領収書を先に銀行明細と照合してください。照合済みの入金や原帳票は削除しません。');
+ const saved=keep[0],one=record.payload.snapshot.invoiceNo,two=saved.payload.snapshot.invoiceNo;
+ if(!navigator.onLine||sync.getQueue().length)return alert('オンラインで、ほかの操作の同期が完了してから実行してください。');
+ if(!confirm('No.'+one+' を削除しますか？\n重複した売上・入金・自動作成された日程も取消します。\nNo.'+two+' と銀行入金は残ります。'))return;
+ try{
+  await sync.service.execute({type:'cancelDuplicateBankReceipt',operationId:uuid(),documentId:record.id,expectedRevision:record.revision,keeperId:saved.id,keeperRevision:saved.revision});
+  alert('重複領収書を削除しました。残す領収書と銀行明細は変更していません。');
+ }catch(e){alert('削除できません：'+e.message);}
+}
 function manageDocument(index,action){
  if(!enabled||!ready()||client.getState().role!=='admin')return alert('帳票管理は管理者のみ実行できます。');
  {const head=sync.holderFor({type:'documentStatus'});if(head)return alert(heldMessage(head));}
@@ -276,7 +308,9 @@ function renderDocuments(boxId,kind){
  const box=el(boxId);if(!box)return;box.replaceChildren();const q=(el('savedDocSearch')?.value||'').toLowerCase();
  // desktop 保存帳票 (霧藍 design) shows the same actions in month-grouped rows with an 操作▾ menu; 帳票 history and mobile keep the cards
  const lists=!kind&&root.TsukinowaDesktopLists?.active()?root.TsukinowaDesktopLists:null,items=[];
- history.forEach((h,i)=>{if(kind&&h.docType!==kind||!kind&&q&&![h.customerName,h.invoiceNo,h.documentId].join(' ').toLowerCase().includes(q))return;
+ history.forEach((h,i)=>{
+  if(h.documentStatus==='duplicate'&&h.statusReason?.startsWith(root.TsukinowaBusiness.duplicateBankReceiptReason)&&q!==String(h.invoiceNo).toLowerCase())return;
+  if(kind&&h.docType!==kind||!kind&&q&&![h.customerName,h.invoiceNo,h.documentId].join(' ').toLowerCase().includes(q))return;
   // parts keep the card order: actions and the balance summary
   const parts=[],add=(text,fn)=>parts.push({text,run:fn});
   const label=`${documentLabels[h.documentStatus]} ｜ ${docTypeLabel(h.docType)} ｜ ${h.customerName||''}`;
@@ -284,6 +318,11 @@ function renderDocuments(boxId,kind){
   if(h.sourceType==='historicalPdfImport'){add('取込原本情報',()=>root.TsukinowaHistoricalUI.showSource(rows.documents.find(r=>r.id===h.documentId).payload));}else{add('開く',()=>openSavedDoc(i));add('再ダウンロード',()=>redownloadSavedDoc(i));}
   if(h.documentStatus!=='active'&&client?.getState().role==='admin'&&root.TsukinowaBusiness.canDeleteMisregistration(rows.documents.find(r=>r.id===h.documentId)?.payload||{}))add('誤登録を削除',()=>deleteMisregistration(h));
   if(client?.getState().role==='admin'&&['void','duplicate','revised','cancelled'].includes(h.documentStatus))add('履歴から削除',()=>archiveDocument(h));
+  if(!kind&&h.docType==='receipt'&&h.documentStatus==='active'&&client?.getState().role==='admin'){
+   const record=rows.documents.find(r=>r.id===h.documentId),candidates=duplicateReceiptCandidates(record);
+   const pay=(rows.payments||[]).find(r=>r.id===record?.payload.paymentId)?.payload;
+   if(candidates.length&&!pay?.bankTxnId&&!pay?.bankId)add('重複を削除',()=>deleteDuplicateBankReceipt(record,candidates));
+  }
   if(client?.getState().role==='admin'&&h.documentStatus==='active'){if(h.sourceType!=='historicalPdfImport')add('訂正版を作成',()=>manageDocument(i,'revision'));add('無効にする',()=>manageDocument(i,'void'));add('重複として無効',()=>manageDocument(i,'duplicate'));}
   let summary='',amount=null;
   if(['invoice','onoda'].includes(h.docType)){
@@ -381,7 +420,7 @@ root.TsukinowaBusinessUI={companyProfile:()=>companyProfileRow,companyProfileSta
   if(next)el('bizSyncState').textContent='クラウド共有';
   if(!next){if(state.phase!=='authorizing')identity='';el('coreSyncStatus').textContent=state.phase==='error'?'Firestore同期失敗：'+(state.error||'ログイン状態を確認してください。'):['initializing','authorizing'].includes(state.phase)?'ログイン状態確認中':'ログイン待ち';return;}
   // 発行元情報 (seal, contact, bank): one document that admin AND staff may read; staff-made 帳票 print it too.
-  stopProfile=client.listen('settings','companyProfile',value=>{companyProfileRow=value&&value.payload&&value.payload.type==='companyProfile'?value.payload:null;root.applyCompanyProfile?.();},e=>console.warn('companyProfile listener',e));
+  stopProfile=client.listen('settings','companyProfile',(value,meta)=>{if(!meta?.fromCache)companyProfileLoaded=true;companyProfileRow=value&&value.payload&&value.payload.type==='companyProfile'?value.payload:null;root.applyCompanyProfile?.();},e=>console.warn('companyProfile listener',e));
   try{root.TsukinowaSync.purgeConfirmedSnapshots(localStorage,state);const local=JSON.parse(localStorage.getItem(`tsukinowa_cloud_local_${state.projectId}_${state.companyId}_${state.user.uid}`)||'{}');bizState.expenses=[];bizState.bank=[];
    sync=root.TsukinowaSync.createSync({client,storage:localStorage,snapshotStorage:sessionStorage,online:()=>navigator.onLine,onData:hydrate,onStatus:status,onStorageError:()=>{if(!storageFailureCount++)setTimeout(()=>{storageFailureCount=0;alert('端末内の同期キューを保存できませんでした（端末の保存容量不足などの可能性）。未送信の操作はこの画面を開いている間は保持され、再送されます。同期完了を確認するまで画面を閉じないでください。');},0);},onSuperseded:(cmd,message)=>{if(cmd?.type==='calendarDismiss'){setTimeout(()=>alert('日程を削除できませんでした：'+message+'（端末内にバックアップ済み）'),0);return;}if(!supersededCount++)setTimeout(()=>{const n=supersededCount;supersededCount=0;alert('すでに削除された日程への変更 '+n+'件は保存できませんでした（端末内にバックアップ済み）。同期の失敗としては扱いません。');},0);},onFailure:(cmd,error)=>{if(pendingInvoice?.operationId===cmd.operationId)pendingInvoice=null;if(['documentStatus','deleteMisregistration','archiveDocument'].includes(cmd.type))alert('帳票操作に失敗しました：'+error);},onCommitted:(cmd,result)=>{if(cmd.type==='saveCompanyProfile'&&!pendingProfile())companyProfileRow={type:'companyProfile',...cmd.profile};
     if(cmd.type==='saveDocument'&&result.documentId===docId&&cmd.snapshot.docType===docType&&(result.snapshot?.docType||cmd.snapshot.docType)===docType){docRevision=result.revision;revisionSource=null;el('invoiceNo').value=result.invoiceNo||cmd.snapshot.invoiceNo||'';formBase={...copy(result.snapshot||cmd.snapshot),invoiceNo:el('invoiceNo').value,...(result.numberingMinute?{numberingMinute:result.numberingMinute,numberingSequence:result.numberingSequence}:{})};if(result.snapshot)bizRestoreDocumentLinks(result.snapshot);recalc();viewBaseline=root.TsukinowaCloudCore.canonical(root.TsukinowaBusiness.cleanSnapshot(formBase));readOnly(true);}

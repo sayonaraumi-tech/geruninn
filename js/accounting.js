@@ -291,7 +291,8 @@ function recordedPayer(bank,data){
  if(!name||aliases.length>1)return '';
  if(aliases.length===1)return aliases[0].customerKey;
  const m=/^振込\s*(?:([カユド])\)\s*([^()]+)|([^()]+?)\s*\(([カユド]))$/.exec(name);
- return m?m[1]?bankLegalForms[m[1]]+m[2].trim():m[3].trim()+bankLegalForms[m[4]]:name;
+ if(m)return m[1]?bankLegalForms[m[1]]+m[2].trim():m[3].trim()+bankLegalForms[m[4]];
+ return name.replace(/^振込\s+(?=(?:株式会社|合同会社|有限会社)|.*(?:株式会社|合同会社|有限会社)$)/,'');
 }
 const recordedDay=p=>p.paymentDate||p.date;
 const postedBankPayment=p=>['pending-bank','bank-confirmed'].includes(p.confirmation)&&paymentChannel(p).channel==='銀行振込';
@@ -308,24 +309,25 @@ function carryoverSourceMonth(label,current){
 // Keep the PDF total separate from sales. Discover the July ledger anchor using the
 // saved billing month, verified payer and issued documents, not the bank amount alone.
 function recordedCarryoverScope(bank,data){
- const who=recordedPayer(bank,data);
- if(!who||!combinedInvoiceBank(bank))return [];
- const sales=unique([...(data.sales||[]),...(data.receivables||[])]).filter(s=>live(s)&&classificationKey(s.customer)===who);
+ if(!combinedInvoiceBank(bank))return [];
+ const sales=unique([...(data.sales||[]),...(data.receivables||[])]).filter(live);
  const docs=new Map((data.documents||[]).map(d=>[d.id,d]));
  const payments=(data.payments||[]).filter(live);
  return sales.flatMap(s=>{
-  const d=docs.get(s.documentId), raw=d?.snapshot||{}, amount=raw.carryoverAmount, day=saleDay(s);
+  const d=docs.get(s.documentId), raw=d?.snapshot||{}, amount=raw.carryoverAmount, day=saleDay(s), customer=classificationKey(s.customer);
+  if(!customer)return [];
   if(!issuedInvoice(d)||d.docType!=='onoda'||!Number.isSafeInteger(amount)||amount<=0||s.amount+amount!==bank.incoming||
     day<autoReconcileStart||day>bank.bankTransactionDate||
     !payments.some(p=>p.saleId===s.id&&p.amount===s.amount&&recordedDay(p)===bank.bankTransactionDate))return [];
   const month=carryoverSourceMonth(raw.carryoverMonth||raw.unpaidMonthLabel,day);
-  const sources=month?sales.filter(old=>old.id!==s.id&&saleDay(old)<day&&saleDay(old).slice(0,7)===month):[];
-  return [{sale:s,amount,sources}];
+  const older=sales.filter(old=>old.id!==s.id&&saleDay(old)<day&&classificationKey(old.customer)===customer);
+  const sources=month?older.filter(old=>{const billing=docs.get(old.documentId)?.snapshot?.billingMonth;return (/^\d{4}-\d{2}$/.test(billing||'')?billing:saleDay(old).slice(0,7))===month;}):[];
+  return [{sale:s,amount,sources,older,month}];
  });
 }
 function recordedCarryoverTarget(bank,data,scopes){
  if(scopes.length!==1)return null;
- const {sale,amount,sources}=scopes[0],docs=new Map((data.documents||[]).map(d=>[d.id,d]));
+ const {sale,amount,sources,older,month}=scopes[0],docs=new Map((data.documents||[]).map(d=>[d.id,d]));
  if(!saleCanMatch(sale))return null;
  const rows=(data.payments||[]).filter(live),storedIds=new Set((data.payments||[]).map(p=>p.id||p.paymentId));
  const eligible=(s,n)=>rows.filter(p=>p.saleId===s.id&&p.amount===n&&recordedDay(p)===bank.bankTransactionDate&&
@@ -342,68 +344,51 @@ function recordedCarryoverTarget(bank,data,scopes){
   const paid=all.filter(q=>q!==p&&confirmed(q)).reduce((n,q)=>n+q.amount,0);
   return s.amount-paid===amount?[{saleId:s.id,paymentId:p?.id||p?.paymentId,amount}]:[];
  });
- if(options.length!==1)return null;
- return {targetType:'invoiceBatch',paymentId:current[0].id||current[0].paymentId,carryover:options[0]};
-}
-function autoRecordedBankTarget(bank,data){
- const key=bankReconcileKey(bank,data.settings);
- if(!key||['照合済','除外'].includes(bank.status)||platformBank(bank)||bankSpecial(bank)||bankCashback(bank)||cardSettlement(bank)||knownSupplierAdvance(bank))return null;
- const bankId=bank.id||bank.bankTxnId;
- // Equal-value separate bank lines are not collapsed; strong legacy duplicates are reviewed manually too.
- const rivals=(data.bankTransactions||[]).filter(b=>(b.id||b.bankTxnId)!==bankId&&
-   (bankReconcileKey(b,data.settings)===key||(bankIdentity(b,data.settings)===bankIdentity(bank,data.settings)&&live(b))));
- if(rivals.length)return null;
- if(bank.outgoing){
-  const name=classificationKey(bank.description);
-  const candidates=expenseMatch(bank,data).candidates;
-  if(candidates.length!==1)return null;
-  const matches=(data.expenses||[]).filter(e=>live(e)&&!e.bankTxnId&&bankExpense(e)&&
-    e.expenseDate===bank.bankTransactionDate&&e.amount===bank.outgoing&&name&&
-    [e.vendor,e.description].map(classificationKey).includes(name)&&
-    (!e.bankAccount||bankAccountKey(e.bankAccount,data.settings)===bankAccountKey(bank.bankAccount,data.settings)));
-  if(matches.length!==1||candidates[0].id!==(matches[0].expenseId||matches[0].id))return null;
-  return {targetType:'expense',targetId:candidates[0].id};
+ let carryover=options.length===1?options[0]:null;
+ if(!carryover&&month&&!sources.length){
+  // A different month's open balance can be the same amount brought forward. Don't add a second opening balance.
+  const possible=older.some(s=>s.receivableOnly&&s.carryoverMonth===month||
+   s.amount-rows.filter(p=>p.saleId===s.id&&confirmed(p)).reduce((n,p)=>n+p.amount,0)===amount);
+  if(!possible)carryover={amount,month,opening:true,customer:sale.customer};
  }
- const who=recordedPayer(bank,data);
- if(!who)return null;
- const pay=(data.payments||[]).filter(p=>live(p)&&p.amount===bank.incoming&&
-  (p.paymentDate||p.date)===bank.bankTransactionDate&&paymentChannel(p).channel==='銀行振込'&&
-  ['pending-bank','bank-confirmed'].includes(p.confirmation)&&!p.bankTxnId&&!p.bankId);
- const sales=unique([...(data.sales||[]),...(data.receivables||[])]).filter(live);
- const matches=[];
- for(const p of pay){
-  const sale=sales.find(s=>s.id===p.saleId);
-  if(!sale||!(sale.paymentIds||[]).includes(p.id||p.paymentId)||classificationKey(sale.customer)!==who||
-     ((sale.salesDate||sale.saleDate||sale.invoiceDate||'')<autoReconcileStart)||
-     sale.accountingReviewRequired||sale.reviewRequired||sale.paymentMethod==='現金'||/代表者立替/.test(sale.paymentMethod||''))continue;
-  if(p.bankAccount&&bankAccountKey(p.bankAccount,data.settings)!==bankAccountKey(bank.bankAccount,data.settings))continue;
-  const doc=(data.documents||[]).some(d=>live(d)&&d.confirmed===true&&['invoice','onoda','receipt'].includes(d.docType)&&
-   ([p.documentId,sale.documentId].includes(d.id)||[d.saleId,d.receivableId,d.snapshot?.saleId].includes(sale.id)));
-  if(doc)matches.push({targetType:'sale',targetId:sale.id,paymentId:p.id||p.paymentId});
+ if(!carryover)return null;
+ return {targetType:'invoiceBatch',paymentId:current[0].id||current[0].paymentId,saleId:sale.id,documentId:sale.documentId,carryover,month};
+}
+// The operator sees the original payer, the formal document and the exact amount.
+function bankReviewPlan(bank,data){
+ const key=bankReconcileKey(bank,data.settings),id=bank.id||bank.bankTxnId;
+ const reason=message=>({reason:message});
+ if(!bank.incoming||platformBank(bank)||bankCashback(bank)||bankSpecial(bank))return reason('出金・精算は詳細から処理');
+ if(!key)return reason('銀行明細の取引番号・残高を確認');
+ if((data.bankTransactions||[]).some(b=>(b.id||b.bankTxnId)!==id&&live(b)&&
+  (bankReconcileKey(b,data.settings)===key||bankIdentity(b,data.settings)===bankIdentity(bank,data.settings))))return reason('銀行明細に重複候補があります');
+ const sales=unique([...(data.sales||[]),...(data.receivables||[])]).filter(saleCanMatch);
+ const docs=(data.documents||[]).filter(d=>live(d)&&d.confirmed===true&&['invoice','onoda','receipt'].includes(d.docType));
+ const payer=recordedPayer(bank,data);
+ const candidates=suggestions(bank,data).filter(c=>!c.blocked).flatMap(c=>{
+  const s=sales.find(s=>s.id===c.id);if(!s||saleDay(s)<autoReconcileStart)return [];
+  const ps=(data.payments||[]).filter(p=>live(p)&&p.saleId===s.id&&p.confirmation!=='bank-marker');
+  const nameMatches=classificationKey(s.customer)===payer;
+  const formalName=/^(株式会社|合同会社|有限会社)|(?:株式会社|合同会社|有限会社)$/.test(payer);
+  if(!nameMatches&&(formalName||!c.paymentId||c.score<70))return [];
+  const p=c.paymentId&&ps.find(p=>(p.id||p.paymentId)===c.paymentId);
+  if(c.paymentId&&(!p||!unusedBankPayment(p)||recordedDay(p)!==bank.bankTransactionDate||!s.paymentIds?.includes(c.paymentId)))return [];
+  if(!p&&ps.some(p=>!confirmed(p)))return [];
+  if(p?.bankAccount&&bankAccountKey(p.bankAccount,data.settings)!==bankAccountKey(bank.bankAccount,data.settings))return [];
+  const d=docs.find(d=>p?.documentId===d.id)||docs.find(d=>s.documentId===d.id);
+  if(!d||(d.saleId&&d.saleId!==s.id)||(d.receivableId&&d.receivableId!==s.id))return [];
+  return [{targetType:'sale',saleId:s.id,paymentId:c.paymentId,documentId:d.id,amount:bank.incoming,customer:s.customer}];
+ });
+ const scope=recordedCarryoverScope(bank,data);
+ const carry=recordedCarryoverTarget(bank,data,scope);
+ if(carry)candidates.push({...carry,amount:scope[0].sale.amount,customer:scope[0].sale.customer});
+ if(candidates.length!==1||scope.length&&!carry){
+  const lines=scope.flatMap(x=>x.older.filter(s=>s.invoiceNo&&(x.month===saleDay(s).slice(0,7)||s.amount-(data.payments||[]).filter(p=>p.saleId===s.id&&confirmed(p)).reduce((n,p)=>n+p.amount,0)===x.amount)).map(s=>s.invoiceNo));
+  return reason(candidates.length>1?'照合候補が複数あります':scope.length?'繰越元の未収・重複を確認'+(lines.length?'（'+lines.slice(0,2).join('・')+'）':''):'対応する帳票・入金を確認');
  }
- const carryover=recordedCarryoverScope(bank,data);
- return carryover.length?(matches.length?null:recordedCarryoverTarget(bank,data,carryover)):matches.length===1?matches[0]:null;
-}
-function recordedBankReview(bank,data){
- if(bankCashback(bank)||bankSpecial(bank)||platformBank(bank))return '精算・利息等：専用処理';
- if(cardSettlement(bank))return 'カード引落：支出明細を確認';
- if(bank.outgoing)return '出金：支出明細・科目を確認';
- if(recordedCarryoverScope(bank,data).length)return '繰越：元の請求・入金を確認';
- const ps=(data.payments||[]).filter(p=>live(p)&&p.amount===bank.incoming&&unusedBankPayment(p));
- const same=ps.filter(p=>recordedDay(p)===bank.bankTransactionDate);
- if(!same.length)return ps.length?'登録済み入金日が不一致':'同額の未照合入金なし';
- const who=recordedPayer(bank,data);
- const sales=[...(data.sales||[]),...(data.receivables||[])];
- const payer=same.filter(p=>sales.some(s=>s.id===p.saleId&&classificationKey(s.customer)===who));
- return !payer.length?'振込名義を確認':payer.length>1?'同日同額の候補が複数':'帳票リンク・銀行明細を確認';
-}
-// A row with no recorded candidate on the synced screen needs no extra query.
-// Candidate discovery here cannot match or write. The service re-reads the
-// candidate and the bank rows after the complete CSV is persisted.
-function recordedBankRecheckCandidates(records,data){
- const scoped={...data,bankTransactions:[]},picked=new Map();
- for(const b of records)if(autoRecordedBankTarget(b,scoped))picked.set(bankIdentity(b,data.settings),b);
- return [...picked.values()];
+ const target=candidates[0],d=docs.find(d=>d.id===target.documentId);
+ return {...target,docType:d.docType,invoiceNo:d.invoiceNo||d.snapshot?.invoiceNo||'',total:bank.incoming,payerReview:payer!==classificationKey(target.customer),
+  token:JSON.stringify([id,bank.bankTransactionDate,bank.incoming,bank.description,target.targetType,target.saleId,target.paymentId,target.documentId,target.amount,target.customer,target.carryover||null])};
 }
 const pendingBankCancellationEligible=p=>!!p&&live(p)&&p.confirmation==='pending-bank'&&!p.bankTxnId&&!p.bankId&&!p.documentId&&
  paymentChannel(p).channel==='銀行振込'&&Number.isSafeInteger(p.amount)&&p.amount>0;
@@ -422,5 +407,5 @@ function bankEvidence(p,data){return (data.bankTransactions||[]).some(b=>live(b)
 const knownSupplierAdvance=b=>b?.bankTransactionDate==='2026-10-13'&&b.outgoing===1000000&&/東鵬/.test(b.description||'');
 function bankMatch(bank,data){if(!live(bank))return {status:'取消済',candidates:[]};if(['照合済','除外'].includes(bank.status))return {status:bank.status,candidates:[]};if(bank.outgoing)return expenseMatch(bank,data);const candidates=suggestions(bank,data);return {status:candidates.length?'要確認':'未一致',candidates};}
 function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
-return {FISCAL_YEAR,FISCAL_MONTHS,fiscalYearOf,fiscalMonthKey,expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankAccountLabel,isGmoAccountName,isGmoBankCsv,bankDisplayRows,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,autoRecordedBankTarget,recordedBankReview,recordedCarryoverScope,recordedBankRecheckCandidates,bankReconcileKey,autoReconcileStart,pendingBankCancellationEligible,bankExpenseRule,bankRuleWork,bankPaymentMethod,combinedInvoiceBank,combinedInvoicePayment,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
+return {FISCAL_YEAR,FISCAL_MONTHS,fiscalYearOf,fiscalMonthKey,expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankAccountLabel,isGmoAccountName,isGmoBankCsv,bankDisplayRows,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankReviewPlan,recordedCarryoverScope,bankReconcileKey,autoReconcileStart,pendingBankCancellationEligible,bankExpenseRule,bankRuleWork,bankPaymentMethod,combinedInvoiceBank,combinedInvoicePayment,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
 });

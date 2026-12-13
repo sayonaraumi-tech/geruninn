@@ -43,7 +43,7 @@ test('concurrent supplier confirmations under real rules create one advance and 
   for(const name of ['sales','payments','cashLedger','documents'])assert.equal((await one.listRecords(name)).length,0);
  }finally{one.dispose();two.dispose();}
 });
-test('bank evidence workflow: alias dedup, auto receipt reuse and special accounting under real rules',async()=>{
+test('bank evidence workflow: alias dedup, explicit receipt reuse and special accounting under real rules',async()=>{
  const admin=await clientFor('admin'),s=createService(admin);try{
  await exec(s,{type:'saveDocument',snapshot:{...snapshot('evidence'),paymentMethod:'銀行振込'},expectedRevision:0});
  await exec(s,{type:'payment',paymentId:'manual',saleId:'sale_evidence',amount:100000,paymentDate:'2026-09-21',method:'銀行振込',manualConfirmed:true});
@@ -52,7 +52,9 @@ test('bank evidence workflow: alias dedup, auto receipt reuse and special accoun
  await exec(s,{type:'saveBankRule',ruleType:'bankPartyAlias',key:'振込 共有テスト',customer:'共有テスト'});
  const b={bankTxnId:'original',bankAccount:'GMOあおぞら',bankTransactionDate:'2026-10-01',description:'振込 共有テスト',incoming:100000,outgoing:0,amount:100000,balance:200000,occurrence:1};
  await exec(s,{type:'importBank',bank:b});await exec(s,{type:'importBank',bank:{...b,bankTxnId:'alias',bankAccount:'メイン口座'}});
- let banks=await admin.listRecords('bankTransactions'),payments=await admin.listRecords('payments');assert.equal(banks.length,1);assert.equal(banks[0].payload.status,'照合済');assert.equal(payments.length,1);assert.equal(payments[0].payload.paymentDate,'2026-09-21');assert.equal(payments[0].payload.bankTransactionDate,'2026-10-01');assert.equal(JSON.stringify(await admin.listRecords('documents')),formal);
+ let banks=await admin.listRecords('bankTransactions');assert.equal(banks.length,1);assert.equal(banks[0].payload.status,'未照合');
+ await exec(s,{type:'bankMatch',bankTxnId:banks[0].id,targetId:'sale_evidence',targetType:'sale',paymentId:'manual',expectedRevision:banks[0].revision});
+ banks=await admin.listRecords('bankTransactions');const payments=await admin.listRecords('payments');assert.equal(banks[0].payload.status,'照合済');assert.equal(payments.length,1);assert.equal(payments[0].payload.paymentDate,'2026-09-21');assert.equal(payments[0].payload.bankTransactionDate,'2026-10-01');assert.equal(JSON.stringify(await admin.listRecords('documents')),formal);
  for(const category of ['受取利息','支払手数料'])await exec(s,{type:'saveBankRule',ruleType:'bankSpecialPolicy',key:category});
  for(const [description,incoming,outgoing,balance]of [['受取利息',50,0,200050],['振込手数料',0,100,199950]])await exec(s,{type:'importBank',bank:{...b,bankTxnId:description,description,incoming,outgoing,amount:incoming||outgoing,balance}});
  assert.equal((await admin.listRecords('expenses')).length,1);assert.equal((await admin.listRecords('sales')).length,1);assert.equal((await admin.listRecords('payments')).length,1);

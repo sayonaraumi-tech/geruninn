@@ -1,6 +1,6 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./accounting.js'):root.TsukinowaAccounting);if(typeof module==='object'&&module.exports)module.exports=api;else root.TsukinowaAccountingDomain=api;})(globalThis,function(A){
 'use strict';
-const TYPES=['reviewBankIncome','settleSupplierInvoice','supplierFromBank','bankCancelDuplicate','bankRestoreDuplicate','saveBankRule','saveExpenseCategoryRule','saveCompanyProfile','saveExpense','deleteExpense','cashAdjustment','saveSupplier','supplierTransaction','deleteSupplierTransaction','importBank','recheckRecordedBank','bankMatchInvoiceBatch','bankMatch','expenseFromBank','bankUnmatch','bankExclude','backfillCash','migrateAccounting','accountingMigrationComplete'];
+const TYPES=['reviewBankIncome','settleSupplierInvoice','supplierFromBank','bankCancelDuplicate','bankRestoreDuplicate','saveBankRule','saveExpenseCategoryRule','saveCompanyProfile','saveExpense','deleteExpense','cashAdjustment','saveSupplier','supplierTransaction','deleteSupplierTransaction','importBank','confirmBankProposal','bankMatchInvoiceBatch','bankMatch','expenseFromBank','bankUnmatch','bankExclude','backfillCash','migrateAccounting','accountingMigrationComplete'];
 
 async function mirrorCash(name,id,p,read,write){
  let eligible=false,type='expense',category='',description='',date='',linkedPaymentId='',linkedExpenseId='',linkedSupplierTransactionId='';
@@ -19,7 +19,7 @@ async function exportRecordedBankData(context){
  }
  return data;
 }
-async function handle(cmd,context,autoCreatedId=''){
+async function handle(cmd,context,autoCreatedId='',openingDocumentId=''){
  const {read,write,who,stable,expenseSeed=[],relatedPayments}=context;
  if(who.role!=='admin')throw Error('この会計操作は管理者のみ実行できます。');
  const now=()=>new Date().toISOString(),required=(s,label)=>{if(typeof s!=='string'||!s.trim())throw Error(label+'を入力してください。');return s.trim();};
@@ -142,36 +142,36 @@ async function handle(cmd,context,autoCreatedId=''){
   }
   return {bankTxnId:cmd.bankTxnId,keeperId:cmd.keeperId};
  }
- if(cmd.type==='recheckRecordedBank'){
-  const candidate=cmd.bank||{};
-  const data=await exportRecordedBankData(context);
-  const key=A.bankIdentity(candidate,data.settings);
-  const rows=data.bankTransactions.filter(b=>A.live(b)&&A.bankIdentity(b,data.settings)===key);
-  if(!key||rows.length!==1)return {matched:false};
-  const b=rows[0],target=A.autoRecordedBankTarget(b,data);
-  if(!target||(cmd.expectedPaymentId&&target.paymentId!==cmd.expectedPaymentId)||b.bankTransactionDate!==candidate.bankTransactionDate||b.incoming!==candidate.incoming||
-     b.outgoing!==candidate.outgoing||A.classificationKey(b.description)!==A.classificationKey(candidate.description))return {matched:false};
-  const current=await read('bankTransactions',b.id);
-  let action={type:'bankMatch',bankTxnId:b.id,...target,recordedOnly:true,expectedRevision:current.revision};
-  let createdId='';
-  if(target.targetType==='invoiceBatch'){
-   const carry=target.carryover,p=await read('payments',target.paymentId);
-   let carryId=carry.paymentId, prior=carryId&&await read('payments',carryId);
-   if(!carryId){
-    // The bank is the receipt for the identified outstanding balance. Reserve a deterministic ID.
-    carryId=await stable('carryover_bankpay',b.id+'|'+carry.saleId);
-    const old=await read('payments',carryId);
-    if(old&&(!old.payload.deletedAt||old.payload.bankTxnId!==b.id||old.payload.saleId!==carry.saleId))return {matched:false};
-    const date=b.bankTransactionDate;
-    const revision=await write('payments',carryId,{id:carryId,paymentId:carryId,saleId:carry.saleId,documentId:'',
-      amount:carry.amount,paymentDate:date,date,method:'銀行振込',confirmation:'pending-bank',memo:'銀行照合：繰越入金'},'bank match confirm',old?.revision||0);
-    prior={revision};createdId=carryId;
-   }
-   action={type:'bankMatchInvoiceBatch',bankTxnId:b.id,expectedRevision:current.revision,
-    allocations:[{paymentId:target.paymentId,expectedRevision:p.revision},{paymentId:carryId,expectedRevision:prior.revision}]};
+ if(cmd.type==='confirmBankProposal'){
+  const row=await read('bankTransactions',cmd.bankTxnId),b=row?.payload;
+  if(!b||!A.live(b)||b.status!=='未照合'||row.revision!==cmd.expectedRevision)throw Error('銀行明細が更新されました。再確認してください。');
+  const target=A.bankReviewPlan({...b,id:cmd.bankTxnId},await exportRecordedBankData(context));
+  if(!target.token||target.token!==cmd.token)throw Error('照合候補が変わりました。再確認してください。');
+  if(target.targetType==='sale')return handle({type:'bankMatch',bankTxnId:cmd.bankTxnId,targetType:'sale',targetId:target.saleId,paymentId:target.paymentId,expectedRevision:row.revision},context);
+  const carry=target.carryover,p=await read('payments',target.paymentId);
+  let saleId=carry.saleId;
+  if(carry.opening){
+   saleId=await stable('receivable_carry',A.classificationKey(carry.customer)+'|'+carry.month);
+   const old=await read('receivables',saleId);
+   if(old&&(!old.payload.deletedAt||old.payload.carryoverDocumentId!==target.documentId||old.payload.amount!==carry.amount))throw Error('この月の繰越は既に登録されています。');
+   const date=carry.month+'-01';
+   await write('receivables',saleId,{id:saleId,documentId:'',carryoverDocumentId:target.documentId,carryoverMonth:carry.month,
+    sourceType:'bankCarryover',customer:carry.customer,content:carry.month+' 繰越未収',amount:carry.amount,
+    salesDate:date,saleDate:date,paymentMethod:'銀行振込',documentStatus:'active',receivableOnly:true,paymentIds:old?.payload.paymentIds||[],paymentVersion:old?.payload.paymentVersion||0},'create',old?.revision||0);
   }
-  const result=await handle(action,context,createdId);
-  return {...result,matched:true};
+  let carryId=carry.paymentId, prior=carryId&&await read('payments',carryId),createdId='';
+  if(!carryId){
+   carryId=await stable('carryover_bankpay',cmd.bankTxnId+'|'+saleId);
+   const old=await read('payments',carryId);
+   if(old&&(!old.payload.deletedAt||old.payload.bankTxnId!==cmd.bankTxnId||old.payload.saleId!==saleId))throw Error('繰越の入金記録が既にあります。');
+   const date=b.bankTransactionDate;
+   prior={revision:await write('payments',carryId,{id:carryId,paymentId:carryId,saleId,documentId:'',
+    amount:carry.amount,paymentDate:date,date,method:'銀行振込',confirmation:'pending-bank',memo:'銀行照合：繰越入金'},'bank match confirm',old?.revision||0)};
+   createdId=carryId;
+  }
+  return handle({type:'bankMatchInvoiceBatch',bankTxnId:cmd.bankTxnId,expectedRevision:row.revision,
+   allocations:[{paymentId:target.paymentId,expectedRevision:p.revision},{paymentId:carryId,expectedRevision:prior.revision}]},
+   context,createdId,carry.opening?target.documentId:'');
  }
  if(cmd.type==='importBank'){
 
@@ -185,13 +185,9 @@ async function handle(cmd,context,autoCreatedId=''){
   const old=await read('bankTransactions',b.bankTxnId);if(old){const p=old.payload;if(p.incoming!==b.incoming||p.outgoing!==b.outgoing||p.bankTransactionDate!==b.bankTransactionDate)throw Error('同一銀行取引IDの金額・日付が既存データと異なります。');return {bankTxnId:b.bankTxnId,unchanged:true};}
   if((b.incoming>0)===(b.outgoing>0))throw Error('銀行の入出金区分が不正です。');A.money(b.incoming||b.outgoing);A.date(b.bankTransactionDate);
   await write('bankTransactions',b.bankTxnId,{...b,status:'未照合',deletedAt:null},'bank csv import',0);
-  if(cmd.autoKnownIncome&&(A.bankSpecial(b)==='受取利息'||A.bankCashback(b)))return handle({type:'reviewBankIncome',bankTxnId:b.bankTxnId,interest:A.bankSpecial(b)==='受取利息',cashback:A.bankCashback(b),note:'銀行CSVの明確な摘要による自動分類',expectedRevision:1},context);
-  const target=cmd.recordedOnly===true?null:A.autoBankTarget(b,data);
-  if(target)return handle({type:'bankMatch',bankTxnId:b.bankTxnId,...target,expectedRevision:1},context);
   const category=A.bankSpecial(b),policies=rules.filter(r=>r.type==='bankSpecialPolicy'&&r.key===category&&A.live(r)&&r.enabled!==false);
-  if(category&&policies.length===1&&identity){
-   if(category==='受取利息')await write('bankTransactions',b.bankTxnId,{...b,status:'照合済',matchType:'bankIncome',matchId:b.bankTxnId,category,taxTreatment:'要確認',confirmedBy:who.uid,deletedAt:null},'bank match confirm');
-   else if(!(data.expenses||[]).some(e=>A.live(e)&&e.amount===b.outgoing&&e.expenseDate===b.bankTransactionDate)){
+  if(b.outgoing&&category&&policies.length===1&&identity){
+   if(!(data.expenses||[]).some(e=>A.live(e)&&e.amount===b.outgoing&&e.expenseDate===b.bankTransactionDate)){
     const {expenseId}=await handle({type:'saveExpense',skipDuplicate:true,expense:{expenseDate:b.bankTransactionDate,category,vendor:b.bankAccount,description:b.description,amount:b.outgoing,paymentMethod:'銀行振込',bankAccount:b.bankAccount},expectedRevision:0},context);
     await handle({type:'bankMatch',bankTxnId:b.bankTxnId,targetType:'expense',targetId:expenseId,expectedRevision:1},context);
    }
@@ -236,20 +232,23 @@ async function handle(cmd,context,autoCreatedId=''){
    const p=await read('payments',x.paymentId),saleId=p?.payload.saleId;
    if(!p||p.revision!==x.expectedRevision||!saleId)throw Error('入金記録が変更されました。再確認してください。');
    const s=await read(saleId.startsWith('receivable_')?'receivables':'sales',saleId);
-   const d=s?.payload.documentId?await read('documents',s.payload.documentId):null;
-   if(!s||!d||!A.combinedInvoicePayment(b,{...p.payload,id:x.paymentId},{...s.payload,id:saleId,paymentIds:x.paymentId===autoCreatedId?[...(s.payload.paymentIds||[]),x.paymentId]:s.payload.paymentIds},{...d.payload,id:s.payload.documentId}))
+   const opening=x.paymentId===autoCreatedId&&openingDocumentId&&s?.payload.sourceType==='bankCarryover';
+   const docId=opening?openingDocumentId:s?.payload.documentId;
+   const d=docId?await read('documents',docId):null;
+   const document=opening&&d?{...d.payload,saleId}:d?.payload;
+   if(!s||!d||!A.combinedInvoicePayment(b,{...p.payload,id:x.paymentId},{...s.payload,id:saleId,documentId:docId,paymentIds:x.paymentId===autoCreatedId?[...(s.payload.paymentIds||[]),x.paymentId]:s.payload.paymentIds},{...document,id:docId}))
     throw Error('同日・未照合の銀行振込と、有効な請求書を選択してください。');
    if(p.payload.confirmation==='pending-bank'){
     const paid=(await relatedPayments(saleId)).filter(A.confirmed).reduce((n,q)=>n+q.amount,0);
     if(paid+p.payload.amount>s.payload.amount)throw Error('確認済み入金と合計すると請求金額を超えます。');
    }
-   records.push({p,x,s,d,saleId});
+   records.push({p,x,s,d,saleId,docId,opening});
   }
   if(records[0].saleId===records[1].saleId||records[0].s.payload.documentId===records[1].s.payload.documentId||
      A.classificationKey(records[0].s.payload.customer)!==A.classificationKey(records[1].s.payload.customer))
    throw Error('同じ取引先の異なる2枚の請求書を選択してください。');
   if(records.reduce((n,r)=>n+r.p.payload.amount,0)!==b.incoming)throw Error('選択した入金の合計が銀行明細と一致しません。');
-  const invoiceAllocations=records.map(({p,x,s,saleId})=>({id:x.paymentId,saleId,documentId:s.payload.documentId,amount:p.payload.amount,priorConfirmation:p.payload.confirmation,...(x.paymentId===autoCreatedId?{createdFromBank:true}:{})}));
+  const invoiceAllocations=records.map(({p,x,saleId,docId,opening})=>({id:x.paymentId,saleId,documentId:docId,amount:p.payload.amount,priorConfirmation:p.payload.confirmation,...(x.paymentId===autoCreatedId?{createdFromBank:true}:{}),...(opening?{openingBalance:true}:{})}));
   for(const {p,x} of records)await write('payments',x.paymentId,{...p.payload,confirmation:'bank-confirmed',bankTxnId:cmd.bankTxnId,bankTransactionDate:b.bankTransactionDate},'bank match confirm',p.revision);
   await write('bankTransactions',cmd.bankTxnId,{...b,status:'照合済',matchType:'invoiceBatch',matchId:cmd.bankTxnId,paymentId:'',invoiceAllocations,confirmedBy:who.uid},'bank match confirm',row.revision);
   return {bankTxnId:cmd.bankTxnId,paymentIds:ids};
@@ -321,6 +320,12 @@ async function handle(cmd,context,autoCreatedId=''){
      throw Error('関連入金が変更されています。');
     const prior=a.priorConfirmation||'bank-confirmed';
     if(!['pending-bank','bank-confirmed'].includes(prior))throw Error('元の入金状態を確認してください。');
+    if(a.openingBalance){
+     const opening=await read('receivables',a.saleId);
+     if(!opening||opening.payload.sourceType!=='bankCarryover'||opening.payload.carryoverDocumentId!==a.documentId||
+        (opening.payload.paymentIds||[]).some(id=>id!==a.id))throw Error('繰越未収に別の入金があり、解除できません。');
+     await write('receivables',a.saleId,{...opening.payload,deletedAt:now(),deleteReason:reason},'adjustment',opening.revision);
+    }
     const next=a.createdFromBank?{...p.payload,deletedAt:now(),deleteReason:reason}:{...p.payload,confirmation:prior};
     if(!a.createdFromBank){delete next.bankTxnId;delete next.bankTransactionDate;}pending.push({id:a.id,p,next});
    }

@@ -82,7 +82,13 @@ test('staff cannot cancel a pending payment',async()=>{
 
 const evidence=(externalId,date,incoming,description='試験顧客')=>({bankTxnId:'csv_'+externalId,externalId,bankTransactionDate:date,incoming,outgoing:0,amount:incoming,description,bankAccount:'GMO あおぞら'});
 const importEvidence=(h,row)=>h.exec({type:'importBank',bank:row,recordedOnly:true});
-const checkRecorded=(h,row)=>h.exec({type:'recheckRecordedBank',bank:row});
+async function checkRecorded(h,row){
+ const b=h.list('bankTransactions').find(b=>b.externalId===row.externalId&&b.bankTransactionDate===row.bankTransactionDate);
+ if(!b||b.status!=='未照合')return {matched:false};
+ const plan=A.bankReviewPlan(b,Object.fromEntries(['bankTransactions','sales','receivables','documents','payments','settings'].map(n=>[n,h.list(n)])));
+ if(!plan.token)return {matched:false};
+ return {...await h.exec({type:'confirmBankProposal',bankTxnId:b.id,expectedRevision:b.unmatchReason?3:1,token:plan.token}),matched:true};
+}
 const issue=(h,id=invoice.documentId)=>h.exec({type:'saveDocument',snapshot:{...invoice,documentId:id,...(id===invoice.documentId?{}:{invoiceDate:'2026-10-01',salesDate:'2026-10-01'})},expectedRevision:0});
 
 test('registered payment matches only its actual date and preserves one payment on reimport',async()=>{
@@ -94,11 +100,14 @@ test('registered payment matches only its actual date and preserves one payment 
  assert.equal(h.list('payments').length,1);assert.equal(h.list('payments')[0].paymentDate,'2026-11-20');
  assert.equal(h.list('bankTransactions').filter(b=>b.status==='照合済').length,1);
 });
-test('late registration matches an imported bank row after original save, but never acts on a different payment',async()=>{
+test('late registration and a retired automatic command never match without confirmation',async()=>{
  const h=await harness(),r=await issue(h);const b=evidence('late','2026-11-20',55000);
- await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,false);
- const saved=await register(h,r.saleId,'latepay','2026-11-20');assert.ok(saved.bankTxnId);
- assert.equal(h.list('payments').length,1);assert.equal(h.list('payments')[0].bankTxnId,saved.bankTxnId);
+ await importEvidence(h,b);assert.equal(h.list('payments').length,0);
+ const saved=await register(h,r.saleId,'latepay','2026-11-20');assert.equal(saved.bankTxnId,undefined);
+ assert.equal((await h.exec({type:'recheckRecordedBank',bank:b})).requiresConfirmation,true);
+ assert.equal(h.list('payments')[0].bankTxnId,undefined);
+ const matched=await checkRecorded(h,b);assert.equal(matched.matched,true);
+ assert.equal(h.list('payments').length,1);assert.equal(h.list('payments')[0].bankTxnId,matched.bankTxnId);
 });
 test('two separate equal bank transactions remain manual even with one existing payment',async()=>{
  const h=await harness(),r=await issue(h);await register(h,r.saleId,'known','2026-11-20');
@@ -114,13 +123,15 @@ test('two exact recorded payments or an invoice without a recorded payment do no
  await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,false);
  const fresh=await harness();await issue(fresh);
  await fresh.exec({type:'saveBankRule',ruleType:'bankPartyAlias',key:'試験顧客',customer:'試験顧客'});
- await importEvidence(fresh,b);assert.equal((await checkRecorded(fresh,b)).matched,false);assert.equal(fresh.list('payments').length,0);
+ await importEvidence(fresh,b);assert.equal(fresh.list('payments').length,0);
+ assert.equal((await checkRecorded(fresh,b)).matched,true);assert.equal(fresh.list('payments').length,1);
 });
 test('a recorded outgoing match reuses its expense; a card total cannot be linked as a purchase',async()=>{
  const h=await harness();
  const e=await h.exec({type:'saveExpense',expenseId:'existing_parking',expense:{expenseDate:'2026-11-20',category:'旅費交通費',amount:800,vendor:'試験駐車場',description:'試験駐車場',paymentMethod:'法人銀行デビット'}});
  const b={...evidence('expense','2026-11-20',0,'試験駐車場'),outgoing:800,amount:800};
- await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,true);
+ await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,false);
+ await h.exec({type:'bankMatch',bankTxnId:h.list('bankTransactions')[0].id,targetType:'expense',targetId:e.expenseId,expectedRevision:1});
  assert.equal(h.list('expenses').length,1);assert.equal(h.list('bankTransactions')[0].matchId,e.expenseId);
  const card={...b,externalId:'card',bankTxnId:'card',description:'VISAカード一括引落'};
  await importEvidence(h,card);assert.equal((await checkRecorded(h,card)).matched,false);
@@ -128,7 +139,7 @@ test('a recorded outgoing match reuses its expense; a card total cannot be linke
 });
 test('pre-October bank evidence, untrusted payer and weak evidence stay untouched',async()=>{
  const h=await harness(),r=await issue(h);await register(h,r.saleId,'known','2026-11-20');
- for(const b of [evidence('old','2026-09-30',55000),evidence('other-payer','2026-11-20',55000,'別の振込人'),evidence('','2026-11-20',55000)]){
+ for(const b of [evidence('old','2026-09-30',55000),evidence('other-payer','2026-11-20',55000,'振込 カ）別の振込人'),evidence('','2026-11-20',55000)]){
   await importEvidence(h,b);assert.equal((await checkRecorded(h,b)).matched,false);
  }
  assert.ok(h.list('bankTransactions').every(b=>b.status==='未照合'));
@@ -185,7 +196,7 @@ test('existing same-day July receipt is reused rather than created',async()=>{
  assert.equal(h.list('payments').filter(p=>p.amount===9200).length,1);
  assert.equal(h.list('payments').find(p=>p.id==='older_pending').confirmation,'bank-confirmed');
 });
-for(const [name,scenario] of [['missing original',{old:false}],['two plausible original rows',{second:true}],['earlier unresolved pending amount',{oldPending:true}]])test('carryover remains untouched with '+name,async()=>{
+for(const [name,scenario] of [['two plausible original rows',{second:true}],['earlier unresolved pending amount',{oldPending:true}]])test('carryover remains untouched with '+name,async()=>{
  const h=await harness(),{row}=await setupCarry(h,scenario), before=h.list('payments');
  assert.equal((await checkRecorded(h,row)).matched,false);
  assert.deepEqual(h.list('payments'),before);
@@ -198,4 +209,32 @@ test('exact legal-form abbreviation matches; a different legal form does not',as
  await importEvidence(h,wrong);assert.equal((await checkRecorded(h,wrong)).matched,false);
  await importEvidence(h,right);assert.equal((await checkRecorded(h,right)).matched,true);
  assert.equal(h.list('payments').length,1);
+});
+
+test('missing July invoice: one confirmation books the opening balance from the current invoice and never new sales',async()=>{
+ const h=await harness(),{row,current}=await setupCarry(h,{old:false});
+ assert.equal(h.list('documents').length,1);assert.equal(h.list('receivables').length,0);
+ const result=await checkRecorded(h,row);assert.equal(result.matched,true);
+ assert.equal(h.list('documents').length,1);assert.equal(h.list('sales').length,1);
+ assert.equal(h.list('sales')[0].amount,810000);
+ const [opening]=h.list('receivables');assert.equal(opening.receivableOnly,true);assert.equal(opening.amount,9200);
+ assert.equal(opening.carryoverDocumentId,current.documentId);assert.equal(opening.carryoverMonth,'2026-07');
+ assert.equal(live(h.list('payments')).reduce((total,p)=>total+p.amount,0),819200);
+ assert.equal((await checkRecorded(h,row)).matched,false);
+ await h.exec({type:'bankUnmatch',bankTxnId:result.bankTxnId,expectedRevision:2,reason:'検証'});
+ assert.equal(live(h.list('receivables')).length,0);assert.equal(live(h.list('payments')).length,1);
+ assert.equal((await checkRecorded(h,row)).matched,true);assert.equal(live(h.list('receivables')).length,1);
+ assert.equal(h.list('documents').length,1);assert.equal(h.list('cashLedger').length,0);
+});
+test('reviewed carryover is refused if the bank revision or selected amounts changed',async()=>{
+ const h=await harness(),{row}=await setupCarry(h,{old:false});
+ const b=h.list('bankTransactions').find(b=>b.externalId===row.externalId);
+ const plan=A.bankReviewPlan(b,Object.fromEntries(['bankTransactions','sales','receivables','documents','payments','settings'].map(n=>[n,h.list(n)])));
+ assert.ok(plan.token);
+ for(const [expectedRevision,token] of [[2,plan.token],[1,plan.token.replace('9200','1')]]){
+  await assert.rejects(h.exec({type:'confirmBankProposal',bankTxnId:b.id,expectedRevision,token}),/再確認/);
+ }
+ assert.equal(h.list('receivables').length,0);
+ assert.equal(h.list('payments').length,1);
+ assert.equal(h.list('bankTransactions')[0].status,'未照合');
 });

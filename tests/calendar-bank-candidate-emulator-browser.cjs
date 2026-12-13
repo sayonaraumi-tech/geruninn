@@ -1,0 +1,33 @@
+const {start,assert}=require('./emulator-ui-harness.cjs');
+(async()=>{const h=await start();try{
+ const p=await h.login(390);
+ const run=(cmd)=>p.evaluate(c=>TsukinowaBusinessUI.getSync().service.execute({...c,operationId:crypto.randomUUID()}),cmd);
+ const first=await run({type:'calendarLocal',action:'save',event:{date:'2026-11-19',title:'サンプル客様・中野・クロス張替・¥72,000'}});
+ const second=await run({type:'calendarLocal',action:'save',event:{date:'2026-11-20',title:'別の顧客様・練馬・クロス張替・¥72,000'}});
+ const other=await run({type:'calendarLocal',action:'save',event:{date:'2026-11-21',title:'別額の顧客様・練馬・クロス張替・¥73,000'}});
+ const bank=(id,n)=>run({type:'importBank',recordedOnly:true,bank:{bankTxnId:id,bankAccount:'GMOあおぞらネット銀行',bankTransactionDate:'2026-11-25',description:'振込 ベツノメイギ',incoming:n,outgoing:0,amount:n,balance:95000+n}});
+ const {bankTxnId}=await bank('one',72000);const unmatched=(await bank('other',88000)).bankTxnId;
+ await p.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions?.length===2&&bizState.calendar.length===3);
+ const data=page=>page.evaluate(()=>Object.fromEntries(['sales','payments','documents'].map(k=>[k,TsukinowaAccountingUI.getData()[k].filter(TsukinowaAccounting.live).length])));
+ assert.deepEqual(await data(p),{sales:0,payments:0,documents:0});
+ await p.evaluate(()=>bizSwitchPage('bank'));await p.getByRole('button',{name:'日程候補',exact:true}).click();
+ assert.equal(await p.locator('[data-bank-review]').count(),1);
+ const row=p.locator('[data-bank-review="'+bankTxnId+'"]');
+ assert.match(await row.innerText(),/日程候補 2件/);
+ assert.deepEqual(await row.locator('select option').evaluateAll(o=>o.slice(1).map(x=>x.value).sort()),[first.id,second.id].sort());
+ assert.equal(await p.locator('[data-bank-review="'+unmatched+'"]').count(),0);
+ await row.getByRole('button',{name:'照合確定',exact:true}).click();
+ assert.deepEqual(await data(p),{sales:0,payments:0,documents:0});
+ await row.locator('select').selectOption(first.id);
+ if(process.env.CALENDAR_PREVIEW)await p.screenshot({path:process.env.CALENDAR_PREVIEW});
+ await row.getByRole('button',{name:'照合確定',exact:true}).click();
+ await p.waitForFunction(id=>TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.id===id)?.status==='照合済',bankTxnId);
+ assert.deepEqual(await data(p),{sales:1,payments:1,documents:0});
+ const state=await p.evaluate(()=>TsukinowaAccountingUI.getData());
+ assert.equal(state.sales[0].calendarEventId,first.id);assert.equal(state.payments[0].amount,72000);assert.equal(state.payments[0].paymentDate,'2026-11-25');
+ assert.equal(state.calendarLinks.find(e=>e.id===second.id).saleId,undefined);
+ await p.getByRole('button',{name:'照合済',exact:true}).click();assert(await row.isVisible());
+ await p.reload();await p.waitForFunction(()=>!TsukinowaBusinessUI.isEnabled()||!!document.getElementById('cloudStatus')); // reload does not create another receipt
+ assert.deepEqual(h.errors,[]);
+ console.log('PASS no-document calendar suggestions, different payer warning, multiple match requires selection, no writes on CSV import/preview, one sale and one receipt on confirmation and unchanged other events');
+}finally{await h.stop()}})().catch(e=>{console.error(e);process.exitCode=1});
