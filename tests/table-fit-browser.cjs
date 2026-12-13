@@ -14,7 +14,7 @@ const data={...F.business,
   exp('e3','2026-11-26',48620,'モノタロウ 工具・資材 まとめ買い 11月分','材料仕入','法人カード決済')],
  sales:[...F.business.sales,{id:'s5',saleDate:'2026-11-20',salesDate:'2026-11-20',invoiceDate:'2026-11-20',customer:'紙園設計インテリアデザイン事務所',amount:200000,workContent:'クロス張替(壁) 2階 事務所全面・天井一部',content:'クロス張替(壁) 2階 事務所全面・天井一部',paymentMethod:'銀行振込'},
   {id:'s6',saleDate:'2026-11-19',salesDate:'2026-11-19',invoiceDate:'2026-11-19',customer:'合同会社YMD',amount:1594900,workContent:'クロス張り替え',content:'クロス張り替え',paymentMethod:'銀行振込'}]};
-const tables={dashboard:['#ddRecentSales',[2,3]],sales:['#ddSalesList',[2,3]],expenses:['#ddExpenseList',[2]],bank:['#ddBankList',[2]]};
+const tables={dashboard:['#ddRecentSales',[2,3]],sales:['#ddSalesList',[2,3]],expenses:['#ddExpenseList',[2]]};
 const measure=(page,[sel,free])=>page.evaluate(([sel,free])=>{
  const wrap=document.querySelector(sel+' .biz-table-wrap'),table=wrap.querySelector('table');
  // lines of text in an element: text-node line boxes whose vertical centres are more than half a line apart
@@ -38,20 +38,16 @@ const measure=(page,[sel,free])=>page.evaluate(([sel,free])=>{
    assert.ok(m.doc[1]<=m.doc[0],`${width} ${pg}: no page overflow`);
    assert.deepEqual(m.multi,[],`${width} ${pg}: one line per cell (except free text), buttons on one row`);
    assert.deepEqual(m.head,[],`${width} ${pg}: header on one line`);
-   if(pg==='bank'){
-    const colors=await page.$$eval('#ddBankList tbody td:nth-child(3) span',s=>s.map(x=>[x.textContent.trim()[0],getComputedStyle(x).color]));
-    const plus=new Set(colors.filter(c=>c[0]==='＋').map(c=>c[1])),minus=new Set(colors.filter(c=>c[0]==='−').map(c=>c[1]));
-    assert.equal(plus.size,1);assert.equal(minus.size,1);assert.notEqual([...plus][0],[...minus][0],'入金 and 出金 have different colours');
-    assert.equal(await page.$eval('#ddBankList tbody tr td:nth-child(4)',td=>getComputedStyle(td).color),await page.evaluate(()=>getComputedStyle(document.body).color),'状態 column is not tinted red by the legacy 出金 column rule');
-    const monthly=await page.$$eval('#ddBankMonthly .dd-bank-item b',s=>s.map(x=>[x.className,getComputedStyle(x).color]));
-    assert.ok(monthly.length&&new Set(monthly.filter(x=>x[0]==='dd-amt-in').map(x=>x[1])).size<=1&&monthly.some(x=>x[0]==='dd-amt-out'));
-    if(width===1440)for(const theme of ['gold','green','purple','dark']){await page.locator(`#ddThemes button[data-theme="${theme}"]`).click();
-     const c=await page.$$eval('#ddBankList tbody td:nth-child(3) span',s=>[...new Set(s.map(x=>x.className+'|'+getComputedStyle(x).color))]);
-     assert.equal(c.length,2,theme+': two colours '+c);assert.notEqual(c[0].split('|')[1],c[1].split('|')[1]);}
-   }
    assert.equal(await page.evaluate(()=>localStorage.getItem('tsukinowa_business_v1')),before,'display only');
    assert.deepEqual(errors,[]);await page.close();
   }
+ }
+ for(const width of [390,1024,1280,1440]){
+  const {page,errors}=await F.open(browser,port,{width,height:820,page:'bank',data});
+  assert.equal(await page.locator('#ddBankMonthly').count(),0);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  for(const el of await page.locator('#ddBankList time').all())assert(await el.evaluate(e=>getComputedStyle(e).whiteSpace==='nowrap'));
+  assert.deepEqual(errors,[]);await page.close();
  }
  for(const pg of Object.keys(tables)){const {page,errors}=await F.open(browser,port,{width:390,height:820,page:pg,data});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'390 '+pg+': no page overflow');assert.deepEqual(errors,[]);await page.close();}

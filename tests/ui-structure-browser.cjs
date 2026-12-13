@@ -114,24 +114,20 @@ pages.expense=async(page)=>{
 pages.bank=async(page)=>{
  await page.evaluate(()=>bizSwitchPage('bank'));
  assert.deepEqual(await headerButtons(page),['銀行CSVインポート']);
- assert.deepEqual(await visible(page,'#pageBank .biz-title .biz-muted'),['銀行明細の照合は確認後に確定します。未照合は月別で確認できます']);
- assert.deepEqual(await visible(page,'#ddBankMetrics .biz-card h3'),['銀行明細','照合済・除外','未照合']);
- assert.deepEqual(await visible(page,'#ddBankList>section>h3, #ddBankMonthly>section>h3'),['銀行明細','月別未照合明細']);
- assert.deepEqual(await txt(page,'#ddBankFilter option'),['すべて','未照合','照合済']);
- assert.deepEqual(await cols(page,'#ddBankList'),['日付','摘要','出入金','状態','操作']);
- assert.equal(await page.locator('#ddBankList tbody tr').count(),2);
- await page.locator('#ddBankFilter').selectOption('open');assert.equal(await page.locator('#ddBankList tbody tr').count(),1);assert.equal(await page.locator('#ddBankList tbody tr button').innerText(),'照合・補録');
- await page.locator('#ddBankFilter').selectOption('done');assert.equal(await page.locator('#ddBankList tbody tr').count(),1);await page.locator('#ddBankFilter').selectOption('all');
+ assert.deepEqual(await visible(page,'#pageBank .biz-title .biz-muted'),['GMOあおぞらネット銀行']);
+ assert.equal(await page.locator('#ddBankMetrics,#ddBankMonthly').count(),0);
+ assert.deepEqual(await txt(page,'#ddBankList .bank-review-heading span'),['入金日・振込人','銀行金額','対応する帳票','差額','操作']);
+ assert.equal(await page.locator('#ddBankList [data-bank-review]').count(),1);
+ await page.locator('[data-bank-tab=done]').click();assert.equal(await page.locator('#ddBankList [data-bank-review]').count(),1);
+ await page.locator('[data-bank-tab=open]').click();
  for(const sel of ['#pageBank .bank-import','#pageBank .bank-transactions','#bankRows','#supplierChoice','#bankRuleKey'])assert.equal(await page.locator(sel).isVisible(),false,sel+' is off the page');
  const before=await business(page);
  await page.locator('.app-page.active>.biz-title button',{hasText:'銀行CSVインポート'}).click();
  for(const sel of ['#bankFile','#bankAccountName'])assert.equal(await page.locator('#ddPark_bankCsv '+sel).count(),1,sel);assert(await page.locator('#ddPark_bankCsv button',{hasText:'読込'}).isVisible());
  await closeDialogs(page);
- const month=await page.locator('#ddBankMonthly .dd-bank-month>b').allInnerTexts();assert(month.every(t=>/\d{4}年\d{1,2}月/.test(t)),'月別 headings use 年/月: '+month.join(' / '));
- await page.locator('#ddBankList [data-dd-bank-work]').click();assert(await page.locator('#ddPark_bankWork #bankRows').isVisible(),'照合・補録 opens the working table');await closeDialogs(page);
-
- await page.locator('#ddBankMonthly [data-dd-bank]').click();assert(await page.locator('#ddPark_bankWork').isVisible(),'確認 opens the working table');await closeDialogs(page);
- await page.locator('#ddBankManageOpen').click();for(const sel of ['#supplierChoice','#bankRuleKey'])assert.equal(await page.locator('#ddPark_bankManage '+sel).count(),1,sel);await closeDialogs(page);
+ assert.match(await page.locator('#ddBankMonth option:checked').innerText(),/\d{4}年\d{1,2}月/);
+ await page.locator('#ddBankList [data-dd-bank-work]').click();assert(await page.locator('#ddPark_bankWork #bankRows').isVisible(),'詳細 opens the working table');await closeDialogs(page);
+ await page.locator('.bank-review-foot summary').click();await page.locator('#ddBankManageOpen').click();for(const sel of ['#supplierChoice','#bankRuleKey'])assert.equal(await page.locator('#ddPark_bankManage '+sel).count(),1,sel);await closeDialogs(page);
  assert.equal(await business(page),before,'銀行照合 reads only');
 };
 // ---- 設定 ----

@@ -30,9 +30,11 @@ test('reviewed aliases reuse strong existing evidence, retain occurrences and re
  assert.notEqual(A.bankIdentity(repeated[0]),A.bankIdentity(repeated[1]));
  assert.equal(A.bankIdentity({...repeated[0],balance:''}),'');
 });
-test('trusted unique full receipt automatically confirms and preserves original sale period',async()=>{
+test('trusted unique receipt waits for confirmation and preserves original sale period',async()=>{
  const h=await harness();await seed(h,sale('sale',{salesDate:'2026-09-30'}));await rule(h,'bankPartyAlias','振込 株式会社テスト',{customer:'株式会社テスト'});
  await h.execute({type:'importBank',bank:bank('auto',{balance:100000})});
+ const [unmatched]=h.list('bankTransactions');assert.equal(unmatched.payload.status,'未照合');assert.equal(h.list('payments').length,0);
+ await h.execute({type:'bankMatch',bankTxnId:unmatched.id,targetType:'sale',targetId:'sale',expectedRevision:1});
  const d=data(h);assert.equal(d.payments.length,1);assert.equal(d.bankTransactions[0].status,'照合済');assert(A.bankEvidence(d.payments[0],d));
  const m=A.monthly(d,'2026-10');assert.equal(m.sales,0);assert.equal(m.income,79500);assert.equal(A.ledgerRows(d,A.periodFilter({month:'2026-10'})).filter(r=>r.type==='過月売上の入金').length,1);
  await h.execute({type:'importBank',bank:bank('different-id',{balance:100000})});assert.equal(h.list('payments').length,1);
@@ -41,6 +43,7 @@ test('confirmed payment reused, hand date is not bank evidence and bank date is 
  const h=await harness();await seed(h,sale());await h.execute({type:'payment',paymentId:'receipt',saleId:'sale',amount:79500,paymentDate:'2026-09-30',method:'銀行振込',manualConfirmed:true});
  let d=data(h);assert(!A.bankEvidence(d.payments[0],d));assert(A.ledgerRows(d,A.periodFilter({month:'2026-10'}))[0].status.includes('銀行未照合'));
  await rule(h,'bankPartyAlias','振込 株式会社テスト',{customer:'株式会社テスト'});await h.execute({type:'importBank',bank:bank('reuse',{balance:100000})});
+ await h.execute({type:'bankMatch',bankTxnId:h.list('bankTransactions')[0].id,targetType:'sale',targetId:'sale',paymentId:'receipt',expectedRevision:1});
  d=data(h);assert.equal(d.payments.length,1);assert.equal(d.payments[0].paymentDate,'2026-09-30');assert.equal(d.payments[0].bankTransactionDate,'2026-10-25');assert(A.bankEvidence(d.payments[0],d));assert.equal(A.monthly(d,'2026-10').income,0);
 });
 test('untrusted names, partial, multiple anchors, orphan and missing strong identity require review',async()=>{
@@ -52,12 +55,16 @@ test('special accounting is policy gated, interest never sales, fees once, debit
  const h=await harness();for(const category of ['受取利息','支払手数料'])await rule(h,'bankSpecialPolicy',category);
  const interest=bank('interest',{description:'受取利息',incoming:50,amount:50,balance:100050});await h.execute({type:'importBank',bank:interest});await h.execute({type:'importBank',bank:interest});
  const fee=bank('fee',{description:'振込手数料',incoming:0,outgoing:100,amount:100,balance:99950});await h.execute({type:'importBank',bank:fee});await h.execute({type:'importBank',bank:fee});
+ const i=h.list('bankTransactions').find(r=>r.payload.incoming);assert.equal(i.payload.status,'未照合');
+ await h.execute({type:'reviewBankIncome',bankTxnId:i.id,note:'利息確認',interest:true,expectedRevision:1});
  const d=data(h),m=A.monthly(d,'2026-10');assert.equal(d.sales.length,0);assert.equal(d.payments.length,0);assert.equal(d.expenses.length,1);assert.equal(m.sales,0);assert.equal(m.otherIncome,50);assert.equal(m.expenseTotal,100);assert.equal(m.cashFlowDifference,-50);assert.equal(Y.annual(d,2026).otherIncome,50);
  assert(!A.cardSettlement({outgoing:1172,description:'Visaデビット利用 AMAZON TID:46301325931956'}));assert(A.cardSettlement({outgoing:200000,description:'VISA カード利用代金'}));
 });
 test('concurrent evidence cannot double receive the same sale',async()=>{
  const h=await harness();await seed(h,sale());await rule(h,'bankPartyAlias','振込 株式会社テスト',{customer:'株式会社テスト'});
  await Promise.allSettled([100000,200000].map(balance=>h.execute({type:'importBank',bank:bank('b'+balance,{balance})})));
+ assert.equal(h.list('payments').length,0);
+ await Promise.allSettled(h.list('bankTransactions').map(r=>h.execute({type:'bankMatch',bankTxnId:r.id,targetType:'sale',targetId:'sale',expectedRevision:1})));
  assert.equal(h.list('payments').filter(p=>A.confirmed(p.payload)).reduce((n,p)=>n+p.payload.amount,0),79500);
 });
 test('legacy Firestore IDs remain byte-for-byte unchanged on alias CSV import; conflicting bank number fails',async()=>{

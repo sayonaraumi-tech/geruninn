@@ -1,78 +1,57 @@
-// Full administrator entry path, only synthetic Firebase-emulator data.
+// End-to-end on the demo Firestore only: CSV and proposals never write receipts before an explicit click.
 const {start,assert}=require('./emulator-ui-harness.cjs');
 (async()=>{
  const h=await start();
  try{
-  const page=await h.login(1440);
-  const issue=await page.evaluate(async()=>{
+  const p=await h.login(1280);
+  await p.evaluate(async()=>{
    const service=TsukinowaBusiness.createService(TsukinowaBusinessUI.getClient());
-   const bill=await service.execute({type:'saveDocument',operationId:'csv_evidence_invoice',expectedRevision:0,snapshot:{
-    documentId:'csv_test_doc',docType:'invoice',customerName:'月末照合テスト',invoiceDate:'2026-11-10',salesDate:'2026-11-10',
-    paymentMethod:'銀行振込',items:[{content:'模擬施工',qty:1,price:17600,taxable:false}]}});
-   await service.execute({type:'payment',operationId:'csv_evidence_payment',paymentId:'known_csv_payment',
-    saleId:bill.saleId,paymentDate:'2026-11-28',amount:17600,method:'銀行振込',manualConfirmed:true});
-   return bill;
+   const run=(type,op,fields)=>service.execute({type,operationId:op,...fields});
+   const make=(id,docType,customer,amount,date,extra={})=>run('saveDocument','doc_'+id,{expectedRevision:0,snapshot:{
+    documentId:id,docType,customerName:customer,invoiceDate:date,salesDate:date,paymentMethod:'銀行振込',
+    items:[{content:'模擬工事',qty:1,price:amount,taxable:false}],...extra}});
+   const ordinary=await make('normal','invoice','合同会社模擬ABC',18000,'2026-11-19');
+   const carry=await make('current','onoda','模擬原状回復会社',810000,'2026-10-31',{carryoverMonth:'7月分',carryoverAmount:9200});
+   await make('receipt','receipt','模擬管理合同会社',55000,'2026-11-25',{receiptTotal:'55000',tadashi:'内装施工'});
+   for(const [operationId,doc,amount,date] of [['normal_pay',ordinary,18000,'2026-11-21'],['current_pay',carry,810000,'2026-11-28']])
+    await run('payment',operationId,{paymentId:operationId,saleId:doc.saleId,amount,paymentDate:date,method:'銀行振込',manualConfirmed:true});
+   bizSwitchPage('bank');
   });
-  await page.waitForFunction(()=>TsukinowaAccountingUI.getData().payments.some(p=>p.id==='known_csv_payment'));
-  const importCsv=async()=>{
-   await page.evaluate(()=>bizSwitchPage('settings'));
-   await page.locator('[data-dd-import="bank"]').click();
-   await page.locator('#bankAccountName').fill('GMOあおぞら');
-   await page.locator('#bankFile').setInputFiles({name:'synthetic-bank.csv',mimeType:'text/csv',buffer:Buffer.from(
-    '取引日,摘要,入金,出金,残高\n2026-11-28,月末照合テスト,17600,,117600\n2026-11-28,未登録現場,9900,,127500\n')});
-   await page.evaluate(()=>importBankCsv());await h.drain(page);
-   await page.evaluate(()=>document.getElementById('ddPark_bankCsv')?.close());
-  };
-  await importCsv();
-  await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.some(b=>b.incoming===17600&&b.status==='照合済'));
-  const bank=await h.records(page,'bankTransactions');
-  assert.equal(bank.find(b=>b.incoming===17600).status,'照合済');
-  assert.equal(bank.find(b=>b.incoming===9900).status,'未照合');
-  assert.equal(bank.find(b=>b.incoming===17600).paymentId,'known_csv_payment');
-  await importCsv();
-  assert.equal((await h.records(page,'bankTransactions')).length,2);
-  const ps=await h.records(page,'payments');
-  assert.equal(ps.length,1);assert.equal(ps[0].saleId,issue.saleId);
-  assert.equal(ps[0].amount,17600);assert.equal(ps[0].paymentDate,'2026-11-28');
-  assert.equal((await h.records(page,'cashLedger')).length,0);
-  await page.evaluate(()=>{bizSwitchPage('bank');renderBank();});
-  const list=page.locator('#ddBankList');const shown=await list.innerText();
-  assert.match(shown,/照合済/);assert.match(shown,/未照合/);
-  if(process.env.AUTO_PREVIEW)await list.screenshot({path:process.env.AUTO_PREVIEW});
-  await page.evaluate(async()=>{
-   const service=TsukinowaBusiness.createService(TsukinowaBusinessUI.getClient());
-   const save=(id,date,amount,extra)=>service.execute({type:'saveDocument',operationId:'invoice_'+id,expectedRevision:0,snapshot:{
-    documentId:id,docType:'onoda',customerName:'模擬繰越会社',invoiceDate:date,salesDate:date,paymentMethod:'銀行振込',
-    items:[{content:'模擬壁紙',qty:1,price:amount,taxable:false}],...extra}});
-   const old=await save('synthetic_july_carry','2026-07-31',59200,{});
-   const current=await save('synthetic_oct_current','2026-10-31',810000,{carryoverMonth:'7月分',carryoverAmount:9200});
-   for(const [suffix,doc,date,amount] of [['part',old,'2026-10-08',50000],['current',current,'2026-11-28',810000]]){
-    await service.execute({type:'payment',operationId:'receipt_'+suffix,paymentId:'carry_test_'+suffix,
-     saleId:doc.saleId,paymentDate:date,amount,method:'銀行振込',manualConfirmed:true});
-   }
-   await service.execute({type:'importBank',operationId:'old_unreconciled_bank',recordedOnly:true,bank:{
-    bankTxnId:'old_unreconciled_bank',externalId:'synthetic_carry_ledger',bankAccount:'GMOあおぞら',
-    bankTransactionDate:'2026-11-28',description:'模擬繰越会社',incoming:819200,outgoing:0,amount:819200}});
-  });
-  const retry=page.getByRole('button',{name:/自動照合を再確認/});
-  await retry.waitFor({state:'visible'});
-  if(process.env.CARRY_PREVIEW)await page.locator('#ddBankMonthly').screenshot({path:process.env.CARRY_PREVIEW.replace('.png','-before.png')});
-  await retry.click();
-  await h.drain(page);
-  await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.some(b=>b.incoming===819200&&b.status==='照合済'));
-  const carry=(await h.records(page,'bankTransactions')).find(b=>b.incoming===819200);
-  assert.equal(carry.status,'照合済');
-  assert.deepEqual(carry.invoiceAllocations.map(a=>a.amount),[810000,9200]);
-  const carryPayments=await h.records(page,'payments');
-  assert.equal(carryPayments.filter(p=>p.amount===9200&&p.confirmation==='bank-confirmed').length,1);
-  assert.equal(carryPayments.filter(p=>p.amount===810000&&p.confirmation==='bank-confirmed').length,1);
-  const carrySales=await h.records(page,'sales');
-  assert.equal(carrySales.find(s=>s.id===carry.invoiceAllocations[0].saleId).amount,810000);
-  assert.equal(carrySales.find(s=>s.id===carry.invoiceAllocations[1].saleId).amount,59200);
-  assert.equal((await h.records(page,'cashLedger')).length,0);
-  await page.waitForFunction(()=>!document.querySelector('#ddBankMonthly [data-dd-bank="'+TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.incoming===819200).id+'"]'));
-  if(process.env.CARRY_PREVIEW)await page.locator('#pageBank').screenshot({path:process.env.CARRY_PREVIEW});
+  await p.getByRole('button',{name:'銀行CSVインポート',exact:true}).click();
+  const csv='取引日,摘要,入金,出金,残高\n2026-11-28,振込 モギゲンジヨウ（ド,819200,,1117200\n2026-11-25,模擬管理合同会社,55000,,298000\n2026-11-21,振込 ド） 模擬ＡＢＣ,18000,,243000\n2026-11-20,不明,9900,,225000';
+  await p.locator('#bankAccountName').fill('GMOあおぞら');
+  await p.locator('#bankFile').setInputFiles({name:'synthetic.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+  await p.evaluate(()=>importBankCsv());await h.drain(p);
+  await p.evaluate(()=>document.getElementById('ddPark_bankCsv').close());
+  const row=(page,amt)=>page.locator('[data-bank-review]').filter({hasText:amt});
+  const carry=row(p,'819,200'),ordinary=row(p,'18,000'),receipt=row(p,'55,000'),unresolved=row(p,'9,900');
+  await carry.getByRole('button',{name:'照合確定'}).waitFor();
+  assert.match(await carry.innerText(),/810,000[\s\S]*9,200/);
+  assert.match(await receipt.innerText(),/領収書/);
+  assert.equal(await unresolved.getByRole('button',{name:'照合確定'}).count(),0);
+  assert.equal((await h.records(p,'bankTransactions')).filter(b=>b.status==='照合済').length,0);
+  assert.equal((await h.records(p,'receivables')).length,0);
+  const before=await h.records(p,'payments');
+  assert.equal(before.length,3);
+  if(process.env.BANK_REVIEW_PREVIEW)await p.locator('#pageBank').screenshot({path:process.env.BANK_REVIEW_PREVIEW+'-1280.png'});
+  await ordinary.getByRole('button',{name:'照合確定'}).click();await ordinary.waitFor({state:'detached'});
+  const mobile=await h.login(390);
+  await mobile.locator('#bizNav [data-page=bank]').click();
+  await row(mobile,'819,200').getByRole('button',{name:'照合確定'}).waitFor({timeout:10000}).catch(async err=>{console.error(await mobile.evaluate(()=>({url:location.href,list:document.getElementById('ddBankList')?.innerText,state:TsukinowaBusinessUI.getClient().getState().role,errors:document.getElementById('coreSyncStatus')?.textContent})));throw err;});
+  assert(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.BANK_REVIEW_PREVIEW)await mobile.locator('#pageBank').screenshot({path:process.env.BANK_REVIEW_PREVIEW+'-390.png'});
+  await carry.getByRole('button',{name:'照合確定'}).click();await carry.waitFor({state:'detached'});
+  await receipt.getByRole('button',{name:'照合確定'}).click();await receipt.waitFor({state:'detached'});
+  const b=(await h.records(p,'bankTransactions')).find(x=>x.incoming===819200);
+  assert.equal(b.status,'照合済');assert.deepEqual(b.invoiceAllocations.map(x=>x.amount),[810000,9200]);
+  assert.equal((await h.records(p,'sales')).length,3);
+  assert.equal((await h.records(p,'documents')).length,3);
+  assert.equal((await h.records(p,'cashLedger')).length,0);
+  const [opening]=await h.records(p,'receivables');assert.equal(opening.receivableOnly,true);assert.equal(opening.amount,9200);
+  assert.equal((await h.records(p,'payments')).length,4);
+  await p.locator('[data-bank-tab=done]').click();await carry.waitFor();
+  assert.equal(await carry.getByRole('button',{name:'照合確定'}).count(),0);
   assert.deepEqual(h.errors,[]);
-  console.log('PASS ordinary CSV reuse, repeated CSV, manual exception, and July carryover via recheck button');
+  console.log('PASS real emulator 1280/390: CSV read-only, receipt/invoice one-click, missing July invoice carryover, unknown blocked, matched no longer pending');
  }finally{await h.stop();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

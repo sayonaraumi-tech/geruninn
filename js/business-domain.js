@@ -184,39 +184,30 @@ function createService(client,{now=()=>new Date()}={}){
  if(cmd.type==='saveExpense'&&client.getState().role!=='admin')throw Error('この会計操作は管理者のみ実行できます。');
  const expenseSeed=(cmd.type==='expenseFromBank'||cmd.type==='saveExpense'&&cmd.skipDuplicate)?(await client.listRecords('expenses')).filter(r=>{try{return A.live(r.payload)&&(cmd.type==='expenseFromBank'||A.expenseKey(r.payload)===A.expenseKey(cmd.expense));}catch(_){return false;}}):[];
  // 銀行CSV取込 reads once per row, so it only lists what that row can use (quota): every row needs settings + bankTransactions (duplicates, aliases);
- // sales/receivables/payments/documents only when a reviewed bankPartyAlias exists for this 摘要 (autoBankTarget returns null without one);
  // expenses only for a 支払手数料 row that has a reviewed bankSpecialPolicy. The result of the import is unchanged.
  const importBankSeed=async bank=>{
-  const base=await readCollections(['settings','bankTransactions']),rules=(base.settings||[]).map(r=>({...r.payload,id:r.id})),key=A.classificationKey(bank?.description),special=A.bankSpecial(bank||{});
-  const alias=bank?.incoming>0&&cmd.recordedOnly!==true&&rules.some(r=>r.type==='bankPartyAlias'&&A.live(r)&&r.enabled!==false&&r.key===key);
+  const base=await readCollections(['settings','bankTransactions']),rules=(base.settings||[]).map(r=>({...r.payload,id:r.id})),special=A.bankSpecial(bank||{});
   const policy=bank?.outgoing>0&&special&&rules.some(r=>r.type==='bankSpecialPolicy'&&r.key===special&&A.live(r)&&r.enabled!==false);
-  return {...base,sales:[],receivables:[],payments:[],documents:[],expenses:[],...(alias?await readCollections(['sales','receivables','payments','documents']):{}),...(policy?await readCollections(['expenses']):{})};
+  return {...base,sales:[],receivables:[],payments:[],documents:[],expenses:[],...(policy?await readCollections(['expenses']):{})};
  };
- // Narrow seed by amount/date before transaction; each selected existing row is re-read transactionally.
  let allRecordedPayments;
- const recordedSeed=async(bank)=>{
-  const names=bank.incoming?['settings','bankTransactions','payments','sales','receivables','documents']:['settings','bankTransactions','expenses'];
-  const data=await readCollections(names);
-  data.bankTransactions=data.bankTransactions.filter(r=>r.payload.bankTransactionDate===bank.bankTransactionDate||
-    (bank.externalId&&r.payload.externalId===bank.externalId));
-  if(bank.incoming){
+ const bankSeed=cmd.type==='confirmBankProposal' ? await (async()=>{
+   const data=await readCollections(['settings','bankTransactions','payments','sales','receivables','documents']);
+   const bank=data.bankTransactions.find(r=>r.id===cmd.bankTxnId)?.payload;
+   if(!bank)return data;
    allRecordedPayments=data.payments;
-   const carryScope=A.recordedCarryoverScope(bank,Object.fromEntries(Object.entries(data).map(([name,rows])=>
-    [name,rows.map(r=>({...r.payload,id:r.id}))])));
-   const carrySales=new Set(carryScope.flatMap(x=>[x.sale.id,...x.sources.map(s=>s.id)]));
-   const evidence=allRecordedPayments.filter(r=>carrySales.has(r.payload.saleId)||
-    r.payload.amount===bank.incoming&&(r.payload.paymentDate||r.payload.date)===bank.bankTransactionDate);
-   const sales=new Set([...carrySales,...evidence.map(r=>r.payload.saleId)]);
-   data.sales=data.sales.filter(r=>sales.has(r.id));data.receivables=data.receivables.filter(r=>sales.has(r.id));
-   const paymentIds=new Set([...evidence.map(r=>r.id),...[...data.sales,...data.receivables].filter(r=>carrySales.has(r.id)).flatMap(r=>r.payload.paymentIds||[])]);
-   data.payments=allRecordedPayments.filter(r=>paymentIds.has(r.id));
-   const docIds=new Set([...data.payments,...data.sales,...data.receivables].map(r=>r.payload.documentId).filter(Boolean));
-   data.documents=data.documents.filter(r=>docIds.has(r.id)||[r.payload.saleId,r.payload.receivableId,r.payload.snapshot?.saleId].some(id=>sales.has(id)));
-  }else data.expenses=data.expenses.filter(r=>r.payload.amount===bank.outgoing);
-  return data;
- };
- const bankSeed=cmd.type==='recheckRecordedBank'
-   ?await recordedSeed(cmd.bank||{})
+   const flat=Object.fromEntries(Object.entries(data).map(([k,v])=>[k,v.map(r=>({...r.payload,id:r.id}))]));
+   const scope=A.recordedCarryoverScope(bank,flat);
+   const ids=new Set([...A.suggestions(bank,flat).map(c=>c.id),...scope.flatMap(c=>[c.sale.id,...c.older.map(s=>s.id)])]);
+   const bySale=r=>ids.has(r.id);
+   data.sales=data.sales.filter(bySale);data.receivables=data.receivables.filter(bySale);
+   const links=[...data.sales,...data.receivables].flatMap(r=>r.payload.paymentIds||[]);
+   const payIds=new Set(links);data.payments=data.payments.filter(r=>ids.has(r.payload.saleId)||payIds.has(r.id));
+   const docs=new Set([...data.sales,...data.receivables,...data.payments].map(r=>r.payload.documentId));
+   data.documents=data.documents.filter(r=>docs.has(r.id));
+   data.bankTransactions=data.bankTransactions.filter(r=>r.payload.bankTransactionDate===bank.bankTransactionDate||bank.externalId&&r.payload.externalId===bank.externalId);
+   return data;
+ })()
    :cmd.type==='supplierFromBank'
   ?await readCollections(['suppliers','supplierTransactions','expenses'])
   :cmd.type==='importBank'
@@ -229,7 +220,7 @@ function createService(client,{now=()=>new Date()}={}){
  const calendarSeed=(repairing||(cmd.type==='calendar'&&typeof cmd.existingId!=='string')||['registerCalendarSale','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&formalType(cmd.snapshot?.docType))?await client.listRecords('calendarLinks'):[];
  const saleSeed=(repairing||cmd.type==='registerCalendarSale'||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?await client.listRecords('sales'):[];
  const deletionSeed=cmd.type==='deleteMisregistration'?await readCollections(['documents','sales','receivables','payments','projects','estimates','calendarLinks','bankTransactions','cashLedger']):null;
- const paymentSeed=(repairing||lifecycle||['importBank','recheckRecordedBank','bankMatch','bankMatchInvoiceBatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(allRecordedPayments??bankSeed?.payments??await client.listRecords('payments')):[];
+ const paymentSeed=(repairing||lifecycle||['importBank','confirmBankProposal','bankMatch','bankMatchInvoiceBatch','payment','confirmBank','calendarSaleChange'].includes(cmd.type)||cmd.type==='saveDocument'&&cmd.snapshot?.docType==='receipt')?(allRecordedPayments??bankSeed?.payments??await client.listRecords('payments')):[];
  const cleanup=typeof module==='object'&&module.exports?require('./test-data-cleanup.js'):globalThis.TsukinowaTestCleanup;
  const cleanupPlan=cmd.type==='cleanTestData'?cleanup.plan(await readCollections(cleanup.COLLECTIONS)):null;
  try{return await client.transact(cmd.operationId,cmd,async({read,write:rawWrite,remove,who,archiveAudit,reserveDocumentNumber,reserveUnique})=>{
@@ -778,24 +769,14 @@ function createService(client,{now=()=>new Date()}={}){
   }
   throw error;
  }}
- const paymentOperations=new Map();
+ const pendingPayments=new Map();
  async function executeCommand(cmd){
+  if(cmd.type==='recheckRecordedBank')return Promise.resolve({matched:false,requiresConfirmation:true});
   if(cmd.type!=='payment')return execute(cmd);
-  const key=cmd.operationId,fingerprint=core.canonical(cmd),previous=paymentOperations.get(key);
-  if(previous){if(previous.fingerprint!==fingerprint)return Promise.reject(Error('Operation ID conflict'));return previous.promise;}
-  const promise=execute(cmd).then(async result=>{
-   if(client.getState().role!=='admin'||cmd.method!=='銀行振込'||String(cmd.paymentDate)<A.autoReconcileStart)return result;
-   try{
-    const rows=(await client.listRecords('bankTransactions')).filter(r=>A.live(r.payload)&&
-      !['照合済','除外'].includes(r.payload.status)&&r.payload.incoming===cmd.amount&&r.payload.bankTransactionDate===cmd.paymentDate);
-    for(const row of rows){
-     const operationId=await stable('recheck',cmd.operationId+'|'+row.id);
-     const matched=await execute({type:'recheckRecordedBank',operationId,bank:row.payload,expectedPaymentId:cmd.paymentId});
-     if(matched.matched)return {...result,bankTxnId:matched.bankTxnId};
-    }
-   }catch(error){return {...result,bankReviewPending:true};}
-   return result;
-  }).finally(()=>paymentOperations.delete(key));paymentOperations.set(key,{fingerprint,promise});return promise;
+  const key=cmd.operationId,hash=core.canonical(cmd),old=pendingPayments.get(key);
+  if(old)return old.hash===hash?old.promise:Promise.reject(Error('Operation ID conflict'));
+  const promise=execute(cmd).finally(()=>pendingPayments.delete(key));
+  pendingPayments.set(key,{hash,promise});return promise;
  }
  return {execute:executeCommand,stable,eventId};
 }

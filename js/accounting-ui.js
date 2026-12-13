@@ -15,7 +15,7 @@ root.bizAutoValue=autoValue;
 function guard(fn){return async(...args)=>{try{return await fn(...args);}catch(e){notice(e.message);alert(e.message);}};}
 function flatten(rows){return rows.map(r=>({...r.payload,id:r.id,createdAt:r.createdAt,updatedAt:r.updatedAt,createdBy:r.createdBy,updatedBy:r.updatedBy,revision:r.revision}));}
 function hydrate(rows){data={};for(const n of ['documents','sales','payments',...A.COLLECTIONS])data[n]=flatten(rows[n]||[]);data.sales.push(...flatten(rows.receivables||[]));bizState.expenses=data.expenses.filter(A.live).map(e=>({...e,date:e.expenseDate,method:e.paymentMethod,memo:e.description}));bizState.bank=data.bankTransactions.map(b=>({...b,date:b.bankTransactionDate,desc:b.description,matched:b.status==='照合済'}));renderCash();root.renderSales();renderCategoryRules();renderBankRules();renderDuplicateReview();renderSupplierLedger();root.accountingRenderPendingPayments?.();root.applyCompanyProfile?.();}
-root.TsukinowaAccountingUI={hydrate,role:()=>{supplierCorrection=null;if(el('supplierMonth'))el('supplierMonth').disabled=false;if(el('supplierChoice'))el('supplierChoice').disabled=false;expenseBank=null;expenseEdit=null;expensePreview=null;if(el('expenseImportCommit'))el('expenseImportCommit').disabled=true;},getData:()=>data};
+root.TsukinowaAccountingUI={hydrate,role:()=>{supplierCorrection=null;if(el('supplierMonth'))el('supplierMonth').disabled=false;if(el('supplierChoice'))el('supplierChoice').disabled=false;expenseBank=null;expenseEdit=null;expensePreview=null;if(el('expenseImportCommit'))el('expenseImportCommit').disabled=true;},getData:()=>data,queuedBankIds};
 // The existing 入金登録 dialog is also the entry to the pending-only correction.
 root.accountingRenderPendingPayments=()=>{
  const form=el('paymentRegistrationForm');if(!form)return;
@@ -92,16 +92,14 @@ root.accountingExcludeGoogleCash=guard(async cashId=>{
 
 root.accountingCashAdjustment=guard(()=>{const cashTxnId='adjust_'+uid();if(send({type:'cashAdjustment',cashTxnId,date:value('cashAdjustDate'),direction:value('cashAdjustType'),amount:A.money(value('cashAdjustAmount')),description:value('cashAdjustReason')})){el('cashAdjustAmount').value='';el('cashAdjustReason').value='';}});
 root.importBankCsv=guard(async()=>{if(!enabled())return alert('銀行CSV取込はクラウドにログインしてご利用ください。');if(!isAdmin()||importing)return;const file=el('bankFile').files[0];if(!file)throw Error('CSVを選択してください。');importing=true;try{const bytes=await file.arrayBuffer();let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes);}const records=await A.parseBank(text,value('bankAccountName'),B().getClient().digest);let count=0;for(const bank of records){if(!send({type:'importBank',bank,recordedOnly:true}))throw Error('端末に同期キューを保存できませんでした。元CSVを保持して再試行してください。');count++;}
- for(const bank of A.recordedBankRecheckCandidates(records,data))if(!send({type:'recheckRecordedBank',bank}))throw Error('自動照合を同期キューに保存できませんでした。再取込できます。');
  el('bankImportStatus').textContent=count+'件を確認しました。重複を除いて同期します。';}finally{importing=false;}});
-root.accountingRecheckPending=guard(()=>{
- if(!isAdmin())return;
- const queued=queuedBankIds();
- const rows=bankRows().filter(b=>!queued.has(b.id)&&A.autoRecordedBankTarget(b,data)).slice(0,25);
- if(!rows.length){notice('自動照合できる未処理明細はありません。');return;}
- let count=0;
- for(const bank of rows){if(!send({type:'recheckRecordedBank',bank}))break;count++;}
- notice(count+'件を同期キューに登録しました。同期後に照合結果を確認してください。');
+root.accountingConfirmBankProposal=guard(id=>{
+ if(!isAdmin()||queuedBankIds().has(id))return;
+ const b=data.bankTransactions.find(b=>b.id===id);
+ const p=b&&A.bankReviewPlan(b,data);
+ if(!p?.token)throw Error('照合する帳票を確認してください。');
+ if(!send({type:'confirmBankProposal',bankTxnId:id,expectedRevision:rev('bankTransactions',id),token:p.token}))throw Error('照合を同期キューに保存できませんでした。');
+ root.renderBank();
 });
 root.accountingBankRule=()=>{if(!isAdmin())return;const ruleType=value('bankRuleType'),key=value('bankRuleKey'),target=value('bankRuleValue');if(!key)return alert('対象を入力してください。');if(confirm('ルールを保存します。口座別名は同じ実口座のみ、顧客名は確認した名称のみ登録してください。今後のCSV取込に適用し、過去の会計記録は変更しません。'))send({type:'saveBankRule',ruleType,key,canonical:target,customer:target,enabled:true});};
 // 発行元情報 (印影・郵便番号・所在地・電話): admin-only settings/companyProfile.
@@ -179,7 +177,7 @@ root.accountingExcludeBank=(bankTxnId,excluded)=>{if(!isAdmin())return;const rea
 root.accountingCardSettlement=function(id){if(!isAdmin())return;const expenseIds=[...document.querySelectorAll('[data-card-bank="'+CSS.escape(id)+'"]:checked')].map(e=>e.value),entries=data.expenses.filter(e=>expenseIds.includes(e.id));if(!entries.length)return alert('既存のカード支出を選択してください。');const b=data.bankTransactions.find(b=>b.id===id);if(confirm('カード '+entries[0].bankAccount+' / '+entries.length+'件 / '+money(entries.reduce((n,e)=>n+e.amount,0))+'\n銀行引落 '+money(b.outgoing)+' と照合しますか？'))send({type:'bankMatch',bankTxnId:id,targetType:'cardSettlement',targetId:id,expenseIds,cardAccount:entries[0].bankAccount,expectedRevision:rev('bankTransactions',id)});};
 // 確認済みルールの再評価: only rows that are still 未照合 and have no queued bank command; nothing is written until the admin confirms the preview.
 function queuedBankIds(){return new Set((B().getSync()?.getQueue?.()||[]).map(x=>x.command).flatMap(c=>
- ['expenseFromBank','bankMatch'].includes(c.type)?[c.bankTxnId]:c.type==='recheckRecordedBank'?[c.bank?.id||c.bank?.bankTxnId]:[]));}
+ ['expenseFromBank','bankMatch','confirmBankProposal'].includes(c.type)?[c.bankTxnId]:[]));}
 function bankWork(){const w=A.bankRuleWork(data,bankRows()),q=queuedBankIds();return {income:w.income.filter(x=>!q.has(x.bank.id)),expense:w.expense.filter(x=>!q.has(x.bank.id)),skipped:w.skipped.filter(x=>!q.has(x.bank.id))};}
 function renderBankRuleWork(){
  const host=el('bankRuleWork'),banner=el('ddBankRuleBanner'),off=!enabled()||B().getClient()?.getState().role!=='admin';

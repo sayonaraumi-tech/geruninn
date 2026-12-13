@@ -119,18 +119,20 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     await page.evaluate(()=>bizSwitchPage('expenses'));assert.deepEqual(await page.locator('#ddExpenseMetrics [data-dd-metric]').evaluateAll(xs=>xs.map(x=>x.dataset.ddMetric+'='+x.innerText)),['cash=0','card=24,200','advance=0']);
     assert(await page.evaluate(()=>{const top=e=>e.getBoundingClientRect().top;return top(document.getElementById('ddExpenseList'))>=document.getElementById('ddExpenseMetrics').getBoundingClientRect().bottom&&!document.getElementById('expDate').getClientRects().length;}),'支出一覧 comes right after the KPI cards; the 支出登録 form is not on the page');
     await page.locator('#pageExpenses .biz-title button',{hasText:'CSVインポート'}).click();assert.equal(await page.locator('dialog.dd-park[open] #expenseFile').count(),1,'CSVインポート opens the existing 支出CSV取込 (file input expenseFile) in a dialog');await page.keyboard.press('Escape');
-    // 銀行照合: counts and 月別未照合明細 from the existing bank rows.
-    await page.evaluate(()=>bizSwitchPage('bank'));assert.deepEqual(await page.locator('#ddBankMetrics [data-dd-metric]').allInnerTexts(),['2 件','1 件','1 件']);
-    assert.match(await page.locator('#ddBankMonthly').innerText(),/2026年11月　1 件[\s\S]*ヤマダ サマ/);assert.doesNotMatch(await page.locator('#ddBankMonthly').innerText(),/カード引落/);
-    assert(await page.evaluate(()=>{const a=document.getElementById('ddBankList').getBoundingClientRect(),b=document.getElementById('ddBankMonthly').getBoundingClientRect();return Math.abs(a.top-b.top)<1&&a.right<b.left;}),'銀行取引 | 月別未照合明細 side by side');
-    await page.locator('#ddBankMonthly [data-dd-bank="b1"]').click();await page.keyboard.press('Escape');
+    // One intake list, pending by default; details remain available only when needed.
+    await page.evaluate(()=>bizSwitchPage('bank'));
+    assert.equal(await page.locator('#ddBankMonthly').count(),0);
+    assert.match(await page.locator('#ddBankList').innerText(),/未照合 1[\s\S]*ヤマダ サマ/);
+    assert.doesNotMatch(await page.locator('#ddBankList').innerText(),/カード引落/);
+    await page.locator('#ddBankList [data-dd-bank-work="b1"]').click();
+    assert(await page.locator('#ddPark_bankWork').isVisible());await page.keyboard.press('Escape');
     // 設定: design heading and read-only company info from the 帳票 template.
     await page.evaluate(()=>bizSwitchPage('settings'));assert.deepEqual(await page.getByRole('heading',{level:1}).evaluateAll(xs=>xs.filter(x=>x.getClientRects().length).map(x=>x.innerText)),['設定']);
     const info=await page.locator('#ddCompanyInfo').evaluate(e=>e.innerText+' '+[...e.querySelectorAll('input')].map(i=>i.value).join(' '));for(const v of ['月輪合同会社','T7040003023888','10月1日〜翌年9月30日','読み取り専用'])assert(info.includes(v),v);assert(await page.locator('#ddCompanyInfo input').count()>=7);assert(await page.locator('#ddCompanyInfo input').evaluateAll(xs=>xs.every(x=>x.readOnly)),'company info is not editable');
    }
    assert.equal(await businessStorage(page),before,width+'px leaves business data untouched');
    assert.deepEqual(errors,[]);
-   console.log(`PASS ${width}px: ${mobile?'previous mobile UI and headings, no desktop-design elements':'design shell, sidebar, themes, home analytics with 収支差額 + 参考, recent sales, calendar grid, always-on 帳票 preview, filters, metric cards, bank monthly panel, read-only company info'}, unchanged business data`);
+   console.log(`PASS ${width}px: ${mobile?'previous mobile UI and headings, no desktop-design elements':'design shell, sidebar, themes, home analytics with 収支差額 + 参考, recent sales, calendar grid, always-on 帳票 preview, filters, metric cards, single bank review list, read-only company info'}, unchanged business data`);
    await context.close();
   }
  }finally{await browser.close();server.close();}

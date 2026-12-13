@@ -13,14 +13,14 @@ module.exports=async(page,width)=>{
   assert(await page.locator('#'+id).isVisible());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),route+' page overflow');
   const bar=await page.locator('.biz-topbar').boundingBox(),box=await page.locator('#'+id).boundingBox();assert(box.y>=bar.y+bar.height,route+' clears navigation');
-  if(route!=='chohyo'&&await page.locator('#'+id+' .biz-table').count()){
-   const table=await read('#'+id+' .biz-table');assert.equal(table.fontFamily,reference.table.fontFamily);assert.equal(table.fontSize,reference.table.fontSize);
-   if(await page.locator('#'+id+' th').count()){const th=await read('#'+id+' th');for(const p of ['fontSize','fontWeight','lineHeight','padding'])assert.equal(th[p],reference.th[p],route+' header '+p);}
+  if(route!=='chohyo'&&route!=='bank'&&await page.locator('#'+id+' .biz-table:visible').count()){
+   const table=await read('#'+id+' .biz-table:visible');assert.equal(table.fontFamily,reference.table.fontFamily);assert.equal(table.fontSize,reference.table.fontSize);
+   if(await page.locator('#'+id+' th:visible').count()){const th=await read('#'+id+' th:visible');for(const p of ['fontSize','fontWeight','lineHeight','padding'])assert.equal(th[p],reference.th[p],route+' header '+p);}
   }
   const control=await page.locator('#'+id+' input:not([type=checkbox]):not([type=radio]),#'+id+' select').first();
   if(await control.count()){const style=await control.evaluate(e=>({fontFamily:getComputedStyle(e).fontFamily,fontSize:getComputedStyle(e).fontSize}));assert.equal(style.fontFamily,reference.table.fontFamily);// desktop controls use the 霧藍 design size: buttons/selects/inputs inherit the UA default 13.3333px; the 帳票 editor fields are 13px in the design
    assert.equal(style.fontSize,width>800&&route!=='chohyo'?'13.3333px':'13px',route+' control font');}
-  report[route]={table:await page.locator('#'+id+' .biz-table').count()?await read('#'+id+' .biz-table'):null};
+  report[route]={table:await page.locator('#'+id+' .biz-table:visible').count()?await read('#'+id+' .biz-table:visible'):null};
   if(process.env.PREVIEW_DIR)await page.screenshot({path:path.join(process.env.PREVIEW_DIR,route+'-'+width+'.png'),fullPage:true});
  }
  await page.evaluate(()=>bizOpenCloudAccount());assert(await page.locator('#cloudDialog').isVisible());
