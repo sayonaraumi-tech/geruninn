@@ -23,7 +23,7 @@ const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').t
  const other=await h.login(390);await other.waitForFunction(()=>document.getElementById('sealMid').getAttribute('src'),null,{timeout:30000});
  assert.deepEqual(await view(other),FULL);
  // staff: rules allow reading (only) this document -> staff-made 帳票 carry the seal, contact and bank info too
- const staff=await h.login(390,{role:'staff',delayCompanyProfile:true});await staff.waitForFunction(()=>window.__resumeTestCompanyProfile);
+ const staff=await h.login(390,{role:'staff',delayCompanyProfile:true,companyProfileRead:'hold'});await staff.waitForFunction(()=>window.__resumeTestCompanyProfile);
  await staff.evaluate(()=>{bizSwitchPage('chohyo');setDocType('invoice');document.getElementById('customerName').value='テスト顧客';document.getElementById('invoiceDate').value='2026-11-30';items=[{content:'テスト施工',qty:1,unit:'式',price:8000}];recalc();saveConfirmedHistory();});
  await h.drain(staff);
  await staff.waitForFunction(()=>loadConfirmedHistory().some(d=>d.customerName==='テスト顧客'));
@@ -37,9 +37,17 @@ const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').t
  const pending=inspectPdf();
  await staff.waitForFunction(()=>document.querySelector('.btn-print').disabled);
  assert.equal(await staff.evaluate(()=>window.captured),null);
- await staff.evaluate(()=>{window.__holdTestCompanyProfile=false;window.__resumeTestCompanyProfile();});
+ await staff.waitForFunction(()=>window.__resumeTestCompanyProfileGet);
+ await staff.evaluate(()=>window.__resumeTestCompanyProfileGet());
  assert.equal(await pending,FULL.bank);
  assert.deepEqual(await view(staff),FULL);
+ assert.deepEqual(await staff.evaluate(()=>window.__issuerDocReads),['companies/tsukinowa/settings/companyProfile']);
+ assert.equal(await staff.evaluate(()=>window.__holdTestCompanyProfile),true,'listener did not deliver; single direct read recovered the issuer profile');
+ const refused=await h.login(390,{role:'staff',delayCompanyProfile:true,companyProfileRead:'deny'});
+ const alerts=[];refused.on('dialog',d=>alerts.push(d.message()));
+ await refused.waitForFunction(()=>loadConfirmedHistory().some(d=>d.customerName==='テスト顧客'));
+ await refused.evaluate(async()=>{const n=loadConfirmedHistory().findIndex(d=>d.customerName==='テスト顧客');openSavedDoc(n);window.html2pdf=()=>{throw Error('PDF must not run when company profile read is denied');};await doPrint();});
+ assert.match(alerts.at(-1),/振込先の閲覧権限/);assert.equal(await refused.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().length),0);
  console.log('PASS 390px mobile PDF waits for issuer information; bank lines appear on the same saved invoice, without re-saving');
  // staff still cannot write it (command refused / rules) and cannot list settings
  const denied=await staff.evaluate(async()=>{try{await TsukinowaBusinessUI.getClient().listRecords('settings');return 'listed';}catch(e){return 'denied';}});assert.equal(denied,'denied');
