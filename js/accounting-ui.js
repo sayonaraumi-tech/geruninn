@@ -185,8 +185,35 @@ root.accountingExcludeBank=(bankTxnId,excluded)=>{if(!isAdmin())return;const rea
 root.accountingCardSettlement=function(id){if(!isAdmin())return;const expenseIds=[...document.querySelectorAll('[data-card-bank="'+CSS.escape(id)+'"]:checked')].map(e=>e.value),entries=data.expenses.filter(e=>expenseIds.includes(e.id));if(!entries.length)return alert('既存のカード支出を選択してください。');const b=data.bankTransactions.find(b=>b.id===id);if(confirm('カード '+entries[0].bankAccount+' / '+entries.length+'件 / '+money(entries.reduce((n,e)=>n+e.amount,0))+'\n銀行引落 '+money(b.outgoing)+' と照合しますか？'))send({type:'bankMatch',bankTxnId:id,targetType:'cardSettlement',targetId:id,expenseIds,cardAccount:entries[0].bankAccount,expectedRevision:rev('bankTransactions',id)});};
 // 確認済みルールの再評価: only rows that are still 未照合 and have no queued bank command; nothing is written until the admin confirms the preview.
 function queuedBankIds(){return new Set((B().getSync()?.getQueue?.()||[]).map(x=>x.command).flatMap(c=>
- ['expenseFromBank','bankMatch','confirmBankProposal','confirmCalendarBank'].includes(c.type)?[c.bankTxnId]:[]));}
+ ['expenseFromBank','bankMatch','confirmBankProposal','confirmCalendarBank','confirmRoutineBank'].includes(c.type)?[c.bankTxnId]:[]));}
 function bankWork(){const w=A.bankRuleWork(data,bankRows()),q=queuedBankIds();return {income:w.income.filter(x=>!q.has(x.bank.id)),expense:w.expense.filter(x=>!q.has(x.bank.id)),skipped:w.skipped.filter(x=>!q.has(x.bank.id))};}
+root.accountingRoutinePreview=month=>{
+ if(!isAdmin())return;
+ const q=queuedBankIds(),entries=bankRows().filter(b=>b.bankTransactionDate.startsWith(month)&&!q.has(b.id)).flatMap(b=>{
+  const plan=A.routineBankCandidate(b,data);return plan?[{b,plan}]:[];
+ });
+ el('routineBankDialog')?.remove();
+ const dlg=document.createElement('dialog');dlg.id='routineBankDialog';dlg.setAttribute('aria-label','定型取引');
+ dlg.style.cssText='margin:auto;width:min(660px,calc(100% - 24px));max-height:86vh;overflow:auto;border:0;border-radius:12px;padding:16px';
+ const enabled=A.routineBankEnabled(data.settings),rule=(data.settings||[]).find(r=>r.type==='bankSpecialPolicy'&&r.key===A.BANK_ROUTINE_KEY&&A.live(r));
+ dlg.innerHTML='<h3>定型取引（'+esc(month)+'）</h3><p>アキッパ駐車料金・振込手数料・預金利息。既存候補がある取引は一括処理しません。</p>'+
+ entries.map(({b,plan})=>'<p><label><input type="checkbox" data-routine-row="'+esc(b.id)+'" '+(plan.blocked?'disabled':'checked')+'> '+esc(b.bankTransactionDate)+' ｜ '+money(b.incoming||b.outgoing)+' 円 ｜ '+esc(plan.label+(plan.blocked?'：'+plan.blocked:''))+'</label></p>').join('')+
+ (entries.some(x=>!x.plan.blocked)?'<button class="biz-btn primary" id="routineBankApply">選択分を一括照合</button> ':'')+
+ '<button class="biz-btn" id="routineBankSetting">'+(enabled?'今後の自動処理を停止':'次回取込から自動処理を有効にする')+'</button> <button class="biz-btn" id="routineBankClose">閉じる</button><p role="status" id="routineBankMessage"></p>';
+ document.body.append(dlg);dlg.showModal();
+ el('routineBankClose').onclick=()=>dlg.close();
+ el('routineBankSetting').onclick=()=>{
+  if(confirm(enabled?'次回CSV取込から定型取引の自動処理を停止しますか？':'次回CSV取込から、原本を確認できるアキッパ・銀行手数料・預金利息だけ自動処理しますか？既存の明細は変更しません。')){
+   if(send({type:'saveBankRule',ruleType:'bankSpecialPolicy',key:A.BANK_ROUTINE_KEY,enabled:!enabled,expectedRevision:rule?.revision||0}))dlg.close();
+  }
+ };
+ const apply=el('routineBankApply');
+ if(apply)apply.onclick=()=>{
+  const selected=[...dlg.querySelectorAll('[data-routine-row]:checked')];if(!selected.length){el('routineBankMessage').textContent='処理対象を選択してください。';return;}
+  apply.disabled=true;for(const item of selected){const id=item.dataset.routineRow;send({type:'confirmRoutineBank',bankTxnId:id,expectedRevision:rev('bankTransactions',id)});}
+  dlg.close();root.renderBank();
+ };
+};
 function renderBankRuleWork(){
  const host=el('bankRuleWork');if(!host)return;
  const off=!enabled()||B().getClient()?.getState().role!=='admin';

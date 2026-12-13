@@ -1,6 +1,6 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./accounting.js'):root.TsukinowaAccounting);if(typeof module==='object'&&module.exports)module.exports=api;else root.TsukinowaAccountingDomain=api;})(globalThis,function(A){
 'use strict';
-const TYPES=['reviewBankIncome','settleSupplierInvoice','supplierFromBank','bankCancelDuplicate','bankRestoreDuplicate','saveBankRule','saveExpenseCategoryRule','saveCompanyProfile','saveExpense','deleteExpense','cashAdjustment','saveSupplier','supplierTransaction','deleteSupplierTransaction','importBank','confirmBankProposal','bankMatchInvoiceBatch','bankMatch','expenseFromBank','bankUnmatch','bankExclude','backfillCash','migrateAccounting','accountingMigrationComplete'];
+const TYPES=['reviewBankIncome','settleSupplierInvoice','supplierFromBank','bankCancelDuplicate','bankRestoreDuplicate','saveBankRule','saveExpenseCategoryRule','saveCompanyProfile','saveExpense','deleteExpense','cashAdjustment','saveSupplier','supplierTransaction','deleteSupplierTransaction','importBank','confirmRoutineBank','confirmBankProposal','bankMatchInvoiceBatch','bankMatch','expenseFromBank','bankUnmatch','bankExclude','backfillCash','migrateAccounting','accountingMigrationComplete'];
 
 async function mirrorCash(name,id,p,read,write){
  let eligible=false,type='expense',category='',description='',date='',linkedPaymentId='',linkedExpenseId='',linkedSupplierTransactionId='';
@@ -29,7 +29,7 @@ async function handle(cmd,context,autoCreatedId='',openingDocumentId=''){
   const payload={type:cmd.ruleType,key,enabled:cmd.enabled!==false,reviewedBy:who.uid,deletedAt:cmd.deleted?now():null};
   if(cmd.ruleType==='bankAccountAlias'){payload.canonical=A.classificationKey(required(cmd.canonical,'同一口座の固定名'));if(payload.canonical===key)throw Error('別名と固定名を分けてください。');const target=await read('settings',await stable('bank_rule','bankAccountAlias|'+payload.canonical));if(payload.enabled&&target&&target.payload.enabled!==false)throw Error('固定名に別名は使えません。実口座の固定名を指定してください。');}
   if(cmd.ruleType==='bankPartyAlias')payload.customerKey=A.classificationKey(required(cmd.customer,'顧客名'));
-  if(cmd.ruleType==='bankSpecialPolicy'){if(!['受取利息','支払手数料'].includes(key))throw Error('科目を確認してください。');payload.taxTreatment='要確認';}
+  if(cmd.ruleType==='bankSpecialPolicy'){if(!['受取利息','支払手数料',A.BANK_ROUTINE_KEY].includes(key))throw Error('科目を確認してください。');payload.taxTreatment='要確認';}
   await write('settings',id,payload,'adjustment',cmd.expectedRevision??old?.revision??0);return {ruleId:id};
  }
  if(cmd.type==='saveCompanyProfile'){
@@ -173,6 +173,21 @@ async function handle(cmd,context,autoCreatedId='',openingDocumentId=''){
    allocations:[{paymentId:target.paymentId,expectedRevision:p.revision},{paymentId:carryId,expectedRevision:prior.revision}]},
    context,createdId,carry.opening?target.documentId:'');
  }
+ async function postRoutineBank(b,revision,data){
+  const r=A.routineBankCandidate(b,data);
+  if(!r||r.blocked)return null;
+  if(b.incoming)return handle({type:'reviewBankIncome',bankTxnId:b.bankTxnId,expectedRevision:revision,interest:true,note:'銀行明細の定型取引：'+r.label},context);
+  return handle({type:'expenseFromBank',bankTxnId:b.bankTxnId,expectedRevision:revision,expense:{
+   expenseDate:b.bankTransactionDate,amount:b.outgoing,category:r.category,vendor:r.vendor,
+   description:b.description,paymentMethod:r.method,bankAccount:b.bankAccount}}, {...context,expenseSeed:data.expenses||[]});
+ }
+ if(cmd.type==='confirmRoutineBank'){
+  const row=await read('bankTransactions',cmd.bankTxnId);
+  if(!row||row.revision!==cmd.expectedRevision)throw Error('銀行明細が変更されました。再確認してください。');
+  const result=await postRoutineBank(row.payload,row.revision,await exportRecordedBankData(context));
+  if(!result)throw Error('定型取引として処理できません。既存記録を確認してください。');
+  return result;
+ }
  if(cmd.type==='importBank'){
 
   let b={...cmd.bank};const data={};
@@ -185,6 +200,12 @@ async function handle(cmd,context,autoCreatedId='',openingDocumentId=''){
   const old=await read('bankTransactions',b.bankTxnId);if(old){const p=old.payload;if(p.incoming!==b.incoming||p.outgoing!==b.outgoing||p.bankTransactionDate!==b.bankTransactionDate)throw Error('同一銀行取引IDの金額・日付が既存データと異なります。');return {bankTxnId:b.bankTxnId,unchanged:true};}
   if((b.incoming>0)===(b.outgoing>0))throw Error('銀行の入出金区分が不正です。');A.money(b.incoming||b.outgoing);A.date(b.bankTransactionDate);
   await write('bankTransactions',b.bankTxnId,{...b,status:'未照合',deletedAt:null},'bank csv import',0);
+  if(cmd.recordedOnly===true&&A.routineBankEnabled(rules)&&A.routineBankClass(b)){
+   const matched=await postRoutineBank({...b,id:b.bankTxnId,status:'未照合',deletedAt:null},1,data);
+   return {bankTxnId:b.bankTxnId,routineMatched:!!matched};
+  }
+
+
   const category=A.bankSpecial(b),policies=rules.filter(r=>r.type==='bankSpecialPolicy'&&r.key===category&&A.live(r)&&r.enabled!==false);
   if(b.outgoing&&category&&policies.length===1&&identity){
    if(!(data.expenses||[]).some(e=>A.live(e)&&e.amount===b.outgoing&&e.expenseDate===b.bankTransactionDate)){

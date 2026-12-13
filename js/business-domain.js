@@ -228,7 +228,7 @@ function createService(client,{now=()=>new Date()}={}){
  // expenses only for a 支払手数料 row that has a reviewed bankSpecialPolicy. The result of the import is unchanged.
  const importBankSeed=async bank=>{
   const base=await readCollections(['settings','bankTransactions']),rules=(base.settings||[]).map(r=>({...r.payload,id:r.id})),special=A.bankSpecial(bank||{});
-  const policy=bank?.outgoing>0&&special&&rules.some(r=>r.type==='bankSpecialPolicy'&&r.key===special&&A.live(r)&&r.enabled!==false);
+  const policy=bank?.outgoing>0&&(special&&rules.some(r=>r.type==='bankSpecialPolicy'&&r.key===special&&A.live(r)&&r.enabled!==false)||A.routineBankClass(bank)&&A.routineBankEnabled(rules));
   return {...base,sales:[],receivables:[],payments:[],documents:[],expenses:[],...(policy?await readCollections(['expenses']):{})};
  };
  let allRecordedPayments;
@@ -249,6 +249,8 @@ function createService(client,{now=()=>new Date()}={}){
    data.bankTransactions=data.bankTransactions.filter(r=>r.payload.bankTransactionDate===bank.bankTransactionDate||bank.externalId&&r.payload.externalId===bank.externalId);
    return data;
  })()
+   :cmd.type==='confirmRoutineBank'
+   ?await readCollections(['settings','bankTransactions','expenses'])
    :cmd.type==='supplierFromBank'
   ?await readCollections(['suppliers','supplierTransactions','expenses'])
   :cmd.type==='importBank'
