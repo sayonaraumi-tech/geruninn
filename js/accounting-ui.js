@@ -459,11 +459,17 @@ document.addEventListener('DOMContentLoaded',()=>{
    const sale=registerView.sales[Number(detail.dataset.saleDetail)];if(!sale)return;
    const source=registerData(),ps=A.unique(source.payments||[]).filter(p=>A.live(p)&&p.saleId===sale.id);
    const receipt=(source.documents||[]).find(d=>A.live(d)&&(d.id===sale.documentId||d.documentId===sale.documentId)&&d.docType==='receipt'&&d.saleId===sale.id&&d.snapshot?.paymentMethod==='現金');
+   const duplicate=B().duplicateReceiptAction(sale.documentId);
    const review=(sale.accountingReviewRequired||sale.reviewRequired)?'<p role="alert">確認理由：'+esc(sale.reviewReason||'売上と正式帳票・入金の関連を再確認してください。')+'</p>':'';
    const repairable=receipt&&sale.sourceType==='receipt-cash'&&sale.status==='要確認'&&B().getClient()?.getState().role==='admin';
-   el('salesDetails').innerHTML='<h3>'+esc(sale.customer)+' / '+esc(sale.salesDate)+'</h3><p>'+esc(sale.content)+'</p>'+agingSummary(sale)+'<p class="sale-ids">売上ID：'+esc(sale.id)+' / 帳票ID：'+esc(sale.documentId||'未連携')+'</p>'+review+table(['入金日','入金額','確認状態'],ps.map(p=>'<tr>'+[p.paymentDate||p.date||'',money(p.amount),p.confirmation||''].map(cell).join('')+'</tr>').join(''))+(repairable?'<button class="biz-btn" id="reviewCashReceipt">現金領収書の整合性を再検証</button><p>正式帳票・入金・現金台帳と日程のIDを検証します。不一致なら変更せず要確認のままです。</p>':'')+'<button class="biz-btn" id="closeSalesDetails">閉じる</button>';
+   el('salesDetails').innerHTML='<h3>'+esc(sale.customer)+' / '+esc(sale.salesDate)+'</h3><p>'+esc(sale.content)+'</p>'+agingSummary(sale)+'<p class="sale-ids">売上ID：'+esc(sale.id)+' / 帳票ID：'+esc(sale.documentId||'未連携')+'</p>'+review+table(['入金日','入金額','確認状態'],ps.map(p=>'<tr>'+[p.paymentDate||p.date||'',money(p.amount),p.confirmation||''].map(cell).join('')+'</tr>').join(''))+(repairable?'<button class="biz-btn" id="reviewCashReceipt">現金領収書の整合性を再検証</button><p>正式帳票・入金・現金台帳と日程のIDを検証します。不一致なら変更せず要確認のままです。</p>':'')+(duplicate?'<div class="biz-section"><p class="biz-muted">対象領収書：No.'+esc(duplicate.documentNo)+'</p><button type="button" class="biz-btn" id="cancelSalesDuplicate">重複を削除</button></div>':'')+'<button class="biz-btn" id="closeSalesDetails">閉じる</button>';
    el('salesDetails').hidden=false;
    el('closeSalesDetails').onclick=()=>el('salesDetails').hidden=true;
+   if(duplicate)el('cancelSalesDuplicate').onclick=async e=>{
+    const button=e.currentTarget;button.disabled=true;
+    try{if(await duplicate.run()){const panel=el('salesDetails');if(panel.contains(button)){panel.closest('dialog[open]')?.close();panel.hidden=true;}}}
+    finally{button.disabled=false;}
+   };
    if(repairable)el('reviewCashReceipt').onclick=guard(async()=>{if(!isAdmin())return;el('reviewCashReceipt').disabled=true;try{await send({type:'repairReceipt',documentId:receipt.id||receipt.documentId,operationId:uid()});notice('領収書の整合性再検証を受け付けました。同期結果を確認してください。');}catch(e){el('reviewCashReceipt').disabled=false;throw e;}});
   }
  });
