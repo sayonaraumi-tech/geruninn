@@ -133,3 +133,69 @@ test('pre-October bank evidence, untrusted payer and weak evidence stay untouche
  }
  assert.ok(h.list('bankTransactions').every(b=>b.status==='未照合'));
 });
+
+const carryDate='2026-11-28';
+async function setupCarry(h,{old=true,second=false,oldPending=false,oldBooked=false}={}){
+ const name='架空原状回復会社';
+ const source=async(id)=>h.exec({type:'saveDocument',expectedRevision:0,snapshot:{...invoice,
+  docType:'onoda',documentId:id,customerName:name,paymentMethod:'銀行振込',invoiceDate:id==='test_carry_other'?'2026-07-29':'2026-07-31',salesDate:id==='test_carry_other'?'2026-07-29':'2026-07-31',
+  items:[{content:'旧施工',qty:1,price:59200,taxable:false}]}});
+ let july;
+ if(old){
+  july=await source('test_carry_july');
+  await register(h,july.saleId,'test_july_part','2026-10-08',50000);
+  if(oldPending||oldBooked)await h.exec({type:'payment',saleId:july.saleId,amount:9200,paymentDate:oldPending?'2026-10-02':carryDate,method:'銀行振込',paymentId:'older_pending'});
+ }
+ if(second){
+  const duplicate=await source('test_carry_other');
+  await register(h,duplicate.saleId,'test_other_part','2026-10-08',50000);
+ }
+ const current=await h.exec({type:'saveDocument',expectedRevision:0,snapshot:{...invoice,
+  docType:'onoda',documentId:'test_carry_current',customerName:name,paymentMethod:'銀行振込',invoiceDate:'2026-10-31',salesDate:'2026-10-31',
+  carryoverMonth:'7月分',carryoverAmount:9200,items:[{content:'今回施工',qty:1,price:810000,taxable:false}]}});
+ await register(h,current.saleId,'test_current_booked',carryDate,810000);
+ const row=evidence('carry_wire',carryDate,819200,name);
+ await importEvidence(h,row);
+ return {row,current,july};
+}
+test('one bank line clears the verified July carry without adding sales, restores balance on unlink, and can rematch',async()=>{
+ const h=await harness(),{row,current,july}=await setupCarry(h);
+ const written=await checkRecorded(h,row);
+ assert.equal(written.matched,true);
+ const invoices=h.list('documents');
+ const untouched=h.list('sales').map(s=>[s.id,s.amount]);
+ assert.equal(invoices.length,2);
+ assert.deepEqual(untouched.map(x=>x[1]).sort((a,b)=>a-b),[59200,810000]);
+ assert.equal(h.list('bankTransactions')[0].matchType,'invoiceBatch');
+ assert.deepEqual(h.list('bankTransactions')[0].invoiceAllocations.map(a=>a.amount),[810000,9200]);
+ assert.equal(h.list('payments').find(p=>p.amount===9200).saleId,july.saleId);
+ assert.equal(h.list('payments').find(p=>p.amount===810000).saleId,current.saleId);
+ assert.equal(h.list('payments').find(p=>p.amount===9200).confirmation,'bank-confirmed');
+ assert.equal((await checkRecorded(h,row)).matched,false);
+ assert.equal(live(h.list('payments')).length,3);assert.equal(h.list('cashLedger').length,0);
+ await h.exec({type:'bankUnmatch',bankTxnId:written.bankTxnId,expectedRevision:2,reason:'テスト検証'});
+ assert.equal(live(h.list('payments')).length,2);
+ assert.equal((await checkRecorded(h,row)).matched,true);
+ assert.equal(live(h.list('payments')).length,3);
+ assert.deepEqual(h.list('sales').map(s=>[s.id,s.amount]),untouched);
+});
+test('existing same-day July receipt is reused rather than created',async()=>{
+ const h=await harness(),{row}=await setupCarry(h,{oldBooked:true});
+ assert.equal((await checkRecorded(h,row)).matched,true);
+ assert.equal(h.list('payments').filter(p=>p.amount===9200).length,1);
+ assert.equal(h.list('payments').find(p=>p.id==='older_pending').confirmation,'bank-confirmed');
+});
+for(const [name,scenario] of [['missing original',{old:false}],['two plausible original rows',{second:true}],['earlier unresolved pending amount',{oldPending:true}]])test('carryover remains untouched with '+name,async()=>{
+ const h=await harness(),{row}=await setupCarry(h,scenario), before=h.list('payments');
+ assert.equal((await checkRecorded(h,row)).matched,false);
+ assert.deepEqual(h.list('payments'),before);
+ assert.equal(h.list('bankTransactions')[0].status,'未照合');
+});
+test('exact legal-form abbreviation matches; a different legal form does not',async()=>{
+ const h=await harness(),r=await h.exec({type:'saveDocument',snapshot:{...invoice,customerName:'合同会社ABC'},expectedRevision:0});
+ await register(h,r.saleId,'abc_pay','2026-11-20');
+ const wrong=evidence('wrong_form','2026-11-20',55000,'振込 ユ） ＡＢＣ'),right=evidence('exact_form','2026-11-20',55000,'振込 ド） ＡＢＣ');
+ await importEvidence(h,wrong);assert.equal((await checkRecorded(h,wrong)).matched,false);
+ await importEvidence(h,right);assert.equal((await checkRecorded(h,right)).matched,true);
+ assert.equal(h.list('payments').length,1);
+});
