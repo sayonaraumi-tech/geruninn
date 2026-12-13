@@ -237,19 +237,39 @@ const documentLabels={active:'有効',void:'無効',cancelled:'取消',duplicate
 function duplicateReceiptCandidates(record){
  return (rows.documents||[]).filter(r=>root.TsukinowaBusiness.duplicateBankReceiptPair(record?.payload,r.payload));
 }
+function duplicateReceiptAction(documentId){
+ if(!enabled||!sync||client?.getState().phase!=='ready'||client.getState().role!=='admin')return null;
+ const record=(rows.documents||[]).find(r=>r.id===documentId);
+ if(!record||!record.payload.paymentId)return null;
+ const wrong=(rows.payments||[]).find(r=>r.id===record.payload.paymentId)?.payload;
+ if(!wrong||wrong.deletedAt||wrong.bankTxnId||wrong.bankId||wrong.bankTransactionDate||wrong.platformSettlementBankId)return null;
+ const candidates=duplicateReceiptCandidates(record);
+ if(!candidates.length)return null;
+ return {documentNo:record.payload.snapshot.invoiceNo,run:()=>deleteDuplicateBankReceipt(record,candidates)};
+}
 async function deleteDuplicateBankReceipt(record,candidates){
- if(!ready()||client.getState().role!=='admin')return;
+ if(!ready()||client.getState().role!=='admin')return false;
  const pays=new Map((rows.payments||[]).map(r=>[r.id,r.payload]));
  const wrong=pays.get(record.payload.paymentId);
- const keep=candidates.filter(r=>{const p=pays.get(r.payload.paymentId);return p&&!p.deletedAt&&p.bankTxnId&&p.confirmation==='bank-confirmed';});
- if(!wrong||wrong.bankTxnId||wrong.bankId||keep.length!==1)return alert('残す領収書を先に銀行明細と照合してください。照合済みの入金や原帳票は削除しません。');
- const saved=keep[0],one=record.payload.snapshot.invoiceNo,two=saved.payload.snapshot.invoiceNo;
- if(!navigator.onLine||sync.getQueue().length)return alert('オンラインで、ほかの操作の同期が完了してから実行してください。');
- if(!confirm('No.'+one+' を削除しますか？\n重複した売上・入金・自動作成された日程も取消します。\nNo.'+two+' と銀行入金は残ります。'))return;
+ const linked=candidates.filter(r=>{const p=pays.get(r.payload.paymentId);return p&&!p.deletedAt&&p.bankTxnId&&p.confirmation==='bank-confirmed';});
+ let saved=linked.length===1?linked[0]:null,bank=null;
+ if(!linked.length&&candidates.length===1){
+  const q=pays.get(candidates[0].payload.paymentId),A=root.TsukinowaAccounting;
+  if(q&&!q.deletedAt&&!q.bankTxnId&&!q.bankId&&!q.bankTransactionDate&&!q.platformSettlementBankId&&q.confirmation==='bank-confirmed'){
+   const matches=(rows.bankTransactions||[]).filter(r=>root.TsukinowaBusiness.isOpenDuplicateReceiptBank(r.payload,q,A));
+   if(matches.length===1){saved=candidates[0];bank=matches[0];}
+  }
+ }
+ if(!wrong||wrong.bankTxnId||wrong.bankId||!saved){alert('残す領収書の銀行明細を1件に絞れません。銀行CSVを取り込むか、銀行照合で原本を確認してください。データは変更していません。');return false;}
+ const one=record.payload.snapshot.invoiceNo,two=saved.payload.snapshot.invoiceNo;
+ if(!navigator.onLine||sync.getQueue().length){alert('オンラインで、ほかの操作の同期が完了してから実行してください。');return false;}
+ const proof=bank?'銀行明細 '+bank.payload.bankTransactionDate+' ／ '+bank.payload.description+' ／ '+bizMoney(bank.payload.incoming)+' を No.'+two+' に照合します。':'No.'+two+' と照合済みの銀行明細はそのまま残します。';
+ if(!confirm('No.'+one+' を削除しますか？\n重複した売上・入金・自動作成された日程も取消します。\n'+proof))return false;
  try{
-  await sync.service.execute({type:'cancelDuplicateBankReceipt',operationId:uuid(),documentId:record.id,expectedRevision:record.revision,keeperId:saved.id,keeperRevision:saved.revision});
-  alert('重複領収書を削除しました。残す領収書と銀行明細は変更していません。');
- }catch(e){alert('削除できません：'+e.message);}
+  await sync.service.execute({type:'cancelDuplicateBankReceipt',operationId:uuid(),documentId:record.id,expectedRevision:record.revision,keeperId:saved.id,keeperRevision:saved.revision,...(bank?{bankTxnId:bank.id,bankRevision:bank.revision}:{})});
+  alert(bank?'重複領収書を削除し、残す領収書を銀行明細と照合しました。':'重複領収書を削除しました。残す領収書と銀行明細は変更していません。');
+   return true;
+ }catch(e){alert('削除できません：'+e.message);return false;}
 }
 function manageDocument(index,action){
  if(!enabled||!ready()||client.getState().role!=='admin')return alert('帳票管理は管理者のみ実行できます。');
@@ -319,9 +339,7 @@ function renderDocuments(boxId,kind){
   if(h.documentStatus!=='active'&&client?.getState().role==='admin'&&root.TsukinowaBusiness.canDeleteMisregistration(rows.documents.find(r=>r.id===h.documentId)?.payload||{}))add('誤登録を削除',()=>deleteMisregistration(h));
   if(client?.getState().role==='admin'&&['void','duplicate','revised','cancelled'].includes(h.documentStatus))add('履歴から削除',()=>archiveDocument(h));
   if(!kind&&h.docType==='receipt'&&h.documentStatus==='active'&&client?.getState().role==='admin'){
-   const record=rows.documents.find(r=>r.id===h.documentId),candidates=duplicateReceiptCandidates(record);
-   const pay=(rows.payments||[]).find(r=>r.id===record?.payload.paymentId)?.payload;
-   if(candidates.length&&!pay?.bankTxnId&&!pay?.bankId)add('重複を削除',()=>deleteDuplicateBankReceipt(record,candidates));
+   const duplicate=duplicateReceiptAction(h.documentId);if(duplicate)add('重複を削除',duplicate.run);
   }
   if(client?.getState().role==='admin'&&h.documentStatus==='active'){if(h.sourceType!=='historicalPdfImport')add('訂正版を作成',()=>manageDocument(i,'revision'));add('無効にする',()=>manageDocument(i,'void'));add('重複として無効',()=>manageDocument(i,'duplicate'));}
   let summary='',amount=null;
@@ -445,7 +463,7 @@ root.TsukinowaBusinessUI={companyProfile:()=>companyProfileRow,companyProfileSta
   const documents=new Map((rows.documents||[]).map(r=>[r.id,r.payload.status||'active']));
   for(const {id,payload} of rows.estimates||[])documents.set('estimate:'+id,documents.get(payload.documentId||payload.historyId)||payload.documentStatus);
   return documents;
- },getSync:()=>sync,getClient:()=>client,enqueue:command,isEnabled:()=>enabled
+ },duplicateReceiptAction,getSync:()=>sync,getClient:()=>client,enqueue:command,isEnabled:()=>enabled
 };
 document.addEventListener('DOMContentLoaded',()=>{
  el('pageChohyo').addEventListener('input',()=>{pendingInvoice=null;});
