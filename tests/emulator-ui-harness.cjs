@@ -9,6 +9,14 @@ const driver=`window.createTsukinowaFirebaseDriver=async()=>{
  return {initialize:async()=>{},observeAuth:next=>{cb=next;next(null);return()=>{}},claims:async u=>u.claims,
  signIn:async email=>{const role=email.startsWith('admin')?'admin':'staff';db=f.getFirestore(a.initializeApp({projectId:'demo-tsukinowa'},crypto.randomUUID()));f.connectFirestoreEmulator(db,'127.0.0.1',8080,{mockUserToken:{sub:'ui-'+role,role,companyId:'tsukinowa'}});await cb({uid:'ui-'+role,email,claims:{role,companyId:'tsukinowa'}})},signOut:async()=>cb(null),
  listen:(p,m,next,error)=>f.onSnapshot(m?f.collection(db,p):f.doc(db,p),{includeMetadataChanges:true},s=>{const go=()=>next(m?s.docs.map(d=>({id:d.id,...d.data()})):s.exists()?{id:s.id,...s.data()}:null,{fromCache:s.metadata.fromCache});if(window.__holdTestCompanyProfile&&p.endsWith('/companyProfile'))window.__resumeTestCompanyProfile=go;else go();},error),
+ getRecord:async p=>{
+  if(p.endsWith('/companyProfile')){
+   (window.__issuerDocReads??=[]).push(p);
+   if(window.__testCompanyProfileRead==='deny')throw Object.assign(Error('issuer read refused'),{code:'permission-denied'});
+   if(window.__testCompanyProfileRead==='hold')await new Promise(resolve=>{window.__resumeTestCompanyProfileGet=resolve;});
+  }
+  const snap=await f.getDocFromServer(f.doc(db,p));return snap.exists()?{id:snap.id,...snap.data()}:null;
+ },
  list:async p=>{const r=(await f.getDocsFromServer(f.collection(db,p))).docs.map(d=>({id:d.id,...d.data()}));window.__listCalls=(window.__listCalls||0)+1;window.__reads=(window.__reads||0)+r.length;return r;},
  transaction:fn=>f.runTransaction(db,async tx=>{window.__txCount=(window.__txCount||0)+1;if(window.__quota)throw Object.assign(Error('Quota exceeded.'),{code:'resource-exhausted'});return fn({get:async p=>{window.__reads=(window.__reads||0)+1;const s=await tx.get(f.doc(db,p));return s.exists()?s.data():null},set:(p,v)=>{window.__writes=(window.__writes||0)+1;tx.set(f.doc(db,p),v)}})}),timestamp:f.serverTimestamp,
  digest:async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')};};`;
@@ -21,10 +29,10 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
 async function start(){
  const env=await initializeTestEnvironment({projectId:'demo-tsukinowa',firestore:{rules:fs.readFileSync(path.join(root,'firestore.rules'),'utf8')}});await env.clearFirestore();await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base=`http://127.0.0.1:${server.address().port}`,browser=await chromium.launch({headless:true}),errors=[];
- async function login(width,{role='admin',delayCompanyProfile=false,now='2026-11-30T21:00:00+09:00'}={}){
+ async function login(width,{role='admin',delayCompanyProfile=false,companyProfileRead='',now='2026-11-30T21:00:00+09:00'}={}){
   const ctx=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'}),page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.type()==='prompt'?d.accept('test'):d.accept());await page.route('https://**/*',r=>r.fulfill({body:''}));await page.clock.setFixedTime(new Date(now));
-  if(delayCompanyProfile)await page.addInitScript(()=>{window.__holdTestCompanyProfile=true;});await page.goto(base);await page.waitForFunction(()=>document.getElementById('cloudStatus').textContent==='未ログイン');await page.locator('#bizCloudAccountButton').click();await page.locator('#cloudEmail').fill(role+'@example.com');await page.locator('#cloudPassword').fill('password');await page.locator('#cloudLogin').click();
+  if(delayCompanyProfile||companyProfileRead)await page.addInitScript(({delayCompanyProfile,companyProfileRead})=>{window.__holdTestCompanyProfile=delayCompanyProfile;window.__testCompanyProfileRead=companyProfileRead;},{delayCompanyProfile,companyProfileRead});await page.goto(base);await page.waitForFunction(()=>document.getElementById('cloudStatus').textContent==='未ログイン');await page.locator('#bizCloudAccountButton').click();await page.locator('#cloudEmail').fill(role+'@example.com');await page.locator('#cloudPassword').fill('password');await page.locator('#cloudLogin').click();
   await page.waitForFunction(()=>document.getElementById('coreSyncStatus').textContent==='クラウド同期済');await page.getByRole('button',{name:'閉じる',exact:true}).click();return page;
  }
  const records=(page,name)=>page.evaluate(async n=>(await TsukinowaBusinessUI.getClient().listRecords(n)).map(r=>({id:r.id,...r.payload})),name);

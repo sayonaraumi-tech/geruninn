@@ -1839,7 +1839,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
   <div class="editor-card">
     <button id="onodaRegenerate" class="biz-btn" type="button" hidden onclick="importOnodaFromCalendar({month:document.getElementById('invoiceDate').value.slice(0,7)||currentMonthKey()})">最新日程で月次再生成</button>
     <button class="btn-preview" onclick="togglePreview()">👁 预览</button>
-    <div class="biz-alert" id="companyProfileWarning" data-company-profile-missing hidden role="status">⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。<a href="#" onclick="bizSwitchPage('settings');return false;">設定で登録</a></div>
+    <div class="biz-alert" id="companyProfileWarning" data-company-profile-missing hidden role="status"><span id="companyProfileWarningText">⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。</span> <a href="#" onclick="bizSwitchPage('settings');return false;">設定で登録</a></div>
     <button class="btn-print" onclick="doPrint()">📄 PDFをダウンロード（保存）</button>
     <div id="estimateConvertWrap" style="display:none; margin-top:10px;">
       <button class="btn-download" type="button" onclick="requestEstimateInvoice()">見積書を請求書に変換</button>
@@ -2083,6 +2083,16 @@ function applyCompanyProfile() {
     else { img.removeAttribute('src'); img.style.visibility = 'hidden'; }
   }
   for (const el of document.querySelectorAll('[data-company-profile-missing]')) el.hidden = ok;
+  const staff=companyProfileCloud()&&window.TsukinowaBusinessUI?.getClient?.()?.getState().role==='staff';
+  const state=staff?window.TsukinowaBusinessUI?.companyProfileState?.():null;
+  set('companyProfileWarningText', state&&!state.loaded
+    ? state.readIssue==='permission-denied'?'このアカウントでは会社の振込先を読み込めません。管理者に確認してください。'
+      :state.readIssue?'会社の振込先を取得できませんでした。通信を確認してください。':'会社の振込先を読み込み中です。'
+    : staff?'発行元情報に未登録の項目があります。管理者に確認してください。'
+      :'⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。');
+  const profileSettings=document.querySelector('#companyProfileWarning a');
+  if(profileSettings)profileSettings.hidden=staff;
+
   const un = companyProfileUnsynced();
   for (const el of document.querySelectorAll('[data-company-profile-unsynced]')) el.hidden = !un;
   set('companyProfileUnsyncedDetail', !un ? '' : un.blocked || un.held
@@ -4511,6 +4521,7 @@ function setupBank(){
  list.addEventListener('change',e=>{if(e.target.id==='ddBankMonth'){bankUi.month=e.target.value;renderBankList();}});
  list.addEventListener('click',e=>{
   const tab=e.target.closest('[data-bank-tab]');if(tab){bankUi.filter=tab.dataset.bankTab;renderBankList();return;}
+  const routine=e.target.closest('[data-bank-routine]');if(routine){window.accountingRoutinePreview(routine.dataset.bankRoutine);return;}
   if(e.target.closest('#ddBankManageOpen')){manage.open();return;}
   if(e.target.closest('#ddBankWorkOpen')){ACT['bank-work']();return;}
   const cal=e.target.closest('[data-bank-calendar]');
@@ -4523,7 +4534,7 @@ function renderBankList(){
  const box=$('ddBankList'),ui=window.TsukinowaAccountingUI,A=window.TsukinowaAccounting;if(!box||!ui||!A)return;
  tagBankSections();
  const data=ui.getData(),admin=window.TsukinowaBusinessUI?.getClient?.()?.getState().role==='admin',queued=ui.queuedBankIds();
- const blocked=new Map((window.TsukinowaBusinessUI?.getSync?.()?.getQueue?.()||[]).filter(q=>q.blocked&&['confirmBankProposal','confirmCalendarBank'].includes(q.command.type)).map(q=>[q.command.bankTxnId,q.error||'再確認が必要です']));
+ const blocked=new Map((window.TsukinowaBusinessUI?.getSync?.()?.getQueue?.()||[]).filter(q=>q.blocked&&['confirmBankProposal','confirmCalendarBank','confirmRoutineBank'].includes(q.command.type)).map(q=>[q.command.bankTxnId,q.error||'再確認が必要です']));
  const rows=A.bankDisplayRows(data.bankTransactions?.length?data.bankTransactions:(bizState.bank||[]).map(b=>({...b,bankTransactionDate:b.bankTransactionDate||b.date,description:b.description||b.desc})),data.settings).filter(b=>b.bankTransactionDate>=A.autoReconcileStart);
  const months=[...new Set(rows.map(b=>b.bankTransactionDate.slice(0,7)))].sort().reverse();
  const current=bankUi.month||months[0]||todayISO().slice(0,7);
@@ -4541,12 +4552,13 @@ function renderBankList(){
   const doc=p?.token?p:linked?{docType:linked.docType,invoiceNo:linked.invoiceNo||linked.snapshot?.invoiceNo,amount:linked.amount}:null;
   const breakdown=p?.carryover?'今回 '+money(p.amount)+' ＋ '+esc((p.month||p.carryover.month||'').replace(/^(\d{4})-0?(\d+)$/,'$1年$2月分'))+'繰越 '+money(p.carryover.amount):doc?money(doc.amount):'';
   const cs=calendar.get(b.id)||[],c=cs[0];
+  const routine=!done&&A.routineBankCandidate(b,data);
   const caption=t=>esc(t.date+' ｜ '+t.customer+' ｜ '+t.content+(t.payerReview?' · 名義要確認':''));
   const dayInfo=cs.length>1?'<strong>日程候補 '+cs.length+'件</strong><select aria-label="施工日程を選択" data-calendar-picker><option value="">日程を選択</option>'+cs.map(t=>'<option value="'+esc(t.id)+'">'+caption(t)+'</option>').join('')+'</select>':c?'<strong>日程候補</strong><small>'+caption(c)+'</small>':'';
   const act=done?detail(b.id):blocked.has(b.id)?'<span>再確認</span>':queued.has(b.id)?'<span>同期中</span>':p?.token&&admin?'<button type="button" class="biz-btn primary" data-bank-confirm="'+esc(b.id)+'">照合確定</button>':c&&admin?'<button type="button" class="biz-btn primary" data-bank-calendar="'+esc(b.id)+'" data-calendar-id="'+esc(cs.length===1?c.id:'')+'">照合確定</button>'+detail(b.id):detail(b.id);
-  return '<div class="bank-review-row" data-bank-review="'+esc(b.id)+'"><div><time>'+esc(b.bankTransactionDate)+'</time><strong>'+esc(p?.customer||b.description)+'</strong>'+(p?.payerReview?'<small>'+esc(b.description)+' · 名義要確認</small>':'')+'</div><div class="bank-review-money">'+'<span class="'+(incoming?'dd-amt-in':'dd-amt-out')+'">'+(incoming?'＋':'−')+money(incoming||b.outgoing)+'</span>'+'</div><div class="bank-review-doc">'+(doc?'<strong>'+(doc.docType==='receipt'?'領収書 ':'請求書 ')+esc(doc.invoiceNo)+'</strong><small>'+breakdown+'</small>'+(blocked.has(b.id)?'<small role="alert">'+esc(blocked.get(b.id))+'</small>':''):dayInfo||'<span>'+esc(done?b.status:p.reason)+'</span>')+'</div><div class="bank-review-delta">'+(p?.token?money(incoming-p.total):c?money(0):'—')+'</div><div>'+act+'</div></div>';
+  return '<div class="bank-review-row" data-bank-review="'+esc(b.id)+'"><div><time>'+esc(b.bankTransactionDate)+'</time><strong>'+esc(p?.customer||b.description)+'</strong>'+(p?.payerReview?'<small>'+esc(b.description)+' · 名義要確認</small>':'')+'</div><div class="bank-review-money">'+'<span class="'+(incoming?'dd-amt-in':'dd-amt-out')+'">'+(incoming?'＋':'−')+money(incoming||b.outgoing)+'</span>'+'</div><div class="bank-review-doc">'+(doc?'<strong>'+(doc.docType==='receipt'?'領収書 ':'請求書 ')+esc(doc.invoiceNo)+'</strong><small>'+breakdown+'</small>'+(blocked.has(b.id)?'<small role="alert">'+esc(blocked.get(b.id))+'</small>':''):dayInfo||(routine?'<strong>'+esc(routine.label)+'</strong><small>'+esc(routine.blocked||'定型取引')+'</small>':'<span>'+esc(done?b.status:p.reason)+'</span>'))+'</div><div class="bank-review-delta">'+(p?.token?money(incoming-p.total):c?money(0):'—')+'</div><div>'+act+'</div></div>';
  }).join('')||'<p class="dd-pad">該当する明細はありません。</p>')
- +'</section><div class="biz-muted bank-review-foot"><span>照合確定した行だけ記帳します。</span><details><summary>その他</summary><button type="button" class="biz-btn" id="ddBankManageOpen">詳細設定</button><button type="button" class="biz-btn" id="ddBankWorkOpen">例外処理</button></details></div>';
+ +'</section><div class="biz-muted bank-review-foot"><span>確認済みルールまたは照合確定した行を記帳します。</span>'+(admin?'<button type="button" class="biz-btn" data-bank-routine="'+esc(current)+'">定型取引</button>':'')+'<details><summary>その他</summary><button type="button" class="biz-btn" id="ddBankManageOpen">詳細設定</button><button type="button" class="biz-btn" id="ddBankWorkOpen">例外処理</button></details></div>';
 }
 SETUPS.push(setupBank);
 // ==== end page:bank ====

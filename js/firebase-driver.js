@@ -24,6 +24,10 @@
         const ref=isCollection?dbSDK.collection(db,path):dbSDK.doc(db,path);
         return dbSDK.onSnapshot(ref,{includeMetadataChanges:true},snapshot=>next(isCollection?snapshot.docs.map(d=>({id:d.id,...d.data()})):(snapshot.exists()?{id:snapshot.id,...snapshot.data()}:null),{fromCache:snapshot.metadata.fromCache,hasPendingWrites:snapshot.metadata.hasPendingWrites}),error);
       },
+      async getRecord(path){
+        const snap=await dbSDK.getDocFromServer(dbSDK.doc(db,path));
+        return snap.exists()?{id:snap.id,...snap.data()}:null;
+      },
       list:async path=>(await dbSDK.getDocsFromServer(dbSDK.collection(db,path))).docs.map(d=>({id:d.id,...d.data()})),
       transaction:fn=>dbSDK.runTransaction(db,tx=>fn({get:async path=>{const snap=await tx.get(dbSDK.doc(db,path));return snap.exists()?snap.data():null;},set:(path,value)=>tx.set(dbSDK.doc(db,path),value),delete:path=>tx.delete(dbSDK.doc(db,path))})),
       timestamp:()=>dbSDK.serverTimestamp(),
