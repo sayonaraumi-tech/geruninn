@@ -118,8 +118,9 @@ pages.bank=async(page)=>{
  assert.equal(await page.locator('#ddBankMetrics,#ddBankMonthly').count(),0);
  assert.deepEqual(await txt(page,'#ddBankList .bank-review-heading span'),['入金日・振込人','銀行金額','対応する帳票','差額','操作']);
  assert.equal(await page.locator('#ddBankList [data-bank-review]').count(),1);
- await page.locator('[data-bank-tab=done]').click();assert.equal(await page.locator('#ddBankList [data-bank-review]').count(),1);
- await page.locator('[data-bank-tab=open]').click();
+ await page.locator('[data-bank-tab=done]').click();assert.equal(await page.locator('#ddBankList [data-bank-review]').count(),0);
+ await page.locator('#ddBankMonth').selectOption('2026-10');assert.equal(await page.locator('#ddBankList [data-bank-review]').count(),1);
+ await page.locator('#ddBankMonth').selectOption('2026-11');await page.locator('[data-bank-tab=open]').click();
  for(const sel of ['#pageBank .bank-import','#pageBank .bank-transactions','#bankRows','#supplierChoice','#bankRuleKey'])assert.equal(await page.locator(sel).isVisible(),false,sel+' is off the page');
  const before=await business(page);
  await page.locator('.app-page.active>.biz-title button',{hasText:'銀行CSVインポート'}).click();
