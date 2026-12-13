@@ -14,7 +14,7 @@ function autoValue(id,v){const e=el(id);if(!e)return;if(!e.value||e.dataset.auto
 root.bizAutoValue=autoValue;
 function guard(fn){return async(...args)=>{try{return await fn(...args);}catch(e){notice(e.message);alert(e.message);}};}
 function flatten(rows){return rows.map(r=>({...r.payload,id:r.id,createdAt:r.createdAt,updatedAt:r.updatedAt,createdBy:r.createdBy,updatedBy:r.updatedBy,revision:r.revision}));}
-function hydrate(rows){data={};for(const n of ['documents','sales','payments',...A.COLLECTIONS])data[n]=flatten(rows[n]||[]);data.sales.push(...flatten(rows.receivables||[]));bizState.expenses=data.expenses.filter(A.live).map(e=>({...e,date:e.expenseDate,method:e.paymentMethod,memo:e.description}));bizState.bank=data.bankTransactions.map(b=>({...b,date:b.bankTransactionDate,desc:b.description,matched:b.status==='照合済'}));renderCash();root.renderSales();renderCategoryRules();renderBankRules();renderDuplicateReview();renderSupplierLedger();root.accountingRenderPendingPayments?.();root.applyCompanyProfile?.();}
+function hydrate(rows){data={};for(const n of ['documents','sales','payments','calendarLinks',...A.COLLECTIONS])data[n]=flatten(rows[n]||[]);data.sales.push(...flatten(rows.receivables||[]));bizState.expenses=data.expenses.filter(A.live).map(e=>({...e,date:e.expenseDate,method:e.paymentMethod,memo:e.description}));bizState.bank=data.bankTransactions.map(b=>({...b,date:b.bankTransactionDate,desc:b.description,matched:b.status==='照合済'}));renderCash();root.renderSales();renderCategoryRules();renderBankRules();renderDuplicateReview();renderSupplierLedger();root.accountingRenderPendingPayments?.();root.applyCompanyProfile?.();}
 root.TsukinowaAccountingUI={hydrate,role:()=>{supplierCorrection=null;if(el('supplierMonth'))el('supplierMonth').disabled=false;if(el('supplierChoice'))el('supplierChoice').disabled=false;expenseBank=null;expenseEdit=null;expensePreview=null;if(el('expenseImportCommit'))el('expenseImportCommit').disabled=true;},getData:()=>data,queuedBankIds};
 // The existing 入金登録 dialog is also the entry to the pending-only correction.
 root.accountingRenderPendingPayments=()=>{
@@ -101,6 +101,14 @@ root.accountingConfirmBankProposal=guard(id=>{
  if(!send({type:'confirmBankProposal',bankTxnId:id,expectedRevision:rev('bankTransactions',id),token:p.token}))throw Error('照合を同期キューに保存できませんでした。');
  root.renderBank();
 });
+root.accountingConfirmCalendarBank=guard((id,calendarId)=>{
+ if(!isAdmin()||queuedBankIds().has(id))return;
+ const b=data.bankTransactions.find(x=>x.id===id),candidate=b&&root.TsukinowaBusiness.calendarBankCandidates(b,data).find(x=>x.id===calendarId);
+ if(!candidate)throw Error('日程の照合候補を選んでください。');
+ if(!send({type:'confirmCalendarBank',bankTxnId:id,calendarId,saleId:candidate.saleId,token:candidate.token,
+  expectedRevision:rev('bankTransactions',id),calendarRevision:rev('calendarLinks',calendarId)}))throw Error('照合を保存できませんでした。');
+ root.renderBank();
+});
 root.accountingBankRule=()=>{if(!isAdmin())return;const ruleType=value('bankRuleType'),key=value('bankRuleKey'),target=value('bankRuleValue');if(!key)return alert('対象を入力してください。');if(confirm('ルールを保存します。口座別名は同じ実口座のみ、顧客名は確認した名称のみ登録してください。今後のCSV取込に適用し、過去の会計記録は変更しません。'))send({type:'saveBankRule',ruleType,key,canonical:target,customer:target,enabled:true});};
 // 発行元情報 (印影・郵便番号・所在地・電話): admin-only settings/companyProfile.
 root.accountingSaveCompanyProfile=profile=>{if(!isAdmin()){alert('発行元情報は管理者のみ保存できます。');return false;}return !!send({type:'saveCompanyProfile',profile});};
@@ -177,7 +185,7 @@ root.accountingExcludeBank=(bankTxnId,excluded)=>{if(!isAdmin())return;const rea
 root.accountingCardSettlement=function(id){if(!isAdmin())return;const expenseIds=[...document.querySelectorAll('[data-card-bank="'+CSS.escape(id)+'"]:checked')].map(e=>e.value),entries=data.expenses.filter(e=>expenseIds.includes(e.id));if(!entries.length)return alert('既存のカード支出を選択してください。');const b=data.bankTransactions.find(b=>b.id===id);if(confirm('カード '+entries[0].bankAccount+' / '+entries.length+'件 / '+money(entries.reduce((n,e)=>n+e.amount,0))+'\n銀行引落 '+money(b.outgoing)+' と照合しますか？'))send({type:'bankMatch',bankTxnId:id,targetType:'cardSettlement',targetId:id,expenseIds,cardAccount:entries[0].bankAccount,expectedRevision:rev('bankTransactions',id)});};
 // 確認済みルールの再評価: only rows that are still 未照合 and have no queued bank command; nothing is written until the admin confirms the preview.
 function queuedBankIds(){return new Set((B().getSync()?.getQueue?.()||[]).map(x=>x.command).flatMap(c=>
- ['expenseFromBank','bankMatch','confirmBankProposal'].includes(c.type)?[c.bankTxnId]:[]));}
+ ['expenseFromBank','bankMatch','confirmBankProposal','confirmCalendarBank'].includes(c.type)?[c.bankTxnId]:[]));}
 function bankWork(){const w=A.bankRuleWork(data,bankRows()),q=queuedBankIds();return {income:w.income.filter(x=>!q.has(x.bank.id)),expense:w.expense.filter(x=>!q.has(x.bank.id)),skipped:w.skipped.filter(x=>!q.has(x.bank.id))};}
 function renderBankRuleWork(){
  const host=el('bankRuleWork');if(!host)return;
