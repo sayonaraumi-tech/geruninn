@@ -91,8 +91,35 @@ root.accountingExcludeGoogleCash=guard(async cashId=>{
 });
 
 root.accountingCashAdjustment=guard(()=>{const cashTxnId='adjust_'+uid();if(send({type:'cashAdjustment',cashTxnId,date:value('cashAdjustDate'),direction:value('cashAdjustType'),amount:A.money(value('cashAdjustAmount')),description:value('cashAdjustReason')})){el('cashAdjustAmount').value='';el('cashAdjustReason').value='';}});
-root.importBankCsv=guard(async()=>{if(!enabled())return alert('銀行CSV取込はクラウドにログインしてご利用ください。');if(!isAdmin()||importing)return;const file=el('bankFile').files[0];if(!file)throw Error('CSVを選択してください。');importing=true;try{const bytes=await file.arrayBuffer();let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes);}const records=await A.parseBank(text,value('bankAccountName'),B().getClient().digest);let count=0;for(const bank of records){if(!send({type:'importBank',bank,recordedOnly:true}))throw Error('端末に同期キューを保存できませんでした。元CSVを保持して再試行してください。');count++;}
- el('bankImportStatus').textContent=count+'件を確認しました。重複を除いて同期します。';}finally{importing=false;}});
+root.importBankCsv=guard(async()=>{
+ if(!enabled())return alert('銀行CSV取込はクラウドにログインしてご利用ください。');
+ if(!isAdmin()||importing)return;
+ const file=el('bankFile').files[0];if(!file)throw Error('CSVを選択してください。');
+ importing=true;
+ try{
+  const digest=B().getClient().digest,bytes=await file.arrayBuffer();let text;
+  try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes);}
+  const records=await A.parseBank(text,value('bankAccountName'),digest),snapshot=data;
+  const existing=new Map((snapshot.bankTransactions||[]).filter(A.live).map(b=>[A.bankIdentity(b,snapshot.settings),b]));
+  const batch=await Promise.all(records.map(async bank=>{
+   const identity=A.bankIdentity(bank,snapshot.settings),old=identity&&existing.get(identity);
+   const id=old?.id||(identity?'bank_'+(await digest(identity)).slice(0,48):bank.bankTxnId);
+   return {bank,row:old||{...bank,id,status:'未照合'},revision:old?rev('bankTransactions',id):1};
+  }));
+  const candidates={...snapshot,bankTransactions:[...(snapshot.bankTransactions||[]),...batch.map(x=>x.row)]};
+  const queued=new Set();
+  for(const {bank} of batch)if(!send({type:'importBank',bank,recordedOnly:true}))throw Error('端末に同期キューを保存できませんでした。元CSVを保持して再試行してください。');
+  // Queue reconciliation only after all rows in this CSV have been queued.
+  for(const {row,revision} of batch){
+   if(queued.has(row.id))continue;
+   const target=A.recordedInvoiceImportTarget(row,candidates);
+   if(!target)continue;
+   if(!send({type:'confirmBankProposal',automatic:true,bankTxnId:row.id,expectedRevision:revision,token:target.token}))throw Error('照合を予約できませんでした。銀行照合で候補を確認してください。');
+   queued.add(row.id);
+  }
+  el('bankImportStatus').textContent=records.length+'件を確認しました。重複を除いて同期します。'+(queued.size?queued.size+'件の請求書を自動照合します。':'');
+ }finally{importing=false;}
+});
 root.accountingConfirmBankProposal=guard(id=>{
  if(!isAdmin()||queuedBankIds().has(id))return;
  const b=data.bankTransactions.find(b=>b.id===id);
@@ -185,8 +212,35 @@ root.accountingExcludeBank=(bankTxnId,excluded)=>{if(!isAdmin())return;const rea
 root.accountingCardSettlement=function(id){if(!isAdmin())return;const expenseIds=[...document.querySelectorAll('[data-card-bank="'+CSS.escape(id)+'"]:checked')].map(e=>e.value),entries=data.expenses.filter(e=>expenseIds.includes(e.id));if(!entries.length)return alert('既存のカード支出を選択してください。');const b=data.bankTransactions.find(b=>b.id===id);if(confirm('カード '+entries[0].bankAccount+' / '+entries.length+'件 / '+money(entries.reduce((n,e)=>n+e.amount,0))+'\n銀行引落 '+money(b.outgoing)+' と照合しますか？'))send({type:'bankMatch',bankTxnId:id,targetType:'cardSettlement',targetId:id,expenseIds,cardAccount:entries[0].bankAccount,expectedRevision:rev('bankTransactions',id)});};
 // 確認済みルールの再評価: only rows that are still 未照合 and have no queued bank command; nothing is written until the admin confirms the preview.
 function queuedBankIds(){return new Set((B().getSync()?.getQueue?.()||[]).map(x=>x.command).flatMap(c=>
- ['expenseFromBank','bankMatch','confirmBankProposal','confirmCalendarBank'].includes(c.type)?[c.bankTxnId]:[]));}
+ ['expenseFromBank','bankMatch','confirmBankProposal','confirmCalendarBank','confirmRoutineBank'].includes(c.type)?[c.bankTxnId]:[]));}
 function bankWork(){const w=A.bankRuleWork(data,bankRows()),q=queuedBankIds();return {income:w.income.filter(x=>!q.has(x.bank.id)),expense:w.expense.filter(x=>!q.has(x.bank.id)),skipped:w.skipped.filter(x=>!q.has(x.bank.id))};}
+root.accountingRoutinePreview=month=>{
+ if(!isAdmin())return;
+ const q=queuedBankIds(),entries=bankRows().filter(b=>b.bankTransactionDate.startsWith(month)&&!q.has(b.id)).flatMap(b=>{
+  const plan=A.routineBankCandidate(b,data);return plan?[{b,plan}]:[];
+ });
+ el('routineBankDialog')?.remove();
+ const dlg=document.createElement('dialog');dlg.id='routineBankDialog';dlg.setAttribute('aria-label','定型取引');
+ dlg.style.cssText='margin:auto;width:min(660px,calc(100% - 24px));max-height:86vh;overflow:auto;border:0;border-radius:12px;padding:16px';
+ const enabled=A.routineBankEnabled(data.settings),rule=(data.settings||[]).find(r=>r.type==='bankSpecialPolicy'&&r.key===A.BANK_ROUTINE_KEY&&A.live(r));
+ dlg.innerHTML='<h3>定型取引（'+esc(month)+'）</h3><p>アキッパ駐車料金・振込手数料・預金利息。既存候補がある取引は一括処理しません。</p>'+
+ entries.map(({b,plan})=>'<p><label><input type="checkbox" data-routine-row="'+esc(b.id)+'" '+(plan.blocked?'disabled':'checked')+'> '+esc(b.bankTransactionDate)+' ｜ '+money(b.incoming||b.outgoing)+' 円 ｜ '+esc(plan.label+(plan.blocked?'：'+plan.blocked:''))+'</label></p>').join('')+
+ (entries.some(x=>!x.plan.blocked)?'<button class="biz-btn primary" id="routineBankApply">選択分を一括照合</button> ':'')+
+ '<button class="biz-btn" id="routineBankSetting">'+(enabled?'今後の自動処理を停止':'次回取込から自動処理を有効にする')+'</button> <button class="biz-btn" id="routineBankClose">閉じる</button><p role="status" id="routineBankMessage"></p>';
+ document.body.append(dlg);dlg.showModal();
+ el('routineBankClose').onclick=()=>dlg.close();
+ el('routineBankSetting').onclick=()=>{
+  if(confirm(enabled?'次回CSV取込から定型取引の自動処理を停止しますか？':'次回CSV取込から、原本を確認できるアキッパ・銀行手数料・預金利息だけ自動処理しますか？既存の明細は変更しません。')){
+   if(send({type:'saveBankRule',ruleType:'bankSpecialPolicy',key:A.BANK_ROUTINE_KEY,enabled:!enabled,expectedRevision:rule?.revision||0}))dlg.close();
+  }
+ };
+ const apply=el('routineBankApply');
+ if(apply)apply.onclick=()=>{
+  const selected=[...dlg.querySelectorAll('[data-routine-row]:checked')];if(!selected.length){el('routineBankMessage').textContent='処理対象を選択してください。';return;}
+  apply.disabled=true;for(const item of selected){const id=item.dataset.routineRow;send({type:'confirmRoutineBank',bankTxnId:id,expectedRevision:rev('bankTransactions',id)});}
+  dlg.close();root.renderBank();
+ };
+};
 function renderBankRuleWork(){
  const host=el('bankRuleWork');if(!host)return;
  const off=!enabled()||B().getClient()?.getState().role!=='admin';

@@ -65,9 +65,7 @@ const money=n=>n.toLocaleString('ja-JP'),A_key=v=>require('../js/accounting.js')
   assert.equal((await h.records(page,'expenses')).filter(e=>!e.deletedAt).length,2,'both CSV lines imported once the 科目 is chosen');
   await page.evaluate(()=>document.getElementById('ddPark_expenseCsv')?.close());
   await importBank('取引日,摘要,入金,出金,残高\n2026-11-30,振込手数料,,100,1099900\n');
-  const fee=(await banks()).find(b=>b.outgoing===100);assert.equal(fee.status,'未照合','a 出金 without a reviewed rule waits for 支出登録');
-  await page.evaluate(()=>bizSwitchPage('bank'));await page.evaluate(id=>accountingExpenseFromBank(id),fee.bankTxnId||fee.id);
-  await page.locator('#bankExpenseForm select[name=category]').selectOption('支払手数料');await page.locator('#bankExpenseForm button[type=submit]').click();await h.drain(page);
+  const fee=(await banks()).find(b=>b.outgoing===100);assert.equal(fee.status,'照合済','recognized 銀行手数料 is classified and linked on import');
   await page.waitForFunction(id=>TsukinowaAccountingUI.getData().bankTransactions.find(b=>b.id===id)?.status==='照合済',fee.id);
   const exps=(await h.records(page,'expenses')).filter(e=>!e.deletedAt);assert.equal(exps.length,3);assert.equal(exps.find(e=>e.amount===100).category,'支払手数料');
   const openBankTools=async id=>{
