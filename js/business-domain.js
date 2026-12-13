@@ -245,7 +245,7 @@ function createService(client,{now=()=>new Date()}={}){
    const links=[...data.sales,...data.receivables].flatMap(r=>r.payload.paymentIds||[]);
    const payIds=new Set(links);data.payments=data.payments.filter(r=>ids.has(r.payload.saleId)||payIds.has(r.id));
    const docs=new Set([...data.sales,...data.receivables,...data.payments].map(r=>r.payload.documentId));
-   data.documents=data.documents.filter(r=>docs.has(r.id));
+   data.documents=data.documents.filter(r=>docs.has(r.id)||cmd.automatic===true&&ids.has(r.id));
    data.bankTransactions=data.bankTransactions.filter(r=>r.payload.bankTransactionDate===bank.bankTransactionDate||bank.externalId&&r.payload.externalId===bank.externalId);
    return data;
  })()

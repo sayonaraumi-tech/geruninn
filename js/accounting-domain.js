@@ -144,10 +144,14 @@ async function handle(cmd,context,autoCreatedId='',openingDocumentId=''){
  }
  if(cmd.type==='confirmBankProposal'){
   const row=await read('bankTransactions',cmd.bankTxnId),b=row?.payload;
+  const automatic=cmd.automatic===true;
+  if(automatic&&(!b||!A.live(b)||b.status!=='未照合'||row.revision!==cmd.expectedRevision))return {matched:false};
   if(!b||!A.live(b)||b.status!=='未照合'||row.revision!==cmd.expectedRevision)throw Error('銀行明細が更新されました。再確認してください。');
-  const target=A.bankReviewPlan({...b,id:cmd.bankTxnId},await exportRecordedBankData(context));
+  const data=await exportRecordedBankData(context),bank={...b,id:cmd.bankTxnId};
+  const target=automatic?A.recordedInvoiceImportTarget(bank,data):A.bankReviewPlan(bank,data);
+  if(automatic&&(!target||target.token!==cmd.token))return {matched:false};
   if(!target.token||target.token!==cmd.token)throw Error('照合候補が変わりました。再確認してください。');
-  if(target.targetType==='sale')return handle({type:'bankMatch',bankTxnId:cmd.bankTxnId,targetType:'sale',targetId:target.saleId,paymentId:target.paymentId,expectedRevision:row.revision},context);
+  if(target.targetType==='sale')return handle({type:'bankMatch',bankTxnId:cmd.bankTxnId,targetType:'sale',targetId:target.saleId,paymentId:target.paymentId,recordedOnly:automatic,expectedRevision:row.revision},context);
   const carry=target.carryover,p=await read('payments',target.paymentId);
   let saleId=carry.saleId;
   if(carry.opening){
