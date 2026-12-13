@@ -180,10 +180,11 @@ function queuedBankIds(){return new Set((B().getSync()?.getQueue?.()||[]).map(x=
  ['expenseFromBank','bankMatch','confirmBankProposal'].includes(c.type)?[c.bankTxnId]:[]));}
 function bankWork(){const w=A.bankRuleWork(data,bankRows()),q=queuedBankIds();return {income:w.income.filter(x=>!q.has(x.bank.id)),expense:w.expense.filter(x=>!q.has(x.bank.id)),skipped:w.skipped.filter(x=>!q.has(x.bank.id))};}
 function renderBankRuleWork(){
- const host=el('bankRuleWork'),banner=el('ddBankRuleBanner'),off=!enabled()||B().getClient()?.getState().role!=='admin';
+ const host=el('bankRuleWork');if(!host)return;
+ const off=!enabled()||B().getClient()?.getState().role!=='admin';
  const w=off?{income:[],expense:[],skipped:[]}:bankWork(),n=w.income.length+w.expense.length;
- const html=n?'<strong>確認済みルールで処理できる銀行明細：入金 '+w.income.length+'件 / 出金 '+w.expense.length+'件'+(w.skipped.length?'（要確認 '+w.skipped.length+'件は対象外）':'')+'</strong> <button class="biz-btn primary" id="ddBankRuleOpen" onclick="accountingBankRulePreview()">内容を確認して処理</button><p class="biz-muted">確認画面で内容を見てから実行します。自動では書き込みません。</p>':'';
- for(const [node,h] of [[host,html.replace(' id="ddBankRuleOpen"','')],[banner,html.replace(' onclick="accountingBankRulePreview()"','')]])if(node){node.hidden=!n;node.innerHTML=h;}
+ const html=n?'<strong>確認済みルールで処理できる銀行明細：入金 '+w.income.length+'件 / 出金 '+w.expense.length+'件'+(w.skipped.length?'（要確認 '+w.skipped.length+'件は対象外）':'')+'</strong> <button class="biz-btn primary" onclick="accountingBankRulePreview()">内容を確認して処理</button><p class="biz-muted">確認画面で内容を見てから実行します。自動では書き込みません。</p>':'';
+ host.hidden=!n;host.innerHTML=html;
 }
 root.accountingBankRulePreview=()=>{
  if(!isAdmin())return;const w=bankWork();if(!w.income.length&&!w.expense.length)return notice('処理できる明細はありません。');
