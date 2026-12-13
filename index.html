@@ -900,6 +900,33 @@ body{padding-top:72px}
 }
 .home-kind{display:inline-block;padding:4px 7px;border-radius:999px;background:#f0f1f2;color:#62676d;font-size:11px;white-space:nowrap}.home-kind[data-kind="売上"]{background:#eaf5f0;color:#50786a}.home-kind[data-kind="入金"]{background:#faf2dd;color:#8d742d}.home-kind[data-kind="前渡"]{background:#edf1f6;color:#64768c}.home-kind[data-kind="立替"]{background:#f3f0e9;color:#80745e}.home-kind[data-kind="雑収"]{background:#f1edf5;color:#7f718c}
 
+/* Payment-linked receipts stay protected; keep the review short and readable on phones. */
+.saved-payment-dialog{width:min(540px,calc(100% - 24px));max-height:85vh;padding:16px;border:1px solid var(--biz-border);border-radius:12px}
+.saved-payment-dialog ul{padding-inline-start:22px}.saved-payment-dialog li{margin-bottom:6px}.saved-payment-dialog button{min-height:44px}
+.saved-mobile-card{padding:12px;margin-bottom:10px;overflow-wrap:anywhere}.saved-mobile-card p{font-size:12px;margin:4px 0;color:var(--biz-muted,#586469)}
+.saved-mobile-top,.saved-mobile-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.saved-mobile-top{font-size:12px;margin-bottom:6px}.saved-mobile-top b{font-size:15px;white-space:nowrap}
+.saved-mobile-actions{justify-content:flex-start;margin-top:8px}.saved-mobile-card .biz-btn,.saved-mobile-more summary{min-height:44px;box-sizing:border-box}
+.saved-mobile-more{margin-top:4px}.saved-mobile-more summary{display:flex;align-items:center;gap:6px;cursor:pointer;color:#4c5c68}.saved-mobile-more summary::before{content:"▸"}.saved-mobile-more[open] summary::before{content:"▾"}.saved-mobile-more button{margin:0 6px 6px 0}
+.mobile-doc-nav{display:none}
+@media(max-width:800px){
+ .mobile-doc-nav{display:inline-flex;align-items:center;min-height:44px}
+ #pageSavedDocs .biz-title .biz-muted{display:none}
+ #salesRegisterTable>.biz-table-wrap{overflow-x:visible}
+ #salesRegisterTable .biz-table{display:block;min-width:0;width:100%}
+ #salesRegisterTable thead{display:none}
+ #salesRows{display:block}
+ #salesRows tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:9px 0;border-bottom:1px solid var(--biz-border)}
+ #salesRows td{border:0;padding:2px 0;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ #salesRows td:nth-child(1){grid-area:1/1;color:var(--biz-muted,#586469);font-size:12px}
+ #salesRows td:nth-child(2){grid-area:2/1;font-weight:700}
+ #salesRows td:nth-child(3){grid-area:3/1/4/3;font-size:12px}
+ #salesRows td:nth-child(6){grid-area:1/2;font-weight:700;white-space:nowrap}
+ #salesRows td:nth-child(11){grid-area:2/2;text-align:right}
+ #salesRows td:nth-child(12){grid-area:4/1/5/3}
+ #salesRows td:is(:nth-child(4),:nth-child(5),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)){display:none}
+ #salesRows .biz-btn{min-height:44px}
+}
 .sales-filters{display:flex;flex-wrap:wrap;gap:10px;padding:12px;background:#fafbfc;border-radius:8px}.sales-filters label{display:flex;flex:1 1 150px;min-width:0;flex-direction:column;gap:4px;font-size:11px;color:#666}.sales-filters [hidden]{display:none}.sales-register table{min-width:1180px}.sales-register th{white-space:nowrap}.sales-register td:nth-child(n+6):nth-child(-n+8){text-align:right;font-variant-numeric:tabular-nums}.sales-register td:last-child{white-space:nowrap}.sales-register .register-status{background:#fff2df;color:#855f20}.sales-register .register-status.paid{background:#edf6ef;color:#357548}#salesDetails{margin-top:12px;padding:12px;background:#fafbfc;overflow-wrap:anywhere}
 </style>
 
@@ -1654,7 +1681,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 </div>
 
 <div id="pageSavedDocs" class="biz-page app-page">
- <div class="biz-title"><div><h1>保存帳票</h1><div class="biz-muted dd-hide">保存済みの見積書・請求書・領収書・小野田請求を一覧表示します。呼び出し・再ダウンロードしても同じ帳票IDとして扱い、売上・入金を重複登録しません。</div></div></div>
+ <div class="biz-title"><div><h1>保存帳票</h1><div class="biz-muted dd-hide">保存済みの見積書・請求書・領収書・小野田請求を一覧表示します。呼び出し・再ダウンロードしても同じ帳票IDとして扱い、売上・入金を重複登録しません。</div></div><button class="biz-btn mobile-doc-nav" type="button" onclick="bizSwitchPage('sales')">売上・入金へ</button></div>
  <div class="biz-section dd-list">
   <div class="biz-section-head" id="ddSavedFilters"><h2>保存済み帳票</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label class="dd-only dd-search-label" for="savedDocSearch">検索</label><input id="savedDocSearch" placeholder="客户名・番号・種類" oninput="renderAllSavedDocs()"><button type="button" class="biz-btn small dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
   <div id="allSavedDocsList"></div>
@@ -1662,7 +1689,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 </div>
 
 <div id="pageSales" class="biz-page app-page">
- <div class="biz-title"><div><h1>売上・入金</h1><div class="biz-muted">請求書を正式保存すると自動で売上に入ります。銀行・現金の入金日は別管理です。</div></div><div class="biz-actions"><button class="biz-btn" onclick="openManualSale()">手動売上</button></div></div>
+ <div class="biz-title"><div><h1>売上・入金</h1><div class="biz-muted">請求書を正式保存すると自動で売上に入ります。銀行・現金の入金日は別管理です。</div></div><div class="biz-actions"><button class="biz-btn mobile-doc-nav" type="button" onclick="bizSwitchPage('savedDocs')">保存帳票へ</button><button class="biz-btn" onclick="openManualSale()">手動売上</button></div></div>
  <div class="biz-section sales-register"><div class="biz-section-head"><div><h2>売上・入金台帳</h2><p class="biz-muted">売上日で期間を選択・入金は基準日までの確認済み金額（円）</p></div><button class="biz-btn primary" onclick="accountingExport('salesRegister')">CSV出力</button></div>
  <div class="sales-filters"><label>期間<select id="salesPeriodMode" onchange="renderSales()"><option value="month">月次</option><option value="year">年度（10月〜9月）</option><option value="custom">指定期間</option></select></label><label id="salesMonthField">対象月<input type="month" id="salesMonth" onchange="renderSales()"></label><label id="salesYearField" hidden>年度<input type="number" id="salesYear" min="2000" max="9998" onchange="renderSales()"></label><label id="salesStartField" hidden>開始日<input type="date" id="salesStart" onchange="renderSales()"></label><label id="salesEndField" hidden>終了日<input type="date" id="salesEnd" onchange="renderSales()"></label><label>入金基準日<input type="date" id="receivableAsOf" onchange="renderSales()"></label><label>売上日順<select id="salesSort" onchange="renderSales()"><option value="asc">古い順 ↑</option><option value="desc">新しい順 ↓</option></select></label></div><p id="salesViewStatus" role="status"></p><div id="salesRegisterTable"></div><div id="salesDetails" hidden></div></div>
  <div class="biz-section" id="paymentRegistrationForm"><div class="biz-section-head"><h2>入金登録</h2></div><div class="biz-form-grid"><div class="biz-field span2"><label>対象売上</label><select id="paymentSale" onchange="bizOnodaPaymentHint()"></select><p id="onodaPaymentHint" hidden>小野田の前月未入金残高は今回の売上に含まれません。合算で受領した場合も、本月分と過去分を元の売上・未収へ分けて登録してください。自動分配は行いません。</p></div><div class="biz-field"><label>入金日</label><input type="date" id="paymentDate"></div><div class="biz-field"><label for="paymentType">入金経路</label><select id="paymentType" onchange="bizPaymentChannelChanged()"><option>銀行振込</option><option>現金</option><option>プラットフォーム経由</option><option>その他</option></select></div><div class="biz-field" id="paymentPlatformField" hidden><label for="paymentPlatformName">プラットフォーム名（任意）</label><input id="paymentPlatformName" placeholder="くらしのマーケット"></div><div class="biz-field"><label>入金額</label><input type="number" id="paymentAmount"></div><div class="biz-field span2"><label>備考</label><input id="paymentMemo" placeholder="一部入金・現金受領など"></div><div class="biz-field"><label>&nbsp;</label><button class="biz-btn primary" style="width:100%" id="paymentSubmit" onclick="addPayment()">入金登録</button></div></div></div>
