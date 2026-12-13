@@ -457,6 +457,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const repairable=receipt&&sale.sourceType==='receipt-cash'&&sale.status==='要確認'&&B().getClient()?.getState().role==='admin';
    el('salesDetails').innerHTML='<h3>'+esc(sale.customer)+' / '+esc(sale.salesDate)+'</h3><p>'+esc(sale.content)+'</p>'+agingSummary(sale)+'<p class="sale-ids">売上ID：'+esc(sale.id)+' / 帳票ID：'+esc(sale.documentId||'未連携')+'</p>'+review+table(['入金日','入金額','確認状態'],ps.map(p=>'<tr>'+[p.paymentDate||p.date||'',money(p.amount),p.confirmation||''].map(cell).join('')+'</tr>').join(''))+(repairable?'<button class="biz-btn" id="reviewCashReceipt">現金領収書の整合性を再検証</button><p>正式帳票・入金・現金台帳と日程のIDを検証します。不一致なら変更せず要確認のままです。</p>':'')+'<button class="biz-btn" id="closeSalesDetails">閉じる</button>';
    el('salesDetails').hidden=false;
+   if(matchMedia('(max-width:800px)').matches)el('salesDetails').scrollIntoView({block:'start'});
    el('closeSalesDetails').onclick=()=>el('salesDetails').hidden=true;
    if(repairable)el('reviewCashReceipt').onclick=guard(async()=>{if(!isAdmin())return;el('reviewCashReceipt').disabled=true;try{await send({type:'repairReceipt',documentId:receipt.id||receipt.documentId,operationId:uid()});notice('領収書の整合性再検証を受け付けました。同期結果を確認してください。');}catch(e){el('reviewCashReceipt').disabled=false;throw e;}});
   }

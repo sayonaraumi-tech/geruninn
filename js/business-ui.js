@@ -219,11 +219,34 @@ root.bizSwitchPage=function(page){if(enabled&&client?.getState().role==='staff'&
 function patchPending(){}
 function clearView(){companyProfileRow=null;profileSig='c';root.applyCompanyProfile?.();readOnly(false);viewBaseline=null;formBase={};root.TsukinowaHistoricalUI?.close();root.TsukinowaBalanceUI?.close();pendingInvoice=null;revisionSource=null;history=[];rows={};root.TsukinowaAccountingUI?.hydrate({});for(const key of ['estimates','projects','sales','payments','calendar','audit','expenses','bank'])bizState[key]=[];try{bizRefreshAll();renderConfirmedHistory();if(docType==='onoda')makeBlankOnodaMonth();else resetNormalFormBlank();if(el('bizJobMemo'))el('bizJobMemo').value='';if(el('receiptSale'))el('receiptSale').value='';docId='';docRevision=0;bizClearDocLink();}finally{}}
 const documentLabels={active:'有効',void:'無効',cancelled:'取消',duplicate:'重複',revised:'訂正済'};
+function formalPayments(h){
+ const p=rows.documents.find(r=>r.id===h.documentId)?.payload;
+ const saleId=p?.saleId||p?.receivableId||(['invoice','onoda'].includes(h.docType)?'sale_'+h.documentId:h.saleId);
+ const paymentId=p?.paymentId||'pay_'+h.documentId;
+ return (rows.payments||[]).filter(r=>!r.payload.deletedAt&&r.payload.confirmation!=='bank-marker'&&(r.id===paymentId||!!saleId&&r.payload.saleId===saleId)).map(r=>r.payload);
+}
+function formalPaymentLabel(p){
+ return p.bankTxnId||p.bankId?'銀行照合済':p.confirmation==='pending-bank'?'銀行確認待ち':root.TsukinowaAccounting.confirmed(p)?'入金確認済':'要確認';
+}
+function showFormalPaymentLinks(h,payments){
+ const dialog=document.createElement('dialog');dialog.className='saved-payment-dialog';
+ const add=(tag,value,parent=dialog)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;};
+ const title=add('h3','この帳票は無効にできません');dialog.setAttribute('aria-label',title.textContent);
+ add('p',docTypeLabel(h.docType)+' No.'+h.invoiceNo+' に入金記録が関連付いています。');
+ const entries=document.createElement('ul');dialog.append(entries);
+ for(const p of payments)add('li',[p.paymentDate||p.date||'日付未登録',bizMoney(p.amount),p.method,formalPaymentLabel(p)].filter(Boolean).join(' ｜ '),entries);
+ add('p','重複の疑いがある場合は、先に銀行明細と突き合わせ、残す帳票と入金を確認してください。この画面では帳票・入金は変更されません。');
+ const close=add('button','閉じる');close.type='button';close.className='biz-btn';close.onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+}
 function manageDocument(index,action){
  if(!enabled||!ready()||client.getState().role!=='admin')return alert('帳票管理は管理者のみ実行できます。');
  {const head=sync.holderFor({type:'documentStatus'});if(head)return alert(heldMessage(head));}
  const h=history[index];if(!h||h.documentStatus!=='active')return alert('有効な帳票を選択してください。');
- if(action!=='revision'){const p=rows.documents.find(r=>r.id===h.documentId)?.payload;const saleId=p?.saleId||p?.receivableId||(['invoice','onoda'].includes(h.docType)?'sale_'+h.documentId:h.saleId);const linked=(rows.payments||[]).filter(r=>!r.payload.deletedAt&&r.payload.confirmation!=='bank-marker'&&(r.payload.saleId===saleId||r.id===(p?.paymentId||'pay_'+h.documentId)));if(linked.length)return alert('関連入金があります。先に付款関係・返金・取消を処理するか、訂正版を作成してください。');}
+ if(action!=='revision'){
+  const linked=formalPayments(h);
+  if(linked.length)return showFormalPaymentLinks(h,linked);
+ }
  const reason=prompt(action==='revision'?'訂正理由（新帳票を正式保存するまで原帳票は有効です）':'無効化の理由');if(!reason?.trim())return;
  if(action==='revision'){
   const source=rows.documents.find(r=>r.id===h.documentId),draft={...copy(h),documentId:'doc_'+uuid(),historyId:'',invoiceNo:'',numberingMinute:undefined,numberingSequence:undefined,cloudRevision:0};
@@ -294,6 +317,26 @@ function renderDocuments(boxId,kind){
    if(v.active&&v.outstandingAmount>0)add('未入金残高請求書',()=>root.openInvoiceBalance(h.documentId,'pdf'));
   }else if(typeof root.bizCalcDocumentTotal==='function'){amount=h.docType==='receipt'?(Number(h.receiptTotal)||0):root.bizCalcDocumentTotal(h);}
   if(lists){items.push({date:h.invoiceDate,kind:h.docType,status:h.documentStatus,row:lists.savedRow({id:h.documentId,date:h.invoiceDate,docType:h.docType,kind:(h.sourceType==='historicalPdfImport'?'過去PDF ':'')+docTypeLabel(h.docType),customer:h.customerName||'',number:h.invoiceNo,amount,status:h.documentStatus,info:[detail.replace(/^過去PDF ｜ /,''),summary],actions:parts.filter(x=>x.text)})});return;}
+  if(!kind){
+   const row=document.createElement('article');row.className='biz-card saved-mobile-card';row.dataset.documentId=h.documentId;row.dataset.savedRow='';
+   const put=(tag,value,parent=row)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
+   const top=document.createElement('div');top.className='saved-mobile-top';row.append(top);
+   put('span',docTypeLabel(h.docType)+' ｜ '+(documentLabels[h.documentStatus]||''),top);
+   if(Number.isFinite(amount))put('b',bizMoney(amount),top);
+   put('strong',h.customerName||'宛名未登録');
+   put('p',[h.invoiceDate,h.invoiceNo?'No.'+h.invoiceNo:''].filter(Boolean).join(' ｜ '));
+   const payments=h.docType==='receipt'?formalPayments(h):[];
+   if(summary||payments.length)put('p',summary||'関連入金：'+[...new Set(payments.map(formalPaymentLabel))].join('・'));
+   const main=document.createElement('div');main.className='saved-mobile-actions';row.append(main);
+   const more=document.createElement('details');more.className='action-menu saved-mobile-more';
+   put('summary','その他の操作',more);
+   if(h.statusReason)put('p','理由：'+h.statusReason,more);
+   for(const a of parts.filter(x=>x.text)){
+    const direct=['開く','再ダウンロード','取込原本情報','入金登録','入金履歴'].includes(a.text);
+    const btn=put('button',a.text,direct?main:more);btn.type='button';btn.className='biz-btn';btn.onclick=a.run;
+   }
+   if(more.children.length>1)row.append(more);box.append(row);return;
+  }
   const row=document.createElement('div');row.className='biz-card';row.dataset.documentId=h.documentId;row.dataset.savedRow='';row.style.cssText='padding:12px;margin-bottom:8px;border:1px solid #ddd';
   const strong=document.createElement('strong');strong.textContent=label;if(h.documentStatus!=='active')strong.style.color='#a23';row.append(strong);
   const p=document.createElement('p');p.textContent=detail;row.append(p);

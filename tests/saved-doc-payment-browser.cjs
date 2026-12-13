@@ -51,6 +51,25 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  assert.equal(payments.length,2,'one payment per registration');assert.equal(new Set(payments.map(r=>r.payload.saleId)).size,2);
  assert.equal(await page.evaluate(()=>bizState.sales.length),2,'the receipt does not create a second sale');
  assert.equal(await page.evaluate(()=>location.href.includes('reload')),false);
+ await page.evaluate(()=>bizSwitchPage('savedDocs'));
+ const receipt=page.locator('#allSavedDocsList [data-saved-row]').filter({hasText:'領収反映テスト'}).filter({hasText:'領収書'});
+ await openSavedActions(receipt);await receipt.getByRole('button',{name:'無効にする',exact:true}).click();
+ const protection=page.getByRole('dialog',{name:'この帳票は無効にできません'});
+ assert(await protection.isVisible());assert.match(await protection.innerText(),/30,000.*銀行振込.*入金確認済/s);
+ assert.equal(await page.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().length),0,'blocked UI never writes');
+ await protection.getByRole('button',{name:'閉じる'}).click();
+ const intact=(await page.evaluate(()=>TsukinowaBusinessUI.getClient().listRecords('payments'))).filter(r=>!r.payload.deletedAt);assert.equal(intact.length,2);
+ if(width===390){
+  assert(await receipt.locator('.saved-mobile-top').isVisible());assert(await receipt.getByRole('button',{name:'再ダウンロード',exact:true}).isVisible());
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.MOBILE_PREVIEW_DIR)await page.screenshot({path:process.env.MOBILE_PREVIEW_DIR+'/saved.png'});
+  await page.getByRole('button',{name:'売上・入金へ',exact:true}).click();const sale=page.locator('#salesRows tr').filter({hasText:'領収反映テスト'});
+  assert(await sale.locator('td').nth(5).isVisible());assert(!(await sale.locator('td').nth(3).isVisible()));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.MOBILE_PREVIEW_DIR)await page.screenshot({path:process.env.MOBILE_PREVIEW_DIR+'/sales.png'});
+  await sale.getByRole('button',{name:'詳細'}).click();assert(await page.locator('#salesDetails').isVisible());assert.match(await page.locator('#salesDetails').innerText(),/30,000/);
+ }
+
  await page.context().close();console.log('PASS '+width+'px: 保存帳票 入金登録 and linked 領収書 update 売上・入金 and ホーム immediately, one payment each, no duplicate sale');
  }
  assert.deepEqual(errors,[]);
