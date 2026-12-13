@@ -173,6 +173,13 @@
       const reserved=await driver.transaction(async tx=>!!await tx.get(`companies/${who.companyId}/operations/documentNumber_${invoiceNo}`));
       assertCurrent(who);return reserved;
     }
+    // Use the existing member rule for this one document only. Staff still cannot list company settings.
+    async function readCompanyProfile(){
+      const who=readable('settings','companyProfile');
+      if(!driver.getRecord)throw Error('発行元情報の再取得を利用できません。');
+      const row=await driver.getRecord(`companies/${who.companyId}/settings/companyProfile`);
+      assertCurrent(who);return row;
+    }
     async function listRecords(name){
       const who=readable(name,null);
       if(!driver.list)throw Error('安全確認のため最新データを取得できません。再読込してください。');
@@ -185,7 +192,7 @@
         const old=await read(name,id);const revision=await write(name,id,payload,undefined,expectedRevision);return {revision,replayed:!!old&&canonical(old.payload)===canonical(payload)};
       });
     }
-    return {start,signIn,signOut,listen,listRecords,put,transact,isDocumentNumberReserved,digest:driver.digest,getState:()=>({...state}),dispose:()=>{stopAuth();config=null;state={phase:'unconfigured',user:null,role:null,companyId:null,error:null};}};
+    return {start,signIn,signOut,listen,readCompanyProfile,listRecords,put,transact,isDocumentNumberReserved,digest:driver.digest,getState:()=>({...state}),dispose:()=>{stopAuth();config=null;state={phase:'unconfigured',user:null,role:null,companyId:null,error:null};}};
   }
   return {COLLECTIONS,STAFF_READ,LOCAL_KEYS,validateConfig,readLegacy,backupLegacy,canonical,normalizeDates,displayTimestamp,createClient};
 });
