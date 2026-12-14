@@ -180,7 +180,8 @@ async function handle(cmd,context,autoCreatedId='',openingDocumentId=''){
  async function postRoutineBank(b,revision,data,legacyFee=false){
   const r=A.routineBankCandidate(b,data,legacyFee);
   if(!r||r.blocked)return null;
-  if(b.incoming)return handle({type:'reviewBankIncome',bankTxnId:b.bankTxnId,expectedRevision:revision,interest:true,note:'銀行明細の定型取引：'+r.label},context);
+  if(b.incoming)return handle({type:'reviewBankIncome',bankTxnId:b.bankTxnId,expectedRevision:revision,
+    interest:r.category==='受取利息',cashback:r.category==='雑収入',note:'銀行明細の定型取引：'+r.label},context);
   const expense={expenseDate:b.bankTransactionDate,amount:b.outgoing,category:r.category,vendor:r.vendor,
    description:b.description,paymentMethod:r.method,bankAccount:b.bankAccount};
   // A concurrent manual/CSV save wins rather than creating a new cost or failing the statement import.
