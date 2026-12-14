@@ -386,7 +386,7 @@ function archiveDocument(h){
  command({type:'archiveDocument',documentId:h.documentId,expectedRevision:h.cloudRevision});
 }
 function renderDocuments(boxId,kind){
- const box=el(boxId);if(!box)return;box.replaceChildren();const q=(el('savedDocSearch')?.value||'').toLowerCase();
+ const box=el(boxId);if(!box)return;const next=document.createDocumentFragment(),q=(el('savedDocSearch')?.value||'').toLowerCase();
  // desktop 保存帳票 (霧藍 design) shows the same actions in month-grouped rows with an 操作▾ menu; 帳票 history and mobile keep the cards
  const lists=!kind&&root.TsukinowaDesktopLists?.active()?root.TsukinowaDesktopLists:null,items=[];
  history.forEach((h,i)=>{
@@ -416,10 +416,12 @@ function renderDocuments(boxId,kind){
   const strong=document.createElement('strong');strong.textContent=label;if(h.documentStatus!=='active')strong.style.color='#a23';row.append(strong);
   const p=document.createElement('p');p.textContent=detail;row.append(p);
   for(const x of parts){if(x.summary){const s=document.createElement('p');s.textContent=x.summary;row.append(s);continue;}const b=document.createElement('button');b.type='button';b.className='biz-btn';b.textContent=x.text;b.onclick=x.run;row.append(b);}
-  box.append(row);
+  next.append(row);
  });
  if(lists)return lists.render('saved',items);
- if(!box.childNodes.length)box.textContent='保存済み帳票はありません。';
+ if(!next.childNodes.length){box.textContent='保存済み帳票はありません。';return;}
+ const syncRows=!kind&&root.TsukinowaDesktopLists?.syncSavedRows;
+ if(syncRows)syncRows(box,next);else box.replaceChildren(next);
 }
 root.renderAllSavedDocs=function(){if(!enabled)return original.renderAllSavedDocs();renderDocuments('allSavedDocsList');};
 root.renderConfirmedHistory=function(){if(!enabled)return original.renderConfirmedHistory();renderDocuments('confirmedHistoryList',docType);};

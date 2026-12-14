@@ -4278,6 +4278,41 @@ function savedRow(e){
  for(const a of e.actions||[]){const b=document.createElement('button');b.type='button';b.className='biz-btn'+(DANGER.has(a.text)?' danger':'');b.textContent=a.text;b.onclick=()=>{menu.open=false;a.run();};box.append(b);}
  menu.append(box);td('').append(menu);return tr;
 }
+// Keep unaffected saved-document controls mounted when a cloud snapshot refreshes the list.
+const savedMarkup=new WeakMap();
+function syncSavedChildren(parent,next,key,update){
+ const old=new Map([...parent.children].map(el=>[key(el),el]).filter(([k])=>k));
+ let cursor=parent.firstElementChild;
+ const kept=new Set();
+ for(const fresh of [...next.children]){
+  const existing=old.get(key(fresh)),node=existing&&update(existing,fresh)?existing:fresh;
+  kept.add(node);
+  if(node===cursor)cursor=cursor.nextElementSibling;
+  else parent.insertBefore(node,cursor);
+ }
+ for(const el of [...parent.children])if(!kept.has(el))el.remove();
+}
+function syncSavedRows(box,next){
+ const key=el=>el.getAttribute('data-document-id')||el.getAttribute('data-history-id')||'';
+ for(const row of next.children)savedMarkup.set(row,row.outerHTML);
+ syncSavedChildren(box,next,key,(old,fresh)=>{
+  if((savedMarkup.get(old)||old.outerHTML)!==savedMarkup.get(fresh))return false;
+  const actions=old.querySelectorAll('button'),nextActions=fresh.querySelectorAll('button');
+  actions.forEach((button,i)=>{button.onclick=nextActions[i].onclick;});
+  return true;
+ });
+}
+function syncSavedGroups(box,next){
+ syncSavedChildren(box,next,el=>el.dataset.savedMonth,(old,fresh)=>{
+  if(old.className!==fresh.className)return false;
+  const heading=old.querySelector('h3'),incoming=fresh.querySelector('h3');
+  if(heading.innerHTML!==incoming.innerHTML)heading.innerHTML=incoming.innerHTML;
+  syncSavedRows(old.querySelector('tbody'),fresh.querySelector('tbody'));
+  return true;
+ });
+ // Newly inserted groups have not yet passed through syncSavedRows.
+ for(const row of box.querySelectorAll('[data-saved-row]'))if(!savedMarkup.has(row))savedMarkup.set(row,row.outerHTML);
+}
 function renderList(kind,items){
  const L=LISTS[kind],f=filters[kind],bar=$(L.bar),box=$(L.box);if(!bar||!box)return;
  const shown=items.filter(i=>(f.fy==='all'||String(fyOf(i.date))===f.fy)&&(f.month==='all'||monthOf(i.date)===f.month)&&L.match(f,i));
@@ -4286,15 +4321,17 @@ function renderList(kind,items){
  if(sel)sel.innerHTML='<label>会計年度 <select data-ddf="fy">'+opt('all','すべて',f.fy)+yearOptions(items.map(i=>i.date)).map(y=>opt(y,y+'年度',f.fy)).join('')+'</select></label><label>発行月 <select data-ddf="month">'+opt('all','すべての月',f.month)+monthOptions(f.month)+'</select></label>'+L.extra(f);
  const count=bar.querySelector('.dd-count');if(count)count.textContent='表示 '+shown.length+' 件 ／ '+L.unit+' '+items.length+' 件';
  const groups=new Map();for(const i of shown){const k=monthTitle(i.date);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}
- box.replaceChildren();
- if(!groups.size){const e=document.createElement('section');e.className='dd-panel dd-pad dd-empty';e.innerHTML=L.empty;box.append(e);return;}
+ const saved=kind==='saved',next=saved?document.createDocumentFragment():box;
+ if(!saved)box.replaceChildren();
+ if(!groups.size){const e=document.createElement('section');e.className='dd-panel dd-pad dd-empty';e.innerHTML=L.empty;box.replaceChildren(e);return;}
  let first=true;
  for(const [month,list] of groups){
-  const sec=document.createElement('section');sec.className='dd-panel dd-month-group';
+  const sec=document.createElement('section');sec.className='dd-panel dd-month-group';if(saved)sec.dataset.savedMonth=month;
   sec.innerHTML='<h3>'+L.title(month,list.length)+'</h3><div class="biz-table-wrap"><table class="biz-table'+(L.table?' '+L.table:'')+'"><thead>'+L.head(first)+'</thead><tbody></tbody></table></div>';first=false;
   const body=sec.querySelector('tbody');for(const i of list){if(typeof i.row==='string')body.insertAdjacentHTML('beforeend',i.row);else body.append(i.row);}
-  box.append(sec);
+  next.append(sec);
  }
+ if(saved)syncSavedGroups(box,next);
 }
 function wireList(kind){
  const L=LISTS[kind],bar=$(L.bar);if(!bar||bar.dataset.ddWired)return;bar.dataset.ddWired='1';
@@ -4303,7 +4340,7 @@ function wireList(kind){
 }
 // one open 操作▾ menu at a time; a click outside closes it
 document.addEventListener('click',e=>{const own=e.target.closest?.('details.action-menu');for(const d of document.querySelectorAll('details.action-menu[open]'))if(d!==own)d.open=false;});
-window.TsukinowaDesktopLists={active:desktop,render:renderList,savedRow,clear:kind=>{if(kind==='estimates')$(LISTS.estimates.box)?.replaceChildren();}};
+window.TsukinowaDesktopLists={active:desktop,render:renderList,savedRow,syncSavedRows,clear:kind=>{if(kind==='estimates')$(LISTS.estimates.box)?.replaceChildren();}};
 // ---------- 設定: 会社情報 (read-only, from the existing 帳票 template) ----------
 function renderCompanyInfo(){
  const box=$('ddCompanyInfo');if(!box)return;
