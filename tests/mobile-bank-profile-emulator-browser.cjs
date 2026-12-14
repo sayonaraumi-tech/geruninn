@@ -43,6 +43,24 @@ const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').t
  assert.deepEqual(await view(staff),FULL);
  assert.deepEqual(await staff.evaluate(()=>window.__issuerDocReads),['companies/tsukinowa/settings/companyProfile']);
  assert.equal(await staff.evaluate(()=>window.__holdTestCompanyProfile),true,'listener did not deliver; single direct read recovered the issuer profile');
+ // Same saved invoice on an independent mobile login while both issuer reads are stalled.
+ const mobilePreview=await h.login(390,{role:'staff',delayCompanyProfile:true,companyProfileRead:'hold'});
+ await mobilePreview.waitForFunction(()=>loadConfirmedHistory().some(d=>d.customerName==='テスト顧客'));
+ await mobilePreview.evaluate(()=>openSavedDoc(loadConfirmedHistory().findIndex(d=>d.customerName==='テスト顧客')));
+ await mobilePreview.locator('.btn-preview').click();
+ assert(!await mobilePreview.locator('#previewArea').isVisible(),'mobile must not reveal a blank invoice');
+ await mobilePreview.waitForFunction(()=>window.__resumeTestCompanyProfileGet);
+ await mobilePreview.evaluate(()=>window.__resumeTestCompanyProfileGet());
+ await mobilePreview.locator('#previewArea').waitFor({state:'visible'});
+ assert.deepEqual(await view(mobilePreview),FULL);
+ const fresh=await h.login(390,{role:'staff',delayCompanyProfile:true,companyProfileRead:'hold'});
+ await fresh.evaluate(()=>{bizSwitchPage('chohyo');setDocType('invoice');});
+ await fresh.locator('.btn-preview').click();
+ assert(!await fresh.locator('#previewArea').isVisible(),'mobile draft must wait too');
+ await fresh.waitForFunction(()=>window.__resumeTestCompanyProfileGet);
+ await fresh.evaluate(()=>window.__resumeTestCompanyProfileGet());
+ await fresh.locator('#previewArea').waitFor({state:'visible'});
+ assert.deepEqual(await view(fresh),FULL);
  const reopened=await h.login(1280,{role:'staff',delayCompanyProfile:true});
  await reopened.evaluate(()=>bizSwitchPage('savedDocs'));
  await reopened.waitForFunction(()=>document.querySelector('#leftCard').textContent.includes('テスト銀行'));
@@ -51,6 +69,9 @@ const view=page=>page.evaluate(()=>({phone:document.getElementById('dCoPhone').t
  const refused=await h.login(390,{role:'staff',delayCompanyProfile:true,companyProfileRead:'deny'});
  const alerts=[];refused.on('dialog',d=>alerts.push(d.message()));
  await refused.waitForFunction(()=>loadConfirmedHistory().some(d=>d.customerName==='テスト顧客'));
+ await refused.evaluate(()=>openSavedDoc(loadConfirmedHistory().findIndex(d=>d.customerName==='テスト顧客')));
+ await refused.locator('.btn-preview').click();
+ assert(!await refused.locator('#previewArea').isVisible(),'denied profile read must not reveal invoice');
  await refused.evaluate(async()=>{const n=loadConfirmedHistory().findIndex(d=>d.customerName==='テスト顧客');openSavedDoc(n);window.html2pdf=()=>{throw Error('PDF must not run when company profile read is denied');};await doPrint();});
  assert.match(alerts.at(-1),/振込先の閲覧権限/);
  assert.match(await refused.locator('#companyProfileWarning').textContent(),/会社の振込先を読み込めません/);assert.equal(await refused.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().length),0);

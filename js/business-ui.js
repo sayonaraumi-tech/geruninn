@@ -134,7 +134,7 @@ function reloadCompanyProfile(){
  const request=current.readCompanyProfile().then(value=>{
   if(epoch===profileEpoch&&!companyProfileLoaded)acceptCompanyProfile(value);
  }).catch(error=>{
-  if(epoch===profileEpoch&&!companyProfileLoaded){profileError=error.code||'unavailable';root.applyCompanyProfile?.();}
+  if(epoch===profileEpoch&&profileRead===request&&!companyProfileLoaded){profileError=error.code||'unavailable';root.applyCompanyProfile?.();}
  }).finally(()=>{if(profileRead===request)profileRead=null;});
  profileRead=request;return request;
 }
@@ -146,33 +146,42 @@ function waitForCompanyProfile(){
  if(profileError==='permission-denied')return Promise.resolve();
  return new Promise(resolve=>{
   const done=()=>{clearTimeout(timeout);root.removeEventListener(profileReadyEvent,done);resolve();};
-  const timeout=setTimeout(done,8000);
+  const epoch=profileEpoch;
+  const timeout=setTimeout(()=>{
+   if(epoch===profileEpoch&&!companyProfileLoaded){
+    // Release an unresolved read so the next attempt can retry.
+    profileRead=null;profileError=profileError||'timeout';root.applyCompanyProfile?.();
+   }
+   done();
+  },8000);
   root.addEventListener(profileReadyEvent,done,{once:true});
   // iOS can sync the document list without the separate issuer subscription delivering. Repair the read, not the invoice.
   reloadCompanyProfile().then(()=>{if(companyProfileLoaded||profileError==='permission-denied')done();});
  });
 }
-async function issuerProfileReadyForOutput(type){
- const staff=client?.getState()?.role==='staff',bankDoc=['invoice','onoda'].includes(type);
- if(!enabled||!staff&&(!bankDoc||!matchMedia('(max-width:800px)').matches))return true;
- if(!ready())return false;
+async function issuerProfileReadyForDocument(type,{preview=false}={}){
+ const staff=client?.getState()?.role==='staff',bankDoc=['invoice','onoda'].includes(type),epoch=profileEpoch;
+ if(!enabled||!staff&&(preview||!bankDoc||!matchMedia('(max-width:800px)').matches))return true;
+ if(preview?(!sync||client?.getState()?.phase!=='ready'):!ready())return false;
  if(!companyProfileLoaded&&!pendingProfile()){
-  const button=document.querySelector('.btn-print'),label=button?.textContent;
+  const button=preview?null:document.querySelector('.btn-print'),label=button?.textContent;
   if(button){button.textContent='発行元情報を確認中…';button.disabled=true;}
   try{await waitForCompanyProfile();}
   finally{if(button){button.textContent=label;button.disabled=false;}}
  }
+ if(epoch!==profileEpoch)return false;
  if(!companyProfileLoaded&&!pendingProfile()){
-  alert(profileError==='permission-denied'
+  if(!preview)alert(profileError==='permission-denied'
    ?'このアカウントでは発行元情報を読み込めません。管理者に「振込先の閲覧権限」を確認してください。請求書は変更されていません。'
    :'振込先を取得できませんでした。接続を確認して、同じ請求書から再ダウンロードしてください。');
   return false;
  }
  const p=companyProfileState().profile;
  const missing=[];
+ if(staff&&!['postalCode','address','phone','email'].every(k=>String(p?.[k]||'').trim()))missing.push('会社情報');
  if(staff&&!/^data:image\/(png|jpeg);base64,/.test(p?.sealImage||''))missing.push('印影');
  if(bankDoc&&(p||staff)&&!['bankName','bankBranch','bankAccountNumber','bankAccountHolder'].every(k=>String(p?.[k]||'').trim()))missing.push('振込先');
- if(missing.length){alert(missing.join('・')+'が未登録です。管理者に「設定 ＞ 発行元情報」の確認を依頼してください。');return false;}
+ if(missing.length){if(!preview)alert(missing.join('・')+'が未登録です。管理者に「設定 ＞ 発行元情報」の確認を依頼してください。');return false;}
  return true;
 }
 let pdfOutputPending=false;
@@ -181,13 +190,13 @@ root.doPrint=async function(){
  pdfOutputPending=true;
  try{
   const target=collectFormState();
-  if(await issuerProfileReadyForOutput(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return await original.doPrint();
+  if(await issuerProfileReadyForDocument(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return await original.doPrint();
  }finally{pdfOutputPending=false;}
 };
 const originalSystemPrint=root.systemPrint;
 root.systemPrint=async function(){
  const target=collectFormState();
- if(await issuerProfileReadyForOutput(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return originalSystemPrint();
+ if(await issuerProfileReadyForDocument(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return originalSystemPrint();
 };
 root.onodaStorageKey=function(month){if(!enabled)return original.onodaStorageKey(month);return 'tsukinowa_cloud_onoda_'+identity.replaceAll('/','_')+'_'+month;};
 root.saveOnodaDraft=function(){if(enabled&&!sync)return;return original.saveOnodaDraft();};
@@ -377,7 +386,7 @@ function archiveDocument(h){
  command({type:'archiveDocument',documentId:h.documentId,expectedRevision:h.cloudRevision});
 }
 function renderDocuments(boxId,kind){
- const box=el(boxId);if(!box)return;box.replaceChildren();const q=(el('savedDocSearch')?.value||'').toLowerCase();
+ const box=el(boxId);if(!box)return;const next=document.createDocumentFragment(),q=(el('savedDocSearch')?.value||'').toLowerCase();
  // desktop 保存帳票 (霧藍 design) shows the same actions in month-grouped rows with an 操作▾ menu; 帳票 history and mobile keep the cards
  const lists=!kind&&root.TsukinowaDesktopLists?.active()?root.TsukinowaDesktopLists:null,items=[];
  history.forEach((h,i)=>{
@@ -407,10 +416,12 @@ function renderDocuments(boxId,kind){
   const strong=document.createElement('strong');strong.textContent=label;if(h.documentStatus!=='active')strong.style.color='#a23';row.append(strong);
   const p=document.createElement('p');p.textContent=detail;row.append(p);
   for(const x of parts){if(x.summary){const s=document.createElement('p');s.textContent=x.summary;row.append(s);continue;}const b=document.createElement('button');b.type='button';b.className='biz-btn';b.textContent=x.text;b.onclick=x.run;row.append(b);}
-  box.append(row);
+  next.append(row);
  });
  if(lists)return lists.render('saved',items);
- if(!box.childNodes.length)box.textContent='保存済み帳票はありません。';
+ if(!next.childNodes.length){box.textContent='保存済み帳票はありません。';return;}
+ const syncRows=!kind&&root.TsukinowaDesktopLists?.syncSavedRows;
+ if(syncRows)syncRows(box,next);else box.replaceChildren(next);
 }
 root.renderAllSavedDocs=function(){if(!enabled)return original.renderAllSavedDocs();renderDocuments('allSavedDocsList');};
 root.renderConfirmedHistory=function(){if(!enabled)return original.renderConfirmedHistory();renderDocuments('confirmedHistoryList',docType);};
@@ -478,7 +489,10 @@ async function changeCalendarSaleFor(eventId,action,value,reasonText){
  }
  bizPersist();bizRefreshAll();return {saleId:sale.id,[action==='edit'?'edited':'cancelled']:true};
 }
-root.TsukinowaBusinessUI={companyProfile:()=>companyProfileRow,companyProfileState,pendingMessage,registerPayment,calendarSale:{state:calendarSaleState,register:registerCalendarSaleFor,change:changeCalendarSaleFor},invoiceBalance,patchPending,
+root.TsukinowaBusinessUI={companyProfile:()=>companyProfileRow,companyProfileState,
+ prepareIssuerPreview(){if(!enabled||client?.getState()?.role!=='staff')return true;const id=docId,type=docType;
+  return issuerProfileReadyForDocument(type,{preview:true}).then(ok=>ok&&id===docId&&type===docType);},
+ pendingMessage,registerPayment,calendarSale:{state:calendarSaleState,register:registerCalendarSaleFor,change:changeCalendarSaleFor},invoiceBalance,patchPending,
  configure(value){const changed=enabled!==value;enabled=value;if(enabled){if(changed)clearView();el('coreSyncStatus').textContent='ログイン待ち';}else el('coreSyncStatus').textContent='端末内保存';},
  auth(state,instance){client=instance;const next=state.phase==='ready'?`${state.projectId}/${state.companyId}/${state.user.uid}/${state.role}`:'';
   // The core removes listeners on every token refresh, so rebuild once per auth-ready transition.
