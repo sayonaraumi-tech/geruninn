@@ -288,29 +288,40 @@ function duplicateReceiptAction(documentId){
  if(!candidates.length)return null;
  return {documentNo:record.payload.snapshot.invoiceNo,run:()=>deleteDuplicateBankReceipt(record,candidates)};
 }
+function confirmDuplicateReceiptNumbers(wrongNo,keeperNo){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog');d.id='duplicateReceiptConfirm';d.className='dd-dialog';d.setAttribute('aria-label','重複領収書を取り消す');
+  d.style.cssText='position:fixed;inset:0;margin:auto;width:min(460px,calc(100vw - 28px));max-height:90vh;overflow:auto;padding:20px;box-sizing:border-box;border:1px solid var(--dd-line,#d4ddd7);border-radius:12px;background:var(--dd-panel,#fff);color:var(--dd-fg,#26332e);box-shadow:0 20px 60px rgba(0,0,0,.25)';
+  d.innerHTML='<h3>重複領収書を取り消す</h3><p style="margin:10px 0 8px">取り消す：<strong data-void style="color:#a53c33"></strong><br>残す：<strong data-keep></strong></p>'+
+   '<p style="margin-bottom:12px">重複した売上・入金と、この領収書から自動作成された日程だけを取り消します。銀行明細は変更しません。</p>'+
+   '<label>取り消す領収書の番号を入力<input style="display:block;width:100%;margin-top:5px" data-number type="text" autocomplete="off" required></label>'+
+   '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="biz-btn" data-back>戻る</button>'+
+   '<button type="button" class="biz-btn primary" data-submit disabled>重複取消を確定</button></div>';
+  d.querySelector('[data-void]').textContent='No.'+wrongNo;
+  d.querySelector('[data-keep]').textContent='No.'+keeperNo;
+  const input=d.querySelector('[data-number]'),submit=d.querySelector('[data-submit]');
+  input.addEventListener('input',()=>{submit.disabled=input.value.trim()!==wrongNo;});
+  submit.onclick=()=>{if(input.value.trim()===wrongNo)d.close('confirmed');};
+  d.querySelector('[data-back]').onclick=()=>d.close();
+  d.addEventListener('close',()=>{const yes=d.returnValue==='confirmed';d.remove();resolve(yes);},{once:true});
+  document.body.append(d);d.showModal();
+ });
+}
 async function deleteDuplicateBankReceipt(record,candidates){
  if(!ready()||client.getState().role!=='admin')return false;
- const pays=new Map((rows.payments||[]).map(r=>[r.id,r.payload]));
- const wrong=pays.get(record.payload.paymentId);
- const linked=candidates.filter(r=>{const p=pays.get(r.payload.paymentId);return p&&!p.deletedAt&&p.bankTxnId&&p.confirmation==='bank-confirmed';});
- let saved=linked.length===1?linked[0]:null,bank=null;
- if(!linked.length&&candidates.length===1){
-  const q=pays.get(candidates[0].payload.paymentId),A=root.TsukinowaAccounting;
-  if(q&&!q.deletedAt&&!q.bankTxnId&&!q.bankId&&!q.bankTransactionDate&&!q.platformSettlementBankId&&q.confirmation==='bank-confirmed'){
-   const matches=(rows.bankTransactions||[]).filter(r=>root.TsukinowaBusiness.isOpenDuplicateReceiptBank(r.payload,q,A));
-   if(matches.length===1){saved=candidates[0];bank=matches[0];}
-  }
+ const pays=new Map((rows.payments||[]).map(r=>[r.id,r.payload])),wrong=pays.get(record.payload.paymentId);
+ if(!wrong||wrong.bankTxnId||wrong.bankId||wrong.bankTransactionDate||wrong.platformSettlementBankId||candidates.length!==1){
+  alert('取消対象が銀行照合済み、または残す領収書を1件に特定できません。データは変更していません。');return false;
  }
- if(!wrong||wrong.bankTxnId||wrong.bankId||!saved){alert('残す領収書の銀行明細を1件に絞れません。銀行CSVを取り込むか、銀行照合で原本を確認してください。データは変更していません。');return false;}
- const one=record.payload.snapshot.invoiceNo,two=saved.payload.snapshot.invoiceNo;
+ const saved=candidates[0],one=record.payload.snapshot.invoiceNo,two=saved.payload.snapshot.invoiceNo;
  if(!navigator.onLine||sync.getQueue().length){alert('オンラインで、ほかの操作の同期が完了してから実行してください。');return false;}
- const proof=bank?'銀行明細 '+bank.payload.bankTransactionDate+' ／ '+bank.payload.description+' ／ '+bizMoney(bank.payload.incoming)+' を No.'+two+' に照合します。':'No.'+two+' と照合済みの銀行明細はそのまま残します。';
- if(!confirm('No.'+one+' を削除しますか？\n重複した売上・入金・自動作成された日程も取消します。\n'+proof))return false;
+ if(!await confirmDuplicateReceiptNumbers(one,two))return false;
  try{
-  await sync.service.execute({type:'cancelDuplicateBankReceipt',operationId:uuid(),documentId:record.id,expectedRevision:record.revision,keeperId:saved.id,keeperRevision:saved.revision,...(bank?{bankTxnId:bank.id,bankRevision:bank.revision}:{})});
-  alert(bank?'重複領収書を削除し、残す領収書を銀行明細と照合しました。':'重複領収書を削除しました。残す領収書と銀行明細は変更していません。');
-   return true;
- }catch(e){alert('削除できません：'+e.message);return false;}
+  await sync.service.execute({type:'cancelDuplicateBankReceipt',operationId:uuid(),documentId:record.id,expectedRevision:record.revision,
+   keeperId:saved.id,keeperRevision:saved.revision,confirmedWrongNo:one,confirmedKeeperNo:two});
+  alert('重複領収書を取り消しました。残す領収書と銀行明細は変更していません。');
+  return true;
+ }catch(e){alert('取消できません：'+e.message);return false;}
 }
 function manageDocument(index,action){
  if(!enabled||!ready()||client.getState().role!=='admin')return alert('帳票管理は管理者のみ実行できます。');
