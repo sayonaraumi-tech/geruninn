@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-// Compare against the live 見積履歴 styles instead of freezing another theme.
+// Compare shared desktop styles against 見積履歴 and unchanged admin mobile styles against 売上・入金.
 module.exports=async function assertSharedTheme(page,pageId){
  await page.evaluate(()=>scrollTo(0,0));
  const styles=await page.evaluate(id=>{
@@ -9,7 +9,7 @@ module.exports=async function assertSharedTheme(page,pageId){
   const desktopLists=matchMedia('(min-width:801px)').matches&&document.body.classList.contains('dd');
   const selectors={page:null,title:'.biz-title h1',section:desktopLists?':is(.biz-section:not(.dd-list),.dd-list>.biz-section-head)':'.biz-section',heading:'.biz-section h2',th:'.biz-table th',table:'.biz-table'};
   const before=window.testRecords?JSON.stringify([...testRecords]):null;
-  const target=document.getElementById(id),reference=document.getElementById('pageEstimates');
+  const target=document.getElementById(id),reference=document.getElementById(desktopLists?'pageEstimates':'pageSales');
   const targetStyles=read(target,selectors);
   target.classList.remove('active');reference.classList.add('active');
   const referenceStyles=read(reference,selectors);
@@ -29,10 +29,10 @@ module.exports=async function assertSharedTheme(page,pageId){
  const desktop=page.viewportSize().width>800;// chiori desktop design (>=801px): sidebar shell and theme tokens instead of the black top bar.
  for(const key of ['page','title','th','table']){assert.equal(styles.targetStyles[key].fontFamily,styles.referenceStyles[key].fontFamily);}
  // History needs a wider desktop container for its intact action group.
- assert.equal(styles.referenceStyles.page.maxWidth,desktop?'1650px':'1440px');
+ assert.equal(styles.referenceStyles.page.maxWidth,desktop?'1650px':'1180px');
  assert.equal(styles.targetStyles.page.maxWidth,desktop?'1650px':pageId==='pageEstimates'?'1440px':'1180px');
  delete styles.targetStyles.page.maxWidth;delete styles.referenceStyles.page.maxWidth;
- assert.deepEqual(styles.targetStyles,styles.referenceStyles,pageId+' must share 見積履歴 typography and containers');
+ assert.deepEqual(styles.targetStyles,styles.referenceStyles,pageId+' must share typography and containers with the reference for this viewport');
  for(const button of [...styles.targetButton,...styles.baselineButton])delete button.fontFamily;
  assert.deepEqual(styles.targetButton,styles.baselineButton,pageId+' ordinary and gold primary buttons');
  assert.equal(styles.titleClear,true,'title stays below navigation');assert.equal(styles.overflow,false);

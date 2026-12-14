@@ -1,0 +1,43 @@
+const {start,assert}=require('./emulator-ui-harness.cjs');
+const path=require('node:path');
+const out=process.env.STAFF_UI_PREVIEWS;
+const shot=(p,name)=>out?p.screenshot({path:path.join(out,name+'.png'),animations:'disabled'}):Promise.resolve();
+const fits=p=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
+(async()=>{const h=await start();try{
+ const admin=await h.login(1280);
+ await admin.evaluate(async()=>{const svc=TsukinowaBusiness.createService(TsukinowaBusinessUI.getClient());
+  await svc.execute({type:'calendarLocal',operationId:'preview_calendar_day',action:'save',event:{date:'2026-11-30',title:'サンプル現場　壁紙張替え',start:'2026-11-30T10:00:00+09:00',end:'2026-11-30T12:00:00+09:00'}});
+  await svc.execute({type:'saveDocument',operationId:'preview_estimate',expectedRevision:0,snapshot:{documentId:'test_estimate_preview',docType:'estimate',customerName:'サンプル管理株式会社',invoiceDate:'2026-11-28',items:[{content:'洋室のクロス張替え',qty:30,unit:'m',price:1400,taxable:true}]}});
+ });
+ for(const width of [320,390,800,1280]){
+  const p=await h.login(width,{role:'staff'});
+  await p.locator('#bizNav [data-page=calendar]').click();
+  await p.locator('#ddCalendar [data-dd-day="2026-11-30"]').click();
+  await p.locator('#ddCalendar .dd-day-item').getByText('サンプル現場　壁紙張替え',{exact:true}).waitFor();
+  assert.deepEqual(await p.locator('#ddCalendar .dd-panel h3').allTextContents(),['月間カレンダー','2026-11-30 / 予定 ＋']);
+  assert.ok(await p.locator('#ddCalendarNew').isVisible());
+  assert.ok(await fits(p),'calendar horizontal overflow '+width);
+  if(width===390)await shot(p,'01-手机390-日程');
+  if(width===1280)await shot(p,'02-电脑1280-日程');
+  await p.getByRole('button',{name:'翌月 ›',exact:true}).click();assert.match(await p.locator('#ddCalMonthLabel').innerText(),/12月/);
+  await p.getByRole('button',{name:'‹ 前月',exact:true}).click();assert.match(await p.locator('#ddCalMonthLabel').innerText(),/11月/);
+  await p.locator('#ddCalendar [data-dd-day="2026-11-30"]').click();
+  await p.locator('#ddCalendar [data-dd-new-day]').click();assert.equal(await p.inputValue('#ddLeDate'),'2026-11-30');await p.locator('#ddLeCancel').click();
+  await p.locator('#bizNav [data-page=estimates]').click();
+  const list=p.locator('#estimateGroups');
+  await list.getByText('サンプル管理株式会社',{exact:true}).waitFor();
+  assert.deepEqual(await p.locator('#ddEstimateFilters select').evaluateAll(es=>es.map(e=>e.dataset.ddf)),['fy','month','state']);
+  assert.ok(await p.locator('#estimateShowIssued').isVisible());
+  assert.ok(await fits(p),'estimates horizontal overflow '+width);
+  if(width===390)await shot(p,'03-手机390-見積履歴');
+  if(width===1280)await shot(p,'04-电脑1280-見積履歴');
+  await p.locator('#ddEstimateFilters [data-ddf=state]').selectOption('受注');
+  await p.getByText('該当する見積書はありません',{exact:true}).waitFor();
+  await p.locator('#ddEstimateFilters [data-ddf-reset]').click();
+  await list.getByRole('button',{name:'開く',exact:true}).click();
+  await p.waitForFunction(()=>document.querySelector('#pageChohyo.active')&&document.querySelector('#customerName').value==='サンプル管理株式会社');
+  console.log('PASS calendar month switch and date dialog; estimate history filters and open '+width+'px');
+  await p.context().close();
+ }
+ assert.deepEqual(h.errors,[]);
+}finally{await h.stop()}})().catch(e=>{console.error(e);process.exitCode=1;});
