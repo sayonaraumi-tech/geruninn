@@ -2085,9 +2085,10 @@ function applyCompanyProfile() {
   for (const el of document.querySelectorAll('[data-company-profile-missing]')) el.hidden = ok;
   const staff=companyProfileCloud()&&window.TsukinowaBusinessUI?.getClient?.()?.getState().role==='staff';
   const state=staff?window.TsukinowaBusinessUI?.companyProfileState?.():null;
+  if (staff && !ok) document.getElementById('previewArea')?.classList.remove('show');
   set('companyProfileWarningText', state&&!state.loaded
     ? state.readIssue==='permission-denied'?'このアカウントでは会社の振込先を読み込めません。管理者に確認してください。'
-      :state.readIssue?'会社の振込先を取得できませんでした。通信を確認してください。':'会社の振込先を読み込み中です。'
+      :state.readIssue?'発行元情報を取得できませんでした。通信を確認し、プレビューを押して再試行してください。':'発行元情報（振込先・印影など）を読み込み中です。'
     : staff?'発行元情報に未登録の項目があります。管理者に確認してください。'
       :'⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。');
   const profileSettings=document.querySelector('#companyProfileWarning a');
@@ -2856,10 +2857,22 @@ function fitInvoiceToOnePage(inv = document.querySelector('.invoice'), type = do
   }
 }
 
+function openInvoicePreview(scroll = false) {
+  const show = () => {
+    if (!document.getElementById('pageChohyo')?.classList.contains('active')) return;
+    const area = document.getElementById('previewArea');
+    area.classList.add('show');
+    fitInvoiceToOnePage();
+    if (scroll) area.scrollIntoView({ behavior: 'smooth' });
+  };
+  const issuer = window.TsukinowaBusinessUI?.prepareIssuerPreview?.();
+  if (issuer === undefined || issuer === true) return show();
+  return issuer.then(ok => { if (ok) show(); });
+}
 function togglePreview() {
   const area = document.getElementById('previewArea');
-  area.classList.toggle('show');
-  if (area.classList.contains('show')) { fitInvoiceToOnePage(); area.scrollIntoView({ behavior: 'smooth' }); }
+  if (area.classList.contains('show')) { area.classList.remove('show'); return; }
+  return openInvoicePreview(true);
 }
 
 function buildPrintFilename() {
@@ -4309,7 +4322,7 @@ function renderCompanyInfo(){
 function showDesktopPreview(){
  if(!desktop()||!$('pageChohyo')?.classList.contains('active'))return;
  const area=$('previewArea');if(!area||area.classList.contains('show'))return;
- area.classList.add('show');if(typeof fitInvoiceToOnePage==='function')fitInvoiceToOnePage();
+ return openInvoicePreview();
 }
 // ==== page:infra ====
 // Structural pass: the design's page anatomy (header buttons, KPI row, list panels, dialogs) built from the existing data and handlers.
