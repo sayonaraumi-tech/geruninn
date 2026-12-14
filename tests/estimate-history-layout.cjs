@@ -18,10 +18,10 @@ module.exports=async(page)=>{
    const cells=[...row.cells],buttons=[...row.querySelectorAll('button')],tops=buttons.map(b=>b.getBoundingClientRect().top);
    return {tops,buttons:buttons.length,nowrap:[0,3,4,5,6].every(i=>getComputedStyle(cells[i]).whiteSpace==='nowrap'),font:getComputedStyle(cells[0]).fontSize,fit:buttons.every(b=>b.scrollWidth<=b.clientWidth),height:row.getBoundingClientRect().height};
   }));
-  for(const m of metrics){assert.equal(m.buttons,3);assert.equal(new Set(m.tops).size,1);assert(m.nowrap);assert(m.fit);assert.equal(m.font,width>800?'12px':'13px');/* desktop: 霧藍 design table 12px */assert(m.height<90);}
+  for(const m of metrics){assert.equal(m.buttons,3);assert(m.fit);if(width>800){assert.equal(new Set(m.tops).size,1);assert(m.nowrap);assert.equal(m.font,'12px');assert(m.height<90);}else{assert(m.height<245);}}
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(width===1920)assert(await page.locator('#pageEstimates .biz-table-wrap:visible').evaluateAll(ws=>ws.length>0&&ws.every(e=>e.scrollWidth<=e.clientWidth)));
-  if(width===390)assert(await page.locator('#pageEstimates .biz-table-wrap').evaluate(e=>e.scrollWidth>e.clientWidth));
+  if(width===390)assert(await page.locator('#pageEstimates .biz-table-wrap:visible').evaluateAll(ws=>ws.length>0&&ws.every(e=>e.scrollWidth<=e.clientWidth)));
   await page.locator('#estimateSearch').fill('株式会社');assert.equal((await dates())[0],'2026-11-03');assert.match(await page.locator('#estimateList tr[data-estimate-row]').first().innerHTML(),/newer/);
   await page.getByRole('button',{name:'見積日'}).click();assert.equal((await dates())[0],'2026-10-03');assert.equal(await page.locator('#estimateDateHeader').getAttribute('aria-sort'),'ascending');
   await page.getByRole('button',{name:'見積日'}).click();assert.equal((await dates())[0],'2026-11-03');

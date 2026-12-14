@@ -15,10 +15,10 @@ const business={estimates:[],projects:[],calendar:[google,system],audit:[],expen
  await page.addInitScript(b=>{if(!localStorage.getItem('tsukinowa_business_v1'))localStorage.setItem('tsukinowa_business_v1',b);},JSON.stringify(business));
  await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>bizSwitchPage('calendar'));
  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tsukinowa_business_v1')).calendar);
- const mobile=width<=800,newButton=mobile?'#ddCalendar [data-dd-new]':'#pageCalendar .biz-title button:has-text("＋ 本地予定")';
+ const mobile=width<=800,newButton=mobile?'#ddCalendarNew':'#pageCalendar .biz-title button:has-text("＋ 本地予定")';
  if(mobile){
-  // Mobile: the month grid and the 本地予定 dialog are added; the desktop header controls stay hidden and the existing list keeps its five columns.
-  assert.equal(await page.locator('#pageCalendar .biz-title button:has-text("本地予定")').isVisible(),false);
+  // Mobile: the month grid and the 本地予定 dialog are added; the shared desktop header controls are available and there is no duplicate legacy list.
+  assert.equal(await page.locator('#ddCalendarNew').isVisible(),true);
   assert.equal(await page.locator('#pageCalendar table').count(),0,'no duplicate 同期済み日程 table');
   assert.match(await monthText(page),/Google 打合せ/);
   assert.equal(await page.locator('#ddCalendar .dd-cal').isVisible(),true,'mobile month grid');assert.equal(await page.locator('#ddCalendar [data-dd-day]').count(),31);

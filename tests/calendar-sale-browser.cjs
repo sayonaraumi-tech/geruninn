@@ -11,7 +11,7 @@ async function open(browser,width,answers){
  await page.addInitScript(b=>{if(!localStorage.getItem('tsukinowa_business_v1'))localStorage.setItem('tsukinowa_business_v1',b);},JSON.stringify(business));
  await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>bizSwitchPage('calendar'));return {page,errors};
 }
-const newButton=width=>width<=800?'#ddCalendar [data-dd-new]':'#pageCalendar .biz-title button:has-text("＋ 本地予定")';
+const newButton=width=>width<=800?'#ddCalendarNew':'#pageCalendar .biz-title button:has-text("＋ 本地予定")';
 async function create(page,width,{date,title,amount,method,customer}){
  await page.locator(newButton(width)).click();
  assert.equal(await page.locator('#ddLeSale').isVisible(),true);assert.equal(await page.locator('#ddLeSaleFields').isVisible(),false,'sale fields closed by default');

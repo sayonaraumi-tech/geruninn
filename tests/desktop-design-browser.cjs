@@ -22,11 +22,14 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
    const before=await businessStorage(page);
    const visibleAdded=()=>page.locator('.dd-only,#ddCrumb,#ddThemes,#ddHomeAnalytics,#ddCalendar,#ddChohyoHead').evaluateAll(xs=>xs.filter(x=>x.getClientRects().length&&getComputedStyle(x).display!=='none').map(x=>x.id||x.textContent));
    if(mobile){
-    for(const route of routes){await page.evaluate(r=>bizSwitchPage(r),route);assert.deepEqual(await visibleAdded(),route==='calendar'?['ddCalendar']:[],width+'px '+route+' shows no desktop-design element (日程 shows only the month grid)');}
+    const phoneShared={calendar:['ddCalendar','ddCalendarNew','‹ 前月','ddCalMonthLabel','翌月 ›'],estimates:['＋ 見積書作成','クリア','estimateGroups'],chohyo:['ddChohyoHead','保存帳票へ','ddDocActions','ddInvoiceReg','ddPreviewPlaceholder','値引きを適用（必要な場合のみ）'],savedDocs:['＋ 帳票作成','クリア']};
+    for(const route of routes){await page.evaluate(r=>bizSwitchPage(r),route);const actual=await visibleAdded();for(const name of actual)assert((phoneShared[route]||[]).includes(name.trim())||(['savedDocs','estimates'].includes(route)&&/^(会計年度|表示 )/.test(name.trim()))||(route==='calendar'&&/^＋ 本地予定‹ 前月.*翌月 ›$/.test(name.trim())),width+'px '+route+' unexpected desktop design control: '+name);}
+    await page.evaluate(()=>bizSwitchPage('dashboard'));
     const style=await page.evaluate(()=>({pad:getComputedStyle(document.body).paddingLeft,bar:getComputedStyle(document.querySelector('.biz-topbar')).backgroundColor,nav:getComputedStyle(document.getElementById('bizNav')).position}));
     assert.deepEqual(style,{pad:'0px',bar:'rgb(20, 20, 20)',nav:'static'},width+'px keeps the previous top navigation');
     await page.evaluate(()=>bizSwitchPage('chohyo'));assert.equal(await page.locator('#previewArea').isVisible(),false,'mobile preview stays behind the existing toggle');
-    assert.equal(await page.locator('#confirmedHistoryCard').isVisible(),true,'mobile keeps the history card');
+    assert.equal(await page.locator('#confirmedHistoryCard').count(),0,'saved history is not duplicated below the editor');
+    assert.ok(await page.getByRole('button',{name:'保存帳票へ'}).isVisible());
     await page.evaluate(()=>bizSwitchPage('dashboard'));assert.equal(await page.locator('#pageDashboard h1').innerText(),'経営ダッシュボード','mobile keeps the previous heading');
     await page.evaluate(()=>bizSwitchPage('settings'));assert.equal(await page.locator('#pageSettings h1').innerText(),'設定');
     await page.evaluate(()=>bizSwitchPage('sales'));assert(await page.locator('#pageSales .biz-title button',{hasText:'手動売上'}).isVisible(),'mobile keeps its manual-sale button');
@@ -91,7 +94,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     assert.equal(await page.locator('#ddEstimateFilters #estimateSearch').isVisible(),true);assert.equal(await page.locator('#ddEstimateFilters select[data-ddf]').count(),3);
     for(const t of await page.locator('#estimateGroups .dd-month-group>h3').evaluateAll(hs=>hs.map(h=>h.textContent)))assert.match(t,/^\d{4}年\d{1,2}月 \d+件$/);
     assert.deepEqual(await page.locator('#estimateGroups thead').first().locator('th').allInnerTexts(),['見積日 ▼','顧客','項目分類 / 内容摘要','金額','状態','日程','操作']);
-    assert.equal(await page.locator('#pageEstimates>.biz-section .biz-table-wrap').first().isVisible(),false,'the mobile table is not shown on desktop');
+    assert.equal(await page.locator('#estimateList>.biz-table-wrap').count(),0,'the duplicate history table was removed');
     // 保存帳票 filters.
     await page.evaluate(()=>bizSwitchPage('savedDocs'));const savedRows=()=>page.locator('#allSavedDocsList [data-saved-row]').count();assert.equal(await savedRows(),2);
     await page.locator('#ddSavedFilters select[data-ddf="kind"]').selectOption('receipt');assert.equal(await savedRows(),1);assert.match(await page.locator('#allSavedDocsList [data-saved-row]').innerText(),/佐藤様/);
@@ -132,7 +135,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
    }
    assert.equal(await businessStorage(page),before,width+'px leaves business data untouched');
    assert.deepEqual(errors,[]);
-   console.log(`PASS ${width}px: ${mobile?'previous mobile UI and headings, no desktop-design elements':'design shell, sidebar, themes, home analytics with 収支差額 + 参考, recent sales, calendar grid, always-on 帳票 preview, filters, metric cards, single bank review list, read-only company info'}, unchanged business data`);
+   console.log(`PASS ${width}px: ${mobile?'phone navigation, shared document controls and one history surface':'design shell, sidebar, themes, home analytics with 収支差額 + 参考, recent sales, calendar grid, always-on 帳票 preview, filters, metric cards, single bank review list, read-only company info'}, unchanged business data`);
    await context.close();
   }
  }finally{await browser.close();server.close();}

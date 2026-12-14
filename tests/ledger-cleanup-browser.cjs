@@ -70,10 +70,10 @@ await require("./legacy-ui.cjs").showParked(page);
   await openSavedActions(page.locator(`#allSavedDocsList [data-document-id="${id}"]`));await page.locator(`#allSavedDocsList [data-document-id="${id}"]`).getByRole('button',{name:'履歴から削除',exact:true}).click();await page.waitForFunction(id=>!loadConfirmedHistory().some(d=>d.documentId===id),id);
   assert.equal(await page.locator(`#allSavedDocsList [data-document-id="${id}"]`).count(),0);
  }
- await page.evaluate(()=>{setDocType('invoice');renderConfirmedHistory();});assert.equal(await page.locator('#confirmedHistoryList').getByRole('button',{name:'履歴から削除',exact:true}).count(),0);
+ await page.evaluate(()=>bizSwitchPage('chohyo'));assert.equal(await page.locator('#confirmedHistoryList').count(),0,'no second history surface');
  const after=await env.withSecurityRulesDisabled(async c=>{const {getDocs,collection}=require('firebase/firestore');const out={};for(const n of ['sales','payments','bankTransactions','calendarLinks'])out[n]=(await getDocs(collection(c.firestore(),'companies/tsukinowa/'+n))).docs.map(d=>({id:d.id,...d.data()}));const audits=(await getDocs(collection(c.firestore(),'companies/tsukinowa/auditLogs'))).docs.map(d=>d.data());assert.equal(audits.filter(a=>a.after?.deleteReason==='履歴から削除').length,4);return out;});assert.deepEqual(after,before);
  await page.screenshot({path:path.join(root,'../cleanup-'+width+'.png')});await page.close();
  }
- assert.deepEqual(errors,[]);console.log('PASS cleanup real Firestore 390/1280: real manual bank receipts, pending/cancelled/duplicate/orphan exclusion, parsed CSV row parity, filters, all four archives, active protected, both histories, audit and related records retained');
+ assert.deepEqual(errors,[]);console.log('PASS cleanup real Firestore 390/1280: real manual bank receipts, pending/cancelled/duplicate/orphan exclusion, parsed CSV row parity, filters, all four archives, active protected, saved history, audit and related records retained');
  }finally{await browser.close();await env.cleanup();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1044,6 +1044,109 @@ dialog h2{font-size:15px}
 .biz-actions{align-items:center}
 @media(max-width:600px){.sales-filters{padding:10px}.sales-filters label{flex-basis:calc(50% - 10px)}.biz-section-head>.biz-actions{width:100%}.editor h2{font-size:19px}}
 </style>
+<style id="mobileDocumentDesign">
+/* Reflow the shared document editor and saved ledger on narrow screens. Screen only. */
+@media screen and (max-width:800px){
+ body.dd:has(:is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar).active){background:var(--dd-bg);color:var(--dd-fg)}
+ body.dd:has(:is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar).active) .biz-topbar{background:var(--dd-panel);color:var(--dd-fg);border-bottom:1px solid var(--dd-line);box-shadow:none}
+ body.dd:has(:is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar).active) .biz-brand{height:40px;padding-top:4px;font-size:16px}
+ body.dd:has(:is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar).active) #bizCloudAccountButton{min-height:40px;color:var(--dd-mut);background:var(--dd-panel);border-color:var(--dd-line);border-radius:6px}
+ body.dd:has(:is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar).active) #bizNav{display:flex!important;gap:4px;padding:0;height:auto}
+ body.dd:has(:is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar).active) #bizNav button{flex:1 1 0;min-height:44px;color:var(--dd-mut);border-radius:6px}
+ body.dd:has(:is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar).active) #bizNav button[hidden]{display:none}
+ body.dd:has(:is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar).active) #bizNav button.active{background:var(--dd-selected);color:var(--dd-acc);font-weight:700}
+ body.dd :is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar){padding:8px 12px 36px;--biz-font:14px;--biz-small:12px}
+ body.dd #ddChohyoHead{display:flex!important;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+ body.dd #ddChohyoHead button.dd-only,body.dd :is(#pageSavedDocs,#pageEstimates,#pageCalendar)>.biz-title>.biz-actions.dd-only,
+ body.dd :is(#pageSavedDocs,#pageEstimates,#pageCalendar)>.biz-title>.biz-actions button.dd-only{display:inline-flex!important;align-items:center}
+ body.dd :is(#ddChohyoHead, #pageSavedDocs .biz-title,#pageEstimates .biz-title,#pageCalendar .biz-title) h1{font-size:20px;line-height:1.3;font-weight:750;color:var(--dd-fg)}
+ body.dd :is(#pageSavedDocs,#pageEstimates,#pageCalendar) .biz-title{align-items:center;margin-bottom:12px}
+ body.dd :is(#pageSavedDocs,#pageEstimates) .biz-title .biz-muted,body.dd #pageChohyo .editor-card>h2,
+ body.dd #pageChohyo .editor-card>.subtitle{display:none}
+ body.dd :is(#pageChohyo .editor-card,#pageSavedDocs .biz-section,#pageEstimates .biz-section,#pageCalendar .biz-section){background:var(--dd-panel);border:1px solid var(--dd-line);border-radius:9px;box-shadow:none;padding:13px;color:var(--dd-fg)}
+ body.dd #pageChohyo .editor-card{margin-bottom:10px}
+ body.dd #pageChohyo .editor-card h3{font-size:14px;color:var(--dd-fg)}
+ body.dd #pageChohyo .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--dd-bg);border-radius:7px;margin:0 0 14px;gap:3px}
+ body.dd #pageChohyo .tab{padding-inline:2px;font-size:clamp(11px,3.1vw,14px);white-space:nowrap;color:var(--dd-mut);border-radius:5px}
+ body.dd #pageChohyo .tab.active,body.dd #pageChohyo .btn-print,
+ body.dd :is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar) .biz-btn.primary{background:var(--dd-acc);color:#fff;border-color:var(--dd-acc);box-shadow:none}
+ body.dd[data-dd-theme="dark"] #pageChohyo .tab.active,body.dd[data-dd-theme="dark"] #pageChohyo .btn-print,
+ body.dd[data-dd-theme="dark"] :is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar) .biz-btn.primary{color:var(--dd-bg)}
+ body.dd :is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar) :is(.biz-btn,.tab,.btn-preview,.btn-print,.btn-download,.btn-add){min-height:44px;border-radius:6px}
+ body.dd :is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar) :is(.biz-btn:not(.primary):not(.danger):not(.ok),.btn-preview,.btn-download){background:var(--dd-panel);color:var(--dd-fg);border:1px solid var(--dd-line);box-shadow:none}
+ body.dd #pageChohyo .btn-add{background:var(--dd-selected);color:var(--dd-acc);border-color:var(--dd-line)}
+ body.dd :is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar) :is(input,select,textarea):not([type=checkbox],[type=radio],[type=hidden]){background:var(--dd-panel);color:var(--dd-fg);border-color:var(--dd-line);border-radius:6px;min-height:44px;font-size:16px}
+ body.dd :is(#pageChohyo,#pageSavedDocs,#pageEstimates,#pageCalendar) :is(input,select,textarea,button):focus-visible{outline:2px solid var(--dd-acc);outline-offset:2px}
+ body.dd #pageChohyo :is(.form-group label,.biz-field label,.biz-muted,.tip){color:var(--dd-mut)}
+ body.dd #pageChohyo .form-group{min-width:0}
+ body.dd #pageChohyo #bizDocMeta{padding:0;margin:0 0 12px;background:none;border:0}
+ body.dd #pageChohyo #bizDocMeta .biz-form-grid{grid-template-columns:minmax(0,1fr)}
+ body.dd #pageChohyo .item-row{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,.85fr) minmax(0,1.2fr) 44px;gap:6px;padding:8px 0;border-bottom:1px solid var(--dd-line)}
+ body.dd #pageChohyo .item-content{grid-column:1/-1}
+ body.dd #pageChohyo .item-unit-custom{grid-column:1/4;grid-row:3}
+ body.dd #pageChohyo .item-row:has(.item-unit-custom:not([style*="display:none"]):not([style*="display: none"])) .item-tax{grid-row:4}
+ body.dd #pageChohyo .item-tax{grid-column:1/4;grid-row:3}
+ body.dd #pageChohyo .item-remove{grid-column:4;grid-row:2;width:44px;height:44px;background:var(--dd-bg);color:var(--dd-amt-out)}
+ body.dd #pageChohyo .item-row :is(input,select){width:100%;padding-inline:7px}
+ body.dd #pageChohyo #ddInvoiceReg:not([hidden]){display:flex!important}
+ body.dd #pageChohyo #ddDiscountCheck{inline-size:18px;block-size:18px;accent-color:var(--dd-acc)}
+ body.dd #pageChohyo .dd-check{display:flex!important;align-items:center;gap:8px;min-height:44px;color:var(--dd-mut)}
+ body.dd #pageChohyo #discountToggle{display:none}
+ body.dd #pageChohyo .btn-print{margin-top:2px}
+ body.dd #pageChohyo #ddDocActions{display:flex!important;flex-wrap:wrap;gap:6px;margin-top:8px}
+ body.dd #pageChohyo #ddPreviewPlaceholder{display:flex!important;justify-content:space-between;align-items:center;gap:8px;padding:12px;border:1px solid var(--dd-line);border-radius:9px;background:var(--dd-panel);color:var(--dd-fg);font-weight:700}
+ body.dd #pageChohyo #ddPreviewPlaceholder:has(+#previewArea.show){display:none!important}
+ body.dd #pageChohyo #ddPreviewPlaceholder .btn-preview{width:auto;min-height:44px;margin:0;font-weight:700}
+ body.dd #pageSavedDocs .biz-section{margin-top:0}
+ body.dd :is(#ddSavedFilters,#ddEstimateFilters){display:grid;gap:8px;border-bottom:1px solid var(--dd-line);padding-bottom:12px}
+ body.dd :is(#ddSavedFilters,#ddEstimateFilters)>h2{display:none}
+ body.dd :is(#ddSavedFilters,#ddEstimateFilters) .biz-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;width:100%}
+ body.dd :is(#ddSavedFilters,#ddEstimateFilters) .dd-filter-selects{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));grid-column:1/-1;gap:8px}
+ body.dd :is(#ddSavedFilters,#ddEstimateFilters) .dd-filter-selects label{display:grid;gap:3px;font-size:12px;color:var(--dd-mut)}
+ body.dd :is(#ddSavedFilters,#ddEstimateFilters) .dd-search-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ body.dd :is(#ddSavedFilters,#ddEstimateFilters) [data-ddf-reset].dd-only{display:inline-flex!important;align-items:center}
+ body.dd :is(#ddSavedFilters,#ddEstimateFilters) .dd-count.dd-only{display:block!important;color:var(--dd-mut)}
+ body.dd :is(#savedDocSearch,#estimateSearch){width:100%}
+ body.dd :is(#allSavedDocsList,#estimateGroups){display:grid;gap:10px}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .dd-month-group{min-width:0;border:1px solid var(--dd-line);border-radius:8px;background:var(--dd-panel)}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .dd-month-group>h3{font-size:14px;padding:10px 12px;border-bottom:1px solid var(--dd-line)}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .biz-table{min-width:0}
+ body.dd :is(#allSavedDocsList,#estimateGroups) :is(table,tbody){display:block;width:100%}
+ body.dd :is(#allSavedDocsList,#estimateGroups) thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ body.dd :is(#allSavedDocsList,#estimateGroups) :is([data-saved-row],[data-estimate-row]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px}
+ body.dd :is(#allSavedDocsList,#estimateGroups) :is([data-saved-row],[data-estimate-row])+:is([data-saved-row],[data-estimate-row]){border-top:1px solid var(--dd-line)}
+ body.dd :is(#allSavedDocsList,#estimateGroups) td{display:block;min-width:0;padding:0;border:0;overflow-wrap:anywhere}
+ body.dd :is(#allSavedDocsList,#estimateGroups) td[data-caption]::before{content:attr(data-caption);display:block;font-size:10px;color:var(--dd-mut);margin-bottom:3px}
+ body.dd :is(#allSavedDocsList,#estimateGroups) td:nth-child(3){font-weight:700}
+ body.dd #allSavedDocsList td:nth-child(6){grid-column:1/-1}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .action-menu summary{display:inline-flex;align-items:center;min-height:44px;list-style:none;cursor:pointer;padding:7px 12px;border:1px solid var(--dd-line);border-radius:6px;font-weight:600}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .action-menu summary::-webkit-details-marker{display:none}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .action-menu[open] .action-options{display:grid;gap:5px;margin-top:6px;padding:8px;background:var(--dd-bg);border-radius:6px}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .action-info{font-size:12px;color:var(--dd-mut);overflow-wrap:anywhere}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .action-options .biz-btn{text-align:left}
+ body.dd :is(#allSavedDocsList,#estimateGroups) .dd-pad{padding:12px}
+ body.dd #estimateGroups.dd-only{display:grid!important}
+ body.dd #ddEstimateFilters label:has(#estimateShowIssued){display:flex;grid-column:1/-1;align-items:center;gap:6px;font-size:12px;color:var(--dd-mut)}
+ body.dd #estimateGroups td:nth-child(7){grid-column:1/-1}
+ body.dd #estimateGroups .estimate-detail{font-size:12px;color:var(--dd-mut)}
+ body.dd #estimateGroups .biz-money{text-align:left!important}
+ body.dd #estimateGroups thead:has(.biz-sort){position:static;display:block;width:100%;height:auto;clip-path:none;overflow:visible}
+ body.dd #estimateGroups thead:has(.biz-sort) th:not(:first-child){display:none}
+ body.dd #estimateGroups thead:has(.biz-sort) th:first-child{display:block;padding:4px 10px;border:0;background:var(--dd-bg)}
+ body.dd #estimateGroups .biz-sort{min-height:36px;color:var(--dd-fg)}
+ body.dd #pageCalendar .biz-title>.biz-actions.dd-only{flex-wrap:wrap;gap:6px}
+ body.dd #ddCalMonthLabel.dd-only{display:inline-flex!important;align-items:center;color:var(--dd-fg)}
+ body.dd #pageCalendar>.biz-section{margin:0 0 10px}
+ body.dd #pageCalendar .biz-form-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+ body.dd #pageCalendar .biz-field.span2{grid-column:auto}
+ body.dd #ddCalendar{display:grid;gap:10px}
+ body.dd #ddCalendar .dd-panel{min-width:0;background:var(--dd-panel);border:1px solid var(--dd-line);border-radius:9px;color:var(--dd-fg)}
+ body.dd #ddCalendar .dd-panel>h3{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:8px 12px;border-bottom:1px solid var(--dd-line);font-size:14px}
+ body.dd #ddCalendar .dd-pad{padding:8px}
+ body.dd #ddCalendar .dd-day-add{min-width:44px}
+
+}
+</style>
 <style id="desktopDesignStyles">
 /* chiori desktop design (2026-11-28). Desktop rules are limited to screen >=801px. The only mobile rules
    (block at the end, screen <=800px) style the 日程 month grid and 本地予定 dialog; print/PDF output is untouched. */
@@ -1196,7 +1299,6 @@ body.dd #pageChohyo .item-row input{padding:8px}
 body.dd #pageChohyo .tip{font-size:11px}
 body.dd #pageChohyo .form-group input,body.dd #pageChohyo .form-group select,body.dd #pageChohyo .form-group textarea,body.dd #pageChohyo .item-row input,body.dd #pageChohyo .item-row select{background:var(--dd-panel);color:var(--dd-fg);border-color:var(--dd-line)}
 body.dd #pageChohyo .form-group label{color:var(--dd-mut)}
-body.dd #pageChohyo #confirmedHistoryCard{display:none}
 /* The existing preview toggle is kept (tests/onoda-browser.cjs requires the preview to reset on navigation). */
 body.dd #pageChohyo.editor>#ddPreviewPlaceholder{grid-column:2;grid-row:2/span 40;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:420px;border:1px dashed var(--dd-line);border-radius:7px;background:var(--dd-bg);color:var(--dd-mut);font-size:12px;position:sticky;top:calc(var(--dd-top-h) + 12px)}
 body.dd #pageChohyo.editor>#ddPreviewPlaceholder:has(+#previewArea.show){display:none!important}
@@ -1275,7 +1377,7 @@ body.dd .dd-formgrid .compare-note{margin:0;padding:0}
 body.dd .dd-import{line-height:1.9}
 body.dd .dd-import p{margin:0;font-size:11px}
 /* 帳票: the design has no preview toggle; the preview stays open while the page is shown */
-body.dd #pageChohyo .btn-preview{display:none}
+body.dd #pageChohyo #ddPreviewPlaceholder .btn-preview{display:inline-block}
 /* dark theme: keep the existing hard-coded light surfaces readable */
 body.dd[data-dd-theme="dark"] :is(.biz-alert,.sales-filters,.biz-table th){background:var(--dd-bg)}
 body.dd[data-dd-theme="dark"] .biz-table tr:hover td{background:transparent}
@@ -1331,20 +1433,18 @@ body.dd small.register-note.dd-only{display:block!important}
 #ddCalendar .dd-day-add{font-size:12px;padding:2px 9px;min-height:0;line-height:1.4}
 /* mobile 日程 (screen <=800px): month grid, 本地/Google labels and the 本地予定 dialog, in the existing card style */
 @media screen and (max-width:800px){
-#ddCalendar .dd-m-legend{display:flex;gap:6px;margin:0 0 8px}
 #ddCalendar .dd-src,#ddLocalEvent .dd-src{display:inline-block;font-size:10px;font-weight:700;line-height:1;padding:3px 6px;border-radius:999px;margin-right:6px;vertical-align:1px}
 #ddCalendar .dd-src.kind-local,#ddLocalEvent .dd-src.kind-local{background:var(--dd-k-local-bg);color:var(--dd-k-local-fg)}#ddCalendar .dd-src.kind-google,#ddLocalEvent .dd-src.kind-google{background:var(--dd-k-google-bg);color:var(--dd-k-google-fg)}#ddCalendar .dd-src.kind-ics,#ddLocalEvent .dd-src.kind-ics{background:var(--dd-k-ics-bg);color:var(--dd-k-ics-fg)}#ddCalendar .dd-src.kind-invoice,#ddLocalEvent .dd-src.kind-invoice{background:var(--dd-k-invoice-bg);color:var(--dd-k-invoice-fg)}#ddCalendar .dd-src.kind-receipt,#ddLocalEvent .dd-src.kind-receipt{background:var(--dd-k-receipt-bg);color:var(--dd-k-receipt-fg)}#ddCalendar .dd-src.kind-order,#ddLocalEvent .dd-src.kind-order{background:var(--dd-k-order-bg);color:var(--dd-k-order-fg)}
 #ddCalendar .dd-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 #ddCalendar .dd-cal .dow{text-align:center;font-size:11px;font-weight:700;color:#777;padding:2px 0}
 #ddCalendar .dd-cal .dow.sun{color:#c0392b}#ddCalendar .dd-cal .dow.sat{color:#2456b8}
-#ddCalendar .dd-cal button{height:46px;min-width:0;padding:4px 2px;border:1px solid #e6e6e6;border-radius:6px;background:#fff;color:#222;font:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
-#ddCalendar .dd-cal button.today b{color:#2456b8}
-#ddCalendar .dd-cal button.active{outline:2px solid #222;background:#f6f6f6}
+#ddCalendar .dd-cal button{height:46px;min-width:0;padding:4px 2px;border:1px solid var(--dd-line);border-radius:6px;background:var(--dd-panel);color:var(--dd-fg);font:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+#ddCalendar .dd-cal button.today b{color:var(--dd-acc)}
+#ddCalendar .dd-cal button.active{outline:2px solid var(--dd-acc);background:var(--dd-selected)}
 #ddCalendar .calDots{display:flex;gap:2px;align-items:center;height:7px}
 #ddCalendar .calDot{display:block;width:6px;height:6px;border-radius:50%}
 #ddCalendar .calDot.kind-local{background:var(--dd-k-local-bar)}#ddCalendar .calDot.kind-google{background:var(--dd-k-google-bar)}#ddCalendar .calDot.kind-ics{background:var(--dd-k-ics-bar)}#ddCalendar .calDot.kind-invoice{background:var(--dd-k-invoice-bar)}#ddCalendar .calDot.kind-receipt{background:var(--dd-k-receipt-bar)}#ddCalendar .calDot.kind-order{background:var(--dd-k-order-bar)}
 #ddCalendar .calDots small{font-size:9px;color:#777}
-#ddCalendar .dd-m-day{font-size:14px;margin:14px 0 4px;display:flex;justify-content:space-between;align-items:center}
 
 #ddCalendar .dd-day-list{display:grid}
 #ddCalendar .dd-day-item{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #eee;padding:10px 0;font-size:13px}
@@ -1638,8 +1738,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 
 <div id="pageEstimates" class="biz-page app-page">
  <div class="biz-title"><div><h1>見積履歴</h1><div class="biz-muted dd-hide">正式請求書の発行前はここで管理します。発行後の入金確認は売上・入金台帳へ。元の見積書・取消／訂正帳票は保存帳票から確認できます。</div></div></div>
- <div class="biz-section dd-list" id="estimateList"><div class="biz-section-head" id="ddEstimateFilters"><h2>保存済み見積</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label><input type="checkbox" id="estimateShowIssued" onchange="renderEstimates()"> 請求書発行済みの履歴も表示</label><label class="dd-only dd-search-label" for="estimateSearch">検索</label><input id="estimateSearch" placeholder="客户名・地区・金额" oninput="renderEstimates()"><button type="button" class="biz-btn small dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
-  <div class="biz-table-wrap"><table class="biz-table estimate-history"><thead><tr><th aria-sort="descending" id="estimateDateHeader"><button class="biz-sort" onclick="bizToggleEstimateDateSort()">見積日 <span id="estimateDateDirection">▼</span></button></th><th>客户</th><th>項目分類 / 内容摘要</th><th class="biz-money">金额</th><th>状态</th><th>日程</th><th></th></tr></thead><tbody id="estimateRows"></tbody></table></div>
+ <div class="biz-section dd-list" id="estimateList"><div class="biz-section-head" id="ddEstimateFilters"><h2>保存済み見積</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label><input type="checkbox" id="estimateShowIssued" onchange="renderEstimates()"> 請求書発行済みの履歴も表示</label><label class="dd-only dd-search-label" for="estimateSearch">検索</label><input id="estimateSearch" aria-label="見積を検索" placeholder="顧客名・地区・金額" oninput="renderEstimates()"><button type="button" class="biz-btn small dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
   <div id="estimateGroups" class="dd-groups dd-only"></div>
  </div>
 </div>
@@ -1647,7 +1746,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 <div id="pageSavedDocs" class="biz-page app-page">
  <div class="biz-title"><div><h1>保存帳票</h1><div class="biz-muted dd-hide">保存済みの見積書・請求書・領収書・小野田請求を一覧表示します。呼び出し・再ダウンロードしても同じ帳票IDとして扱い、売上・入金を重複登録しません。</div></div></div>
  <div class="biz-section dd-list">
-  <div class="biz-section-head" id="ddSavedFilters"><h2>保存済み帳票</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label class="dd-only dd-search-label" for="savedDocSearch">検索</label><input id="savedDocSearch" placeholder="客户名・番号・種類" oninput="renderAllSavedDocs()"><button type="button" class="biz-btn small dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
+  <div class="biz-section-head" id="ddSavedFilters"><h2>保存済み帳票</h2><div class="biz-actions"><span class="dd-only dd-filter-selects"></span><label class="dd-only dd-search-label" for="savedDocSearch">検索</label><input id="savedDocSearch" aria-label="帳票を検索" placeholder="お客様名・帳票番号" oninput="renderAllSavedDocs()"><button type="button" class="biz-btn small dd-only" data-ddf-reset>クリア</button></div><div class="biz-muted dd-count dd-only"></div></div>
   <div id="allSavedDocsList"></div>
  </div>
 </div>
@@ -1751,13 +1850,13 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 
     <div class="form-row">
       <div class="form-group full">
-        <label>お客様名（客户名）</label>
+        <label>お客様名</label>
         <input type="text" id="customerName" value="">
       </div>
     </div>
     <div class="form-row">
       <div class="form-group">
-        <label>日付（日期）</label>
+        <label>発行日</label>
         <input type="date" id="invoiceDate">
       </div>
       <div class="form-group">
@@ -1795,9 +1894,9 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
   </div>
 
   <div class="editor-card" id="itemsCard">
-    <h3>🔨 工事内容（数量 × 単価 = 金額）</h3>
+    <h3>工事内容</h3>
     <div id="itemsList"></div>
-    <button class="btn-add" onclick="addItem()">＋ 新增一行</button>
+    <button class="btn-add" onclick="addItem()">＋ 明細を追加</button>
   </div>
 
   <div class="editor-card">
@@ -1809,7 +1908,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
     </div>
     <div class="form-row" id="travelFeeRow">
       <div class="form-group full">
-        <label>出張費（円）— 不需要填 0</label>
+        <label>出張費（円・任意）</label>
         <input type="number" id="travelFee" value="4000" oninput="recalc()">
       </div>
     </div>
@@ -1838,23 +1937,15 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 
   <div class="editor-card">
     <button id="onodaRegenerate" class="biz-btn" type="button" hidden onclick="importOnodaFromCalendar({month:document.getElementById('invoiceDate').value.slice(0,7)||currentMonthKey()})">最新日程で月次再生成</button>
-    <button class="btn-preview" onclick="togglePreview()">👁 预览</button>
+    <button class="btn-preview" onclick="togglePreview()">プレビュー</button>
     <div class="biz-alert" id="companyProfileWarning" data-company-profile-missing hidden role="status"><span id="companyProfileWarningText">⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。</span> <a href="#" onclick="bizSwitchPage('settings');return false;">設定で登録</a></div>
-    <button class="btn-print" onclick="doPrint()">📄 PDFをダウンロード（保存）</button>
+    <button class="btn-print" onclick="doPrint()">PDFをダウンロード（保存）</button>
     <div id="estimateConvertWrap" style="display:none; margin-top:10px;">
       <button class="btn-download" type="button" onclick="requestEstimateInvoice()">見積書を請求書に変換</button>
     </div>
     <div class="tip">
-      💡 このPDFボタンで実際にダウンロードした帳票だけ、下の「保存履歴」に残ります。
+      保存した帳票は「保存帳票」から確認できます。
     </div>
-  </div>
-
-  <div class="editor-card" id="confirmedHistoryCard">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-      <h3 id="confirmedHistoryTitle" style="margin:0;">📚 請求書 保存履歴</h3>
-    </div>
-    <div style="font-size:12px;color:#888;margin-top:6px;">現在開いている種類の履歴だけ表示します。</div>
-    <div id="confirmedHistoryList" style="margin-top:12px;"></div>
   </div>
 
 <div class="invoice-wrapper" id="previewArea">
@@ -2502,7 +2593,6 @@ function setDocType(type) {
   }
 
   recalc();
-  renderConfirmedHistory();
 
   // 小野田タブを開いた時だけ、当月の作業途中データを復元する。
   if (type === 'onoda' && oldType !== 'onoda' && !_simpleRestoring && !_simpleArchiveMode) {
@@ -3111,10 +3201,9 @@ function saveConfirmedHistory(capturedState) {
   if (idx >= 0) rows[idx] = state;
   else rows.unshift(state);
   writeConfirmedHistory(rows);
-  renderConfirmedHistory();
+  renderAllSavedDocs();
   if (typeof bizOnDocumentConfirmed === 'function') bizOnDocumentConfirmed(state);
 }
-function escapeHistoryHtml(s) { return htmlEscape(s); }
 function historySummary(state) {
   if (state.docType === 'onoda') {
     const cnt = Array.isArray(state.items) ? state.items.filter(x => (x.content||'').trim()).length : 0;
@@ -3123,42 +3212,6 @@ function historySummary(state) {
   if (state.docType === 'receipt') return '領収金額 ¥' + Number(state.receiptTotal || 0).toLocaleString('ja-JP');
   const cnt = Array.isArray(state.items) ? state.items.filter(x => (x.content||'').trim()).length : 0;
   return (state.invoiceNo || '') + (cnt ? ' ・ ' + cnt + '行' : '');
-}
-function renderConfirmedHistory() {
-  const list = document.getElementById('confirmedHistoryList');
-  if (!list) return;
-  const title = document.getElementById('confirmedHistoryTitle');
-  if (title) title.textContent = '📚 ' + docTypeLabel(docType) + ' 保存履歴';
-  // それぞれの画面には、その種類の履歴だけを表示する。
-  // 小野田請求の履歴は小野田請求画面にしか出さない。
-  const allRows = loadConfirmedHistory();
-  const rows = allRows.filter(r => r.docType === docType);
-  if (!rows.length) {
-    list.innerHTML = '<div style="padding:18px;text-align:center;color:#999;border:1px dashed #d8dde3;border-radius:10px;">まだ保存履歴はありません。PDFをダウンロードした帳票だけ保存されます。</div>';
-    return;
-  }
-  list.innerHTML = rows.map((r, i) => {
-    const customer = escapeHistoryHtml(r.customerName || '名称未入力');
-    const label = escapeHistoryHtml(docTypeLabel(r.docType));
-    const date = escapeHistoryHtml(r.invoiceDate || '');
-    const summary = escapeHistoryHtml(historySummary(r));
-    const saved = r.savedAt ? new Date(r.savedAt).toLocaleString('ja-JP') : '';
-    const originalIndex = allRows.indexOf(r);
-    return '<div style="border:1px solid #e0e3e8;border-radius:10px;padding:12px 14px;margin-bottom:9px;background:#fafbfc;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;">'
-      + '<div><div style="font-weight:700;">' + label + ' ｜ ' + customer + '</div>'
-      + '<div style="font-size:12px;color:#777;margin-top:5px;">' + date + ' ｜ ' + summary + ' ｜ 保存 ' + escapeHistoryHtml(saved) + '</div></div>'
-      + '<div style="display:flex;gap:7px;">'
-      + '<button type="button" onclick="recallConfirmedHistory(' + originalIndex + ')" style="padding:9px 13px;border:1px solid #cfd5dc;border-radius:8px;background:#fff;cursor:pointer;">呼び出す</button>'
-      + '</div></div>';
-  }).join('');
-}
-function recallConfirmedHistory(index) {
-  const rows = loadConfirmedHistory();
-  const state = rows[index];
-  if (!state) return;
-  applyFormState(state, state.docType || 'invoice');
-  saveActiveTab(state.docType || 'invoice');
-  window.scrollTo({top:0, behavior:'smooth'});
 }
 function requestEstimateInvoice(id) {
   if (!confirm('この見積書から請求書を作成しますか？')) return;
@@ -3365,7 +3418,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   renderItemEditor();
-  renderConfirmedHistory();
 
   if (_simpleArchiveMode) {
     // ダウンロードした完成保存版：埋め込まれた内容を最優先して復元し、ブラウザの作業データは上書きしない。
@@ -3783,16 +3835,9 @@ function bizEstimateCreatedTime(value){
 }
 function renderEstimates(){
   bizEnsureV5State();const q=(document.getElementById('estimateSearch')?.value||'').toLowerCase();const rows=bizState.estimates.map(r=>({...r,invoiceIssued:bizEstimateInvoices(r.id).length>0})).filter(r=>document.getElementById('estimateShowIssued')?.checked||!r.invoiceIssued).map(r=>{const snapshot=r.snapshot||loadConfirmedHistory().find(h=>h.historyId===r.historyId);return {...r,content:TsukinowaBusiness.rawContent(snapshot||r),projectCategory:TsukinowaBusiness.projectCategory({...r,snapshot}),historyCreatedAt:snapshot?.savedAt};}).filter(r=>!q||[r.customer,r.projectCategory,r.content,r.area,String(r.amount)].join(' ').toLowerCase().includes(q)).sort((a,b)=>(bizEstimateDateDescending?-1:1)*String(a.date||'').localeCompare(String(b.date||''))||Number(bizEstimateCreatedTime(b.displayCreatedAt||b.createdAt||b.historyCreatedAt)-bizEstimateCreatedTime(a.displayCreatedAt||a.createdAt||a.historyCreatedAt))||String(a.id||'').localeCompare(String(b.id||'')));
-  document.getElementById('estimateDateHeader')?.setAttribute('aria-sort',bizEstimateDateDescending?'descending':'ascending');
-  const direction=document.getElementById('estimateDateDirection');if(direction)direction.textContent=bizEstimateDateDescending?'▼':'▲';
-  const el=document.getElementById('estimateRows');if(!el)return;
   const state=r=>r.invoiceIssued?'請求書発行済':(r.status||'見積済');
-  const row=(r,desktop)=>`<tr data-estimate-row="${bizEsc(r.id||'')}"><td>${bizEsc(r.date||'')}</td><td>${bizEsc(r.customer||'')}</td><td>${desktop?`<b>${bizEsc(r.projectCategory)}</b><div class="biz-muted estimate-detail">${bizEsc(r.content||'')}</div>`:`${bizEsc(r.projectCategory)}<br><small>${bizEsc(r.content||'')}</small>`}</td><td class="biz-money">${bizMoney(r.amount)}</td><td><span class="biz-badge ${r.status==='受注'?'ok':'warn'}">${bizEsc(state(r))}</span></td><td>${bizEsc(r.workDate||'—')}</td><td><div class="biz-actions"><button class="biz-btn" onclick="bizEstimateFromHistory(${bizJsArg(r.id)})">開く</button>${!r.invoiceIssued&&String(r.status||'').includes('受注')?`<button class="biz-btn" onclick="bizAcceptEstimate(${bizJsArg(r.id)},false)">施工日を設定</button>`:''}${!r.invoiceIssued&&!String(r.status||'').includes('受注')?`<button class="biz-btn ok" onclick="bizAcceptEstimate(${bizJsArg(r.id)},false)">受注</button>`:''} ${r.invoiceIssued?`<button class="biz-btn" onclick="bizSwitchPage('savedDocs')">保存帳票</button>`:`<button class="biz-btn primary" onclick="requestEstimateInvoice(${bizJsArg(r.id)})">請求書へ</button>`}</div></td></tr>`;
-  // desktop (霧藍 design): month groups with the filter bar; mobile: the single table
-  const lists=window.TsukinowaDesktopLists;
-  if(lists?.active()){el.innerHTML='';return lists.render('estimates',rows.map(r=>({date:r.date,state:state(r),row:row(r,true)})));}
-  lists?.clear('estimates');
-  el.innerHTML=rows.map(r=>row(r,false)).join('')||'<tr><td colspan="7" class="biz-muted">見積履歴はまだありません。</td></tr>';
+  const row=r=>`<tr data-estimate-row="${bizEsc(r.id||'')}"><td data-caption="見積日">${bizEsc(r.date||'')}</td><td data-caption="顧客">${bizEsc(r.customer||'')}</td><td data-caption="項目分類"><b>${bizEsc(r.projectCategory)}</b><div class="biz-muted estimate-detail">${bizEsc(r.content||'')}</div></td><td class="biz-money" data-caption="金額">${bizMoney(r.amount)}</td><td data-caption="状態"><span class="biz-badge ${r.status==='受注'?'ok':'warn'}">${bizEsc(state(r))}</span></td><td data-caption="日程">${bizEsc(r.workDate||'—')}</td><td><div class="biz-actions"><button class="biz-btn" onclick="bizEstimateFromHistory(${bizJsArg(r.id)})">開く</button>${!r.invoiceIssued&&String(r.status||'').includes('受注')?`<button class="biz-btn" onclick="bizAcceptEstimate(${bizJsArg(r.id)},false)">施工日を設定</button>`:''}${!r.invoiceIssued&&!String(r.status||'').includes('受注')?`<button class="biz-btn ok" onclick="bizAcceptEstimate(${bizJsArg(r.id)},false)">受注</button>`:''} ${r.invoiceIssued?`<button class="biz-btn" onclick="bizSwitchPage('savedDocs')">保存帳票</button>`:`<button class="biz-btn primary" onclick="requestEstimateInvoice(${bizJsArg(r.id)})">請求書へ</button>`}</div></td></tr>`;
+  return window.TsukinowaDesktopLists?.render('estimates',rows.map(r=>({date:r.date,state:state(r),row:row(r)})));
 }
 const _legacyConvertEstimateToInvoiceV5=convertEstimateToInvoice;
 convertEstimateToInvoice=function(){
@@ -3837,17 +3882,12 @@ function renderAllSavedDocs(){
   const history=loadConfirmedHistory();
   const rows=history.filter(r=>{const text=[docTypeLabel(r.docType),r.customerName,r.invoiceNo,r.invoiceDate,historySummary(r)].join(' ').toLowerCase();return !q||text.includes(q)});
   const entry=r=>{const idx=history.findIndex(x=>x.historyId===r.historyId);return {r,idx,amount:r.docType==='receipt'?(Number(r.receiptTotal)||0):bizCalcDocumentTotal(r),saved:r.savedAt?new Date(r.savedAt).toLocaleString('ja-JP'):''};};
-  // desktop (霧藍 design): month groups, 状態 badge, 操作▾ menu; same handlers and ids as the mobile cards
   const lists=window.TsukinowaDesktopLists;
-  if(lists?.active())return lists.render('saved',rows.map(entry).map(({r,idx,amount,saved})=>({date:r.invoiceDate,kind:r.docType,status:r.documentStatus||'active',row:lists.savedRow({id:r.historyId,attr:'data-history-id',date:r.invoiceDate,docType:r.docType,kind:docTypeLabel(r.docType),customer:r.customerName||'名称未入力',number:r.invoiceNo,amount,status:r.documentStatus||'active',info:['ID: '+(r.historyId||''),'保存 '+saved],actions:[{text:'開く',run:()=>openSavedDoc(idx)},{text:'再ダウンロード',run:()=>redownloadSavedDoc(idx)}]})})));
-  if(!rows.length){box.innerHTML='<div style="padding:18px;text-align:center;color:#999;border:1px dashed #d8dde3;border-radius:10px;">保存済み帳票はありません。</div>';return;}
-  box.innerHTML=rows.map(entry).map(({r,idx,amount,saved})=>{
-    return `<div data-saved-row data-history-id="${bizEsc(r.historyId||'')}" style="border:1px solid #e0e3e8;border-radius:10px;padding:12px 14px;margin-bottom:9px;background:#fafbfc;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;">
-      <div><div style="font-weight:700;">${bizEsc(docTypeLabel(r.docType))} ｜ ${bizEsc(r.customerName||'名称未入力')} ｜ ${bizMoney(amount)}</div>
-      <div style="font-size:12px;color:#777;margin-top:5px;">${bizEsc(r.invoiceDate||'')} ｜ ${bizEsc(r.invoiceNo||'')} ｜ ID: ${bizEsc(r.historyId||'')} ｜ 保存 ${bizEsc(saved)}</div></div>
-      <div class="biz-actions"><button class="biz-btn" onclick="openSavedDoc(${idx})">開く</button><button class="biz-btn primary" onclick="redownloadSavedDoc(${idx})">再ダウンロード</button></div>
-    </div>`;
-  }).join('');
+  if(!lists)return;
+  return lists.render('saved',rows.map(entry).map(({r,idx,amount,saved})=>({
+    date:r.invoiceDate,kind:r.docType,status:r.documentStatus||'active',
+    row:lists.savedRow({id:r.historyId,attr:'data-history-id',date:r.invoiceDate,docType:r.docType,kind:docTypeLabel(r.docType),customer:r.customerName||'名称未入力',number:r.invoiceNo,amount,status:r.documentStatus||'active',info:['ID: '+r.historyId,saved?'保存 '+saved:''],actions:[{text:'開く',run:()=>openSavedDoc(idx)},{text:'再ダウンロード',run:()=>redownloadSavedDoc(idx)}]})
+  })));
 }
 function bizRestoreDocumentLinks(state){
   const e=bizState.calendar.find(x=>x.id===state.calendarEventId || (state.historyId && (x.linkedInvoiceId===state.historyId || x.linkedReceiptId===state.historyId)));
@@ -4065,7 +4105,7 @@ function bizClearDocLink(){bizCurrentCalendarId='';bizCurrentEstimateId='';bizCu
 <script id="desktopDesignShell">
 // chiori desktop design shell (2026-11-28). Presentation and navigation wiring only:
 // it reads existing state through existing functions and never writes business data.
-// Everything it adds is hidden below 801px, except the 日程 month grid and 本地予定 dialog (mobile 日程 page).
+// Staff schedules, estimates and documents share these controls across viewports.
 (function(){
  'use strict';
  const THEME_KEY='tsukinowa_ui_theme';// UI preference only; no business data.
@@ -4141,7 +4181,7 @@ function renderHomeAnalytics(){
  // ---------- Calendar month grid (same rows as the existing list) ----------
  let calDay=null;
 function renderCalendarGrid(){
-  // Desktop: design month grid + selected-day panel. Mobile (<=800px): compact grid in the existing card style.
+  // Both views use the same month grid and selected-day panel; phone cells use compact event dots.
   const box=$('ddCalendar');if(!box||typeof bizCalendarVisibleRows!=='function')return;
   const wide=window.matchMedia('(min-width: 801px)').matches;
   const month=$('calendarMonth')?.value||bizNowMonth(),[y,mo]=month.split('-').map(Number);
@@ -4154,9 +4194,7 @@ function renderCalendarGrid(){
   for(let d=1;d<=end;d++){const k=month+'-'+String(d).padStart(2,'0'),list=byDay.get(k)||[];cells+='<button type="button" data-dd-day="'+k+'" data-dd-count="'+list.length+'" aria-label="'+k+' 予定'+list.length+'件" class="'+(k===calDay?'active ':'')+(k===todayKey?'today':'')+'"><b>'+d+'</b>'+chips(list)+'</button>';}
   const review=Boolean($('calendarReview')?.checked),docs=review?bizCalendarDocumentStates():null,dups=review?bizCalendarDuplicates(docs):null;
   const dayRows=byDay.get(calDay)||[],dayList='<div class="dd-day-list">'+(dayRows.map(e=>{const src=srcOf(e),local=src==='local';return '<div class="dd-day-item" data-dd-event="'+esc(e.id)+'"><div><span class="dd-src src-'+src+' kind-'+kindOf(e)+'" data-dd-kind="'+kindOf(e)+'">'+esc(srcLabel(e))+'</span><b>'+esc(e.title)+'</b><small>'+esc(TsukinowaBusiness.calendarTime?.(e.start)||'終日')+(local&&e.pushToGoogle?' ・Googleにも登録'+(e.googleCreatePending||e.googlePatchPending?'（反映待ち）':''):'')+(src==='system'?' ・見積・帳票から自動（変更は見積履歴・保存帳票）':!local?' ・読み取り専用（変更はGoogle側）':'')+(review?'<span class="dd-reason">・非表示の理由：'+esc(bizCalendarHiddenReason(e,docs,dups))+'</span>':'')+'</small></div><div class="dd-day-actions">'+(!bizCalendarDeleteBlock(e)?'<button type="button" class="biz-btn dd-danger" data-dd-dismiss="'+esc(e.id)+'">削除</button>':'')+(local?'<button type="button" class="biz-btn primary" data-dd-edit="'+esc(e.id)+'">編集</button>':(src==='system'?'':'<button type="button" class="biz-btn" data-dd-copy="'+esc(e.id)+'">本地にコピー</button>')+'<button type="button" class="biz-btn primary" data-dd-open="'+esc(e.id)+'">開く</button>')+'</div></div>';}).join('')||'<p class="biz-muted" style="font-size:11px">予定はありません。日付をクリックするか「＋」で本地予定を登録できます。</p>')+'</div>';
-  box.innerHTML=wide
-   ?'<section class="dd-panel"><h3>月間カレンダー</h3><div class="dd-pad"><div class="dd-cal">'+cells+'</div></div></section><section class="dd-panel"><h3>'+esc(calDay)+' / 予定 <button type="button" class="biz-btn dd-day-add" data-dd-new-day aria-label="'+esc(calDay)+' に本地予定を登録">＋</button></h3><div class="dd-pad">'+dayList+'</div></section>'
-   :'<div class="biz-section dd-m-cal"><div class="biz-section-head"><h2>月間カレンダー</h2><div class="biz-actions"><button type="button" class="biz-btn primary" data-dd-new>＋ 本地予定</button></div></div><div class="dd-m-legend"><span class="dd-src kind-local">本地</span><span class="dd-src kind-order">帳票・受注</span><span class="dd-src kind-invoice">請求書</span><span class="dd-src kind-receipt">領収書</span><span class="dd-src kind-google">Google</span><span class="dd-src kind-ics">取込</span></div><div class="dd-cal">'+cells+'</div><h3 class="dd-m-day">'+esc(calDay)+' / 予定 <button type="button" class="biz-btn dd-day-add" data-dd-new-day aria-label="'+esc(calDay)+' に本地予定を登録">＋</button></h3>'+dayList+'</div>';
+  box.innerHTML='<section class="dd-panel"><h3>月間カレンダー</h3><div class="dd-pad"><div class="dd-cal">'+cells+'</div></div></section><section class="dd-panel"><h3>'+esc(calDay)+' / 予定 <button type="button" class="biz-btn dd-day-add" data-dd-new-day aria-label="'+esc(calDay)+' に本地予定を登録">＋</button></h3><div class="dd-pad">'+dayList+'</div></section>';
   const label=$('ddCalMonthLabel');if(label)label.textContent=y+'年'+mo+'月';
   refreshOpenSale();
  }
@@ -4254,7 +4292,7 @@ const LISTS={
  estimates:{bar:'ddEstimateFilters',box:'estimateGroups',table:'estimate-history',search:'estimateSearch',render:()=>window.renderEstimates?.(),unit:'見積書',
   extra:f=>'<label>状態 <select data-ddf="state">'+opt('all','すべて',f.state)+['見積済','受注','請求書発行済'].map(x=>opt(x,x,f.state)).join('')+'</select></label>',
   match:(f,i)=>f.state==='all'||i.state===f.state,
-  head:first=>'<tr><th data-estimate-sort aria-sort="'+((typeof bizEstimateDateDescending!=='undefined'&&bizEstimateDateDescending===false)?'ascending':'descending')+'">'+(first?'<button class="biz-sort" onclick="bizToggleEstimateDateSort()">見積日 <span>'+((typeof bizEstimateDateDescending!=='undefined'&&bizEstimateDateDescending===false)?'▲':'▼')+'</span></button>':'見積日')+'</th><th>顧客</th><th>項目分類 / 内容摘要</th><th class="biz-money">金額</th><th>状態</th><th>日程</th><th>操作</th></tr>',
+  head:first=>'<tr><th data-estimate-sort'+(first?' id="estimateDateHeader"':'')+' aria-sort="'+((typeof bizEstimateDateDescending!=='undefined'&&bizEstimateDateDescending===false)?'ascending':'descending')+'">'+(first?'<button class="biz-sort" onclick="bizToggleEstimateDateSort()">見積日 <span>'+((typeof bizEstimateDateDescending!=='undefined'&&bizEstimateDateDescending===false)?'▲':'▼')+'</span></button>':'見積日')+'</th><th>顧客</th><th>項目分類 / 内容摘要</th><th class="biz-money">金額</th><th>状態</th><th>日程</th><th>操作</th></tr>',
   title:(month,n)=>esc(month)+' <span class="biz-muted">'+n+'件</span>',
   empty:'<b>該当する見積書はありません</b><p class="biz-muted">帳票から見積書を作成・正式保存すると、発行月別に表示されます。</p>'},
  saved:{bar:'ddSavedFilters',box:'allSavedDocsList',search:'savedDocSearch',render:()=>window.renderAllSavedDocs?.(),unit:'全',byDate:true,
@@ -4269,7 +4307,8 @@ const STATUS_LABEL={active:'発行済・ロック',void:'無効',cancelled:'取�
 const DANGER=new Set(['誤登録を削除','履歴から削除','無効にする','重複として無効','重複を削除']);
 function savedRow(e){
  const tr=document.createElement('tr');tr.dataset.savedRow='';tr.setAttribute(e.attr||'data-document-id',e.id||'');
- const td=(html,cls)=>{const c=document.createElement('td');if(cls)c.className=cls;c.innerHTML=html;tr.append(c);return c;};
+ const fields=['発行日','書類','取引先','番号','状態'];
+ const td=(html,cls)=>{const c=document.createElement('td');if(cls)c.className=cls;if(fields[tr.cells.length])c.dataset.caption=fields[tr.cells.length];c.innerHTML=html;tr.append(c);return c;};
  td(esc(e.date||'—'));td(e.docType?'<span class="dd-type dd-type-'+esc(e.docType)+'" data-doc-type="'+esc(e.docType)+'">'+esc(e.kind||'')+'</span>':esc(e.kind||''));td(esc(e.customer||''));td(esc(e.number||''));
  td('<span class="biz-badge '+(e.status==='active'?'ok':'warn')+'">'+esc(STATUS_LABEL[e.status]||e.status||'')+'</span>');
  const menu=document.createElement('details');menu.className='action-menu';menu.innerHTML='<summary aria-label="帳票の操作">操作 ▾</summary>';
@@ -4639,12 +4678,10 @@ function setupDocs(){
   const box=label.querySelector('input'),sync=()=>{box.checked=row.style.display!=='none';};
   box.addEventListener('change',()=>{if(box.checked!==(row.style.display!=='none'))toggle.click();});
   new MutationObserver(sync).observe(row,{attributes:true,attributeFilter:['style']});sync();}
- // 正式保存 / 下書きを破棄 under the PDF button on desktop, back at the top for mobile
+ // Reuse one action group under the PDF button on both screen sizes.
  const save=[...page.querySelectorAll(':scope>button[data-formal-edit]')];
  const print=page.querySelector('.btn-print');
- if(save.length&&print&&!$('ddDocActions')){const box=document.createElement('div');box.id='ddDocActions';box.className='dd-only';print.after(box);
-  const place=()=>{if(desktop()){box.append(...save);}else{page.prepend(...save);}};
-  window.matchMedia('(min-width: 801px)').addEventListener?.('change',place);place();}
+ if(save.length&&print&&!$('ddDocActions')){const box=document.createElement('div');box.id='ddDocActions';box.className='dd-only';print.after(box);box.append(...save);}
  const setType=window.setDocType;
  if(typeof setType==='function')window.setDocType=function(t){const r=setType.apply(this,arguments);const f=$('ddInvoiceReg');if(f)f.hidden=(t==='estimate');return r;};
 }
@@ -4666,7 +4703,7 @@ SETUPS.push(setupDocs);
    const r=document.createElement('div');r.id='ddRecentSales';r.className='dd-only';a.after(r);
    r.addEventListener('click',e=>{const g=e.target.closest('[data-dd-go]');if(g)bizSwitchPage(g.dataset.ddGo);});}
   // Calendar
-  addHeaderActions('pageCalendar',[button('＋ 本地予定','primary',()=>openLocalEvent('')),button('‹ 前月','',()=>shiftMonth(-1)),Object.assign(document.createElement('b'),{id:'ddCalMonthLabel',className:'dd-month-label dd-only'}),button('翌月 ›','',()=>shiftMonth(1))]);
+  addHeaderActions('pageCalendar',[Object.assign(button('＋ 本地予定','primary',()=>openLocalEvent('')),{id:'ddCalendarNew'}),button('‹ 前月','',()=>shiftMonth(-1)),Object.assign(document.createElement('b'),{id:'ddCalMonthLabel',className:'dd-month-label dd-only'}),button('翌月 ›','',()=>shiftMonth(1))]);
   const calSection=document.querySelector('#pageCalendar>.biz-section');
   if(calSection){const c=document.createElement('div');c.id='ddCalendar';calSection.after(c);
    c.addEventListener('click',e=>{if(e.target.closest('[data-dd-new],[data-dd-new-day]')){openLocalEvent('');return;}const day=e.target.closest('[data-dd-day]');if(day){/* Re-render only when the selection changes: re-rendering on every click replaced the clicked cell, so the dblclick of a double-click was dispatched on a detached node and never reached this handler. */if(calDay!==day.dataset.ddDay){calDay=day.dataset.ddDay;renderCalendarGrid();}if(day.dataset.ddCount==='0')openLocalEvent('');return;}const dismiss=e.target.closest('[data-dd-dismiss]');if(dismiss){bizConfirmDismissCalendar(dismiss.dataset.ddDismiss);return;}const open=e.target.closest('[data-dd-open]');if(open)openEventModal(open.dataset.ddOpen);const edit=e.target.closest('[data-dd-edit]');if(edit)openLocalEvent(edit.dataset.ddEdit);const copy=e.target.closest('[data-dd-copy]');if(copy)copyToLocal([copy.dataset.ddCopy]);});
@@ -4675,7 +4712,7 @@ SETUPS.push(setupDocs);
   // 帳票
   const chohyo=$('pageChohyo');
   if(chohyo){const h=document.createElement('div');h.id='ddChohyoHead';h.className='dd-only';h.innerHTML='<h1>帳票</h1>';h.append(button('保存帳票へ','',go('savedDocs')));chohyo.prepend(h);
-   const ph=document.createElement('div');ph.id='ddPreviewPlaceholder';ph.className='dd-only';ph.innerHTML='<div>帳票プレビュー</div>';const pb=button('👁 プレビューを表示','primary',()=>{if(!$('previewArea')?.classList.contains('show'))togglePreview();});pb.classList.remove('dd-only');ph.append(pb);$('previewArea')?.before(ph);}
+   const ph=document.createElement('div');ph.id='ddPreviewPlaceholder';ph.className='dd-only';ph.innerHTML='<div>帳票プレビュー</div>';const pb=chohyo.querySelector('.btn-preview');if(pb){pb.textContent='プレビューを表示';ph.append(pb);}$('previewArea')?.before(ph);}
   addHeaderActions('pageEstimates',[button('＋ 見積書作成','primary',()=>{bizSwitchPage('chohyo');if(typeof setDocType==='function')setDocType('estimate');})]);
   addHeaderActions('pageSavedDocs',[button('＋ 帳票作成','primary',go('chohyo'))]);
   wireList('estimates');wireList('saved');
