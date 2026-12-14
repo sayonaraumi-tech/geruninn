@@ -267,6 +267,9 @@ function routineBankClass(b){
  const s=normalize(b.description),special=bankSpecial(b);
  if(special==='受取利息')return {category:special,vendor:'銀行',label:special};
  if(special==='支払手数料')return {category:special,vendor:b.bankAccount,label:special,method:'銀行振込'};
+ // Auto-post only the bank's own unambiguous GMO debit reward, not a merchant refund or generic credit.
+ if(b.incoming>0&&!b.outgoing&&/^(?:振込)?gmo(?:アオゾラネット(?:銀行)?|あおぞらネット銀行)visaデビットキャッシュバック$/.test(s)&&
+    !platformBank(b))return {category:'雑収入',label:'雑収入（デビット利用還元）'};
  if(!b.incoming&&b.outgoing>0&&/^visaデビット利用(?:アキッパ|akippa)(?=$|承認番号[:：]?\d|tid[:：]?\d)/.test(s)&&!/(取消|返金|返品|戻し)/.test(s)){
   return {category:'旅費交通費',vendor:'アキッパ',label:'駐車料金（旅費交通費）',method:'法人銀行デビット'};
  }
@@ -288,9 +291,12 @@ function routineBankImportAllowed(b,settings=[],recordedOnly=false){
 function routineBankCandidate(b,d,legacyFee=false){
  const classification=routineBankClass(b);
  if(!classification||!live(b)||b.status!=='未照合')return null;
- const keyFor=x=>bankReconcileKey(x,d.settings,legacyFee),key=keyFor(b),id=b.id||b.bankTxnId;
- const ambiguous=(d.bankTransactions||[]).some(x=>(x.id||x.bankTxnId)!==id&&live(x)&&keyFor(x)===key);
- if(!key||ambiguous)return {...classification,blocked:'取引の原本・重複を確認'};
+ if(!bankReconcileKey(b,d.settings,legacyFee))return {...classification,blocked:'原本を確認（対象口座・取引IDまたは残高）'};
+ const id=b.id||b.bankTxnId,account=bankAccountKey(b.bankAccount,d.settings),label=normalize(b.description);
+ const ambiguous=(d.bankTransactions||[]).some(x=>(x.id||x.bankTxnId)!==id&&live(x)&&
+  x.bankTransactionDate===b.bankTransactionDate&&x.incoming===b.incoming&&x.outgoing===b.outgoing&&
+  bankAccountKey(x.bankAccount,d.settings)===account&&normalize(x.description)===label);
+ if(ambiguous)return {...classification,blocked:'重複候補を確認'};
  if(b.outgoing&&(expenseMatch(b,d).candidates.length||(d.expenses||[]).some(e=>live(e)&&e.amount===b.outgoing&&
    (e.bankTxnId===id||Math.abs(Date.parse(e.expenseDate)-Date.parse(b.bankTransactionDate))/86400000<=(creditExpense(e)||e.paymentMethod==='法人カード決済'?120:0))))){
   return {...classification,blocked:'既存の支出候補あり'};
@@ -299,7 +305,7 @@ function routineBankCandidate(b,d,legacyFee=false){
 }
 
 function autoBankTarget(bank,data){
- if(!bankIdentity(bank,data.settings)||!bank.incoming||['照合済','除外'].includes(bank.status)||bankDuplicate(bank,data.bankTransactions||[],data.settings).length)return null;
+ if(!bankIdentity(bank,data.settings)||!bank.incoming||bankCashback(bank)||bankSpecial(bank)||['照合済','除外'].includes(bank.status)||bankDuplicate(bank,data.bankTransactions||[],data.settings).length)return null;
  const candidates=suggestions(bank,data);if(candidates.length!==1||candidates[0].blocked)return null;
  const c=candidates[0],s=[...(data.sales||[]),...(data.receivables||[])].find(s=>s.id===c.id);
  if(!s||Number(s.amount)!==bank.incoming||s.accountingReviewRequired||s.reviewRequired)return null;

@@ -223,14 +223,14 @@ root.accountingRoutinePreview=month=>{
  const dlg=document.createElement('dialog');dlg.id='routineBankDialog';dlg.setAttribute('aria-label','定型取引');
  dlg.style.cssText='margin:auto;width:min(660px,calc(100% - 24px));max-height:86vh;overflow:auto;border:0;border-radius:12px;padding:16px';
  const enabled=A.routineBankEnabled(data.settings),rule=(data.settings||[]).find(r=>r.type==='bankSpecialPolicy'&&r.key===A.BANK_ROUTINE_KEY&&A.live(r));
- dlg.innerHTML='<h3>定型取引（'+esc(month)+'）</h3><p>アキッパ駐車料金・振込手数料・預金利息。既存候補がある取引は一括処理しません。</p>'+
+ dlg.innerHTML='<h3>定型取引（'+esc(month)+'）</h3><p>駐車料金（アキッパ）・振込手数料・預金利息・GMOデビット還元。重複候補がある取引は一括処理しません。</p>'+
  entries.map(({b,plan})=>'<p><label><input type="checkbox" data-routine-row="'+esc(b.id)+'" '+(plan.blocked?'disabled':'checked')+'> '+esc(b.bankTransactionDate)+' ｜ '+money(b.incoming||b.outgoing)+' 円 ｜ '+esc(plan.label+(plan.blocked?'：'+plan.blocked:''))+'</label></p>').join('')+
  (entries.some(x=>!x.plan.blocked)?'<button class="biz-btn primary" id="routineBankApply">選択分を一括照合</button> ':'')+
  '<button class="biz-btn" id="routineBankSetting">'+(enabled?'今後の自動処理を停止':'次回取込から自動処理を有効にする')+'</button> <button class="biz-btn" id="routineBankClose">閉じる</button><p role="status" id="routineBankMessage"></p>';
  document.body.append(dlg);dlg.showModal();
  el('routineBankClose').onclick=()=>dlg.close();
  el('routineBankSetting').onclick=()=>{
-  if(confirm(enabled?'次回CSV取込から定型取引の自動処理を停止しますか？':'次回CSV取込から、原本を確認できるアキッパ・銀行手数料・預金利息だけ自動処理しますか？既存の明細は変更しません。')){
+  if(confirm(enabled?'次回CSV取込から定型取引の自動処理を停止しますか？':'次回CSV取込から、原本を確認できるアキッパ・銀行手数料・預金利息・GMOデビット還元だけ自動処理しますか？既存の明細は変更しません。')){
    if(send({type:'saveBankRule',ruleType:'bankSpecialPolicy',key:A.BANK_ROUTINE_KEY,enabled:!enabled,expectedRevision:rule?.revision||0}))dlg.close();
   }
  };

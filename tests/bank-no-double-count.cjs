@@ -238,3 +238,47 @@ test('reviewed carryover is refused if the bank revision or selected amounts cha
  assert.equal(h.list('payments').length,1);
  assert.equal(h.list('bankTransactions')[0].status,'未照合');
 });
+
+test('GMO debit cashback, deposit interest and transfer fees use one routine flow without sales or duplicate posting',async()=>{
+ const h=await harness(),day='2026-11-24';
+ const cashback=evidence('routine-cashback',day,1346,'振込 ＧＭＯアオゾラネット　ＶＩＳＡデビットキャッシュバック');
+ const interest=evidence('routine-interest',day,23,'普通預金 利息');
+ const fee={...evidence('routine-fee',day,0,'振込手数料'),outgoing:100,amount:100};
+ for(const b of [cashback,interest,fee]){
+  const result=await importEvidence(h,b);assert.equal(result.routineMatched,true,b.description);
+  assert.equal((await importEvidence(h,b)).unchanged,true);
+ }
+ const rows=h.list('bankTransactions');
+ assert.deepEqual(rows.map(b=>[b.status,b.matchType,b.category]),[['照合済','bankIncome','雑収入'],['照合済','bankIncome','受取利息'],['照合済','expense',undefined]]);
+ assert.equal(h.list('expenses')[0].category,'支払手数料');
+ for(const n of ['sales','payments','cashLedger'])assert.equal(h.list(n).length,0,n);
+});
+
+test('old cashback uses existing authorized routine review; lookalikes and weak evidence stay unmatched',async()=>{
+ const h=await harness(),day='2026-11-24',desc='振込 GMOアオゾラネット VISAデビットキャッシュバック';
+ const old=await h.exec({type:'importBank',bank:evidence('legacy-cashback',day,1346,desc)});
+ assert.equal(h.list('bankTransactions')[0].status,'未照合');
+ await h.exec({type:'confirmRoutineBank',bankTxnId:old.bankTxnId,expectedRevision:1});
+ assert.equal(h.list('bankTransactions')[0].category,'雑収入');
+ const weak=evidence('',day,1346,desc),fake=evidence('lookalike',day,1346,'振込 テスト会社 VISAデビットキャッシュバック');
+ const otherAccount={...evidence('wrong-account',day,1346,desc),bankAccount:'試験銀行'};
+ const refund=evidence('refund-cashback',day,1346,desc+' 取消');
+ const possibleDuplicate=evidence('possible-duplicate',day,1346,desc);
+ for(const row of [weak,fake,otherAccount,refund,possibleDuplicate]){
+  const r=await importEvidence(h,row);assert.notEqual(r.routineMatched,true,row.description);
+  assert.equal(h.list('bankTransactions').find(b=>b.id===r.bankTxnId).status,'未照合');
+ }
+});
+
+
+test('a weak historical fee is not silently duplicated by a new CSV line',async()=>{
+ const h=await harness(),day='2026-11-04';
+ const fee={...evidence('',day,0,'振込手数料'),outgoing:100,amount:100};
+ await importEvidence(h,fee);
+ const next=await importEvidence(h,{...fee,externalId:'verified-fee',bankTxnId:'verified-fee'});
+ assert.equal(next.routineMatched,false);
+ assert.equal(h.list('expenses').length,0);
+ const data={bankTransactions:h.list('bankTransactions')};
+ const row=data.bankTransactions.find(b=>b.id===next.bankTxnId);
+ assert.equal(A.routineBankCandidate(row,data).blocked,'重複候補を確認');
+});
