@@ -28,22 +28,21 @@ async function exercise(prelinked){const h=await start();try{
  await assert.rejects(()=>run(reversed),/番号を確認/);
  if(prelinked)await assert.rejects(()=>run({...reversed,confirmedWrongNo:no2,confirmedKeeperNo:no1}),/銀行明細/);
  if(!prelinked){
-  // Model a source/linked calendar on a separate throwaway receipt; any write must be refused.
-  const sharedId='doc_shared_calendar_demo';await make(sharedId,'別表記の工事');
-  let shared=(await tbl('documents',sharedId));
-  const ref='companies/tsukinowa/documents/'+sharedId;
-  const replace=async changes=>h.env.withSecurityRulesDisabled(async c=>{
-   const db=c.firestore(),snap=await db.doc(ref).get();
-   await db.doc(ref).set({...snap.data(),payload:{...snap.data().payload,...changes}});
+  // Before the correction, share the calendar via the existing keeper in this isolated fixture.
+  // Preserve the exact wrapper and restore it without creating another receipt or clicking production UI.
+  const ref='companies/tsukinowa/documents/'+keepId;
+  const put=async transform=>h.env.withSecurityRulesDisabled(async c=>{
+   const doc=c.firestore().doc(ref),current=(await doc.get()).data();
+   assert(current?.payload?.documentId===keepId);
+   await doc.set(transform(current));return current;
   });
-  await replace({calendarEventId:d1.calendarEventId});
-  await assert.rejects(()=>run(cmd),/他の帳票/);
-  assert.equal((await tbl('documents',badId)).status,d1.status);
-  assert.equal((await tbl('payments',d1.paymentId)).deletedAt||null,null);
-  await h.env.withSecurityRulesDisabled(c=>c.firestore().doc(ref).delete());
-  // The blocked third document and its isolated sale/payment/calendar are fixtures only; remove them before UI flow.
-  await h.env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await Promise.all([['sales',shared.saleId],['payments',shared.paymentId],['calendarLinks',shared.calendarEventId]].map(([n,id])=>db.doc('companies/tsukinowa/'+n+'/'+id).delete()));});
-  await p.waitForFunction(()=>loadConfirmedHistory().filter(x=>x.docType==="receipt").length===2);
+  const original=await put(r=>({...r,payload:{...r.payload,calendarEventId:d1.calendarEventId}}));
+  try{
+   await assert.rejects(()=>run(cmd),/他の帳票/);
+   assert.equal((await tbl('documents',badId)).status,d1.status);
+   assert.equal((await tbl('payments',d1.paymentId)).deletedAt||null,null);
+  }finally{await put(()=>original);}
+
  }
  const staff=await h.login(390,{role:'staff'});await assert.rejects(()=>run(cmd,staff),/管理者/);
  async function openSale(page,saleId,width){
