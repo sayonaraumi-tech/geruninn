@@ -31,12 +31,13 @@ async function exercise(prelinked){const h=await start();try{
   // Before the correction, share the calendar via the existing keeper in this isolated fixture.
   // Preserve the exact wrapper and restore it without creating another receipt or clicking production UI.
   const ref='companies/tsukinowa/documents/'+keepId;
+  let original;
   const put=async transform=>h.env.withSecurityRulesDisabled(async c=>{
    const doc=c.firestore().doc(ref),current=(await doc.get()).data();
    assert(current?.payload?.documentId===keepId);
-   await doc.set(transform(current));return current;
+   await doc.set(transform(current));
   });
-  const original=await put(r=>({...r,payload:{...r.payload,calendarEventId:d1.calendarEventId}}));
+  await put(r=>{original=r;return {...r,payload:{...r.payload,calendarEventId:d1.calendarEventId}};});
   try{
    await assert.rejects(()=>run(cmd),/他の帳票/);
    assert.equal((await tbl('documents',badId)).status,d1.status);
