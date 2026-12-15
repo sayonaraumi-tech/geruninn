@@ -4668,7 +4668,7 @@ function renderBankDetail(b,data,A,admin,queued,blocked){
   '<details><summary>銀行明細の原文</summary><p>'+esc(b.description||'')+'</p></details>'+
   (!hold?'<div class="bank-detail-actions">'+(p?.token?action('照合確定','proposal',true):cs.length?options+action('照合確定','calendar',true):
    routine?(routine.blocked?'':action('照合確定','routine',true)):A.bankCashback(b)?action('キャッシュバックを確認','income',true):A.bankSpecial(b)==='受取利息'?action('受取利息を確認','income',true):'')+
-   (!p?.token&&!cs.length?action('この取引の処理','advanced',false):'')+'</div>':'');
+   action('この取引の処理','advanced',false)+'</div>':'');
 }
 function renderBankList(){
  const box=$('ddBankList'),ui=window.TsukinowaAccountingUI,A=window.TsukinowaAccounting;if(!box||!ui||!A)return;
