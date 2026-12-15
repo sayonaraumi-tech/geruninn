@@ -127,7 +127,7 @@ pages.bank=async(page)=>{
  for(const sel of ['#bankFile','#bankAccountName'])assert.equal(await page.locator('#ddPark_bankCsv '+sel).count(),1,sel);assert(await page.locator('#ddPark_bankCsv button',{hasText:'読込'}).isVisible());
  await closeDialogs(page);
  assert.match(await page.locator('#ddBankMonth option:checked').innerText(),/\d{4}年\d{1,2}月/);
- await page.locator('#ddBankList [data-dd-bank-work]').click();assert(await page.locator('#ddPark_bankWork #bankRows').isVisible(),'詳細 opens the working table');await closeDialogs(page);
+ await page.locator('#ddBankList [data-dd-bank-work]').click();assert(await page.locator('#ddPark_bankDetail').isVisible(),'詳細 opens only the selected transaction');assert.equal(await page.locator('#ddPark_bankWork #bankRows').isVisible(),false);await closeDialogs(page);
  await page.locator('.bank-review-foot summary').click();await page.locator('#ddBankManageOpen').click();for(const sel of ['#supplierChoice','#bankRuleKey'])assert.equal(await page.locator('#ddPark_bankManage '+sel).count(),1,sel);await closeDialogs(page);
  assert.equal(await business(page),before,'銀行照合 reads only');
 };

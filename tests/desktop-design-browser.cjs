@@ -128,7 +128,7 @@ const businessStorage=page=>page.evaluate(()=>JSON.stringify(Object.keys(localSt
     assert.match(await page.locator('#ddBankList').innerText(),/未照合 1[\s\S]*ヤマダ サマ/);
     assert.doesNotMatch(await page.locator('#ddBankList').innerText(),/カード引落/);
     await page.locator('#ddBankList [data-dd-bank-work="b1"]').click();
-    assert(await page.locator('#ddPark_bankWork').isVisible());await page.keyboard.press('Escape');
+    const detail=page.locator('#ddPark_bankDetail');assert(await detail.isVisible());assert.match(await detail.innerText(),/54,800/);assert.equal(await page.locator('#ddPark_bankWork').isVisible(),false);if(process.env.BANK_SINGLE_DETAIL_SHOT)await page.screenshot({path:process.env.BANK_SINGLE_DETAIL_SHOT});await page.keyboard.press('Escape');
     // 設定: design heading and read-only company info from the 帳票 template.
     await page.evaluate(()=>bizSwitchPage('settings'));assert.deepEqual(await page.getByRole('heading',{level:1}).evaluateAll(xs=>xs.filter(x=>x.getClientRects().length).map(x=>x.innerText)),['設定']);
     const info=await page.locator('#ddCompanyInfo').evaluate(e=>e.innerText+' '+[...e.querySelectorAll('input')].map(i=>i.value).join(' '));for(const v of ['月輪合同会社','T7040003023888','10月1日〜翌年9月30日','読み取り専用'])assert(info.includes(v),v);assert(await page.locator('#ddCompanyInfo input').count()>=7);assert(await page.locator('#ddCompanyInfo input').evaluateAll(xs=>xs.every(x=>x.readOnly)),'company info is not editable');

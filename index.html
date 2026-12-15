@@ -1511,6 +1511,17 @@ body.dd .dd-park-head{position:sticky;top:0;z-index:2;display:flex;align-items:c
 body.dd .dd-park-head h3{margin:0 auto 0 0;font-size:14px;font-weight:700}
 body.dd .dd-park-head .biz-btn{font-size:11px;padding:5px 9px}
 body.dd .dd-park-body{padding:4px 16px 18px}
+#ddPark_bankDetail{width:min(480px,calc(100% - 24px));max-width:480px;max-height:85dvh;margin:auto;padding:0;border:1px solid #d1dae5;border-radius:12px}
+#ddPark_bankDetail::backdrop{background:#13284266}
+#ddPark_bankDetail .dd-park-head,#ddPark_bankDetail .dd-park-body{padding:14px 16px}
+#ddPark_bankDetail .dd-park-head{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #d1dae5}
+#ddPark_bankDetail .dd-park-head h3{margin:0}
+#ddPark_bankDetail .dd-park-extra:empty{display:none}
+#ddPark_bankDetail dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:0 0 12px}
+#ddPark_bankDetail dd{margin:0;overflow-wrap:anywhere}
+#ddPark_bankDetail .bank-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#ddPark_bankWork .bank-transactions.bank-work-single>.biz-section-head,#ddPark_bankWork .bank-transactions.bank-work-single>[data-bank-general]{display:none!important}
+
 body.dd .dd-park-body>.biz-section:first-child,body.dd .dd-park-body>.biz-grid:first-child{margin-top:12px}
 /* design tags (.tag green/orange) and small table buttons */
 body.dd .dd-tag{display:inline-block;border-radius:4px;padding:4px 7px;font-size:10px;font-weight:700;line-height:normal;white-space:nowrap;background:#fff2df;color:#945b12}
@@ -1595,6 +1606,7 @@ body.dd #ddSalesList{margin-top:0}
 /*== 支出・現金 ==*/
 body.dd #ddExpenseMetrics{margin-bottom:12px}
 body.dd #ddExpenseToolbar #ddExpenseMonth{min-width:150px}
+#ddExpenseExport[hidden]{display:none!important}
 }
 /*==== end page:expense ====*/
 /*==== page:bank ====*/
@@ -1768,7 +1780,7 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
 <div id="pageBank" class="biz-page app-page">
   <div class="biz-title"><div><h1>銀行照合</h1><div class="biz-muted">GMOあおぞらネット銀行</div></div><div class="biz-actions"></div></div>
  <div class="biz-section bank-import"><div class="biz-section-head"><h2>CSV取込</h2></div><div class="biz-form-grid"><div class="biz-field span2"><label>銀行CSV</label><input type="file" id="bankFile" accept=".csv,text/csv"></div><div class="biz-field"><label>&nbsp;</label><button class="biz-btn primary" style="width:100%" onclick="importBankCsv()">読込</button></div></div></div>
- <div class="biz-section bank-transactions"><div class="biz-section-head"><h2>銀行取引</h2></div><p class="biz-muted dd-only dd-note">GMO あおぞらのCSVを読み込み、請求入金と既存支出を照合します。銀行明細だけで費用は追加しません。</p><div class="biz-table-wrap"><table class="biz-table"><thead><tr><th>日付</th><th>摘要</th><th class="biz-money">入金</th><th class="biz-money">出金</th><th>候補</th><th>状態</th></tr></thead><tbody id="bankRows"></tbody></table></div></div>
+ <div class="biz-section bank-transactions"><div class="biz-section-head"><h2>銀行取引</h2></div><p data-bank-general class="biz-muted dd-only dd-note">GMO あおぞらのCSVを読み込み、請求入金と既存支出を照合します。銀行明細だけで費用は追加しません。</p><div class="biz-table-wrap"><table class="biz-table"><thead><tr><th>日付</th><th>摘要</th><th class="biz-money">入金</th><th class="biz-money">出金</th><th>候補</th><th>状態</th></tr></thead><tbody id="bankRows"></tbody></table></div></div>
 </div>
 
 <div id="pageSettings" class="biz-page app-page">
@@ -2252,6 +2264,7 @@ function resetNormalFormBlank() {
   };
   setv('customerName', '');
   setv('invoiceDate', iso);
+  setv('salesDate', docType === 'estimate' ? '' : iso);
   setv('invoiceNo', genNo(iso));
   setv('invoiceRegNo', COMPANY_INVOICE_REG_NO);
   setv('paymentMethod', '銀行振込');
@@ -3346,6 +3359,7 @@ function makeBlankOnodaMonth() {
     const iso = todayISO();
     document.getElementById('customerName').value = 'dynast合同会社';
     document.getElementById('invoiceDate').value = iso;
+    document.getElementById('salesDate').value = iso;
     document.getElementById('invoiceNo').value = genNo(iso);
     document.getElementById('invoiceRegNo').value = COMPANY_INVOICE_REG_NO;
     document.getElementById('paymentMethod').value = '銀行振込';
@@ -3402,6 +3416,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // 通常起動は今日の日付から開始。
   const iso = todayISO();
   document.getElementById('invoiceDate').value = iso;
+  document.getElementById('salesDate').value = iso;
   document.getElementById('invoiceNo').value = genNo(iso);
 
   ['customerName','invoiceDate','invoiceNo','remarks','tadashi','paymentMethod','receiptTotal','invoiceRegNo'].forEach(id => {
@@ -3526,7 +3541,7 @@ function bizOnDocumentConfirmed(state){
 }
 function bizPaid(s){return bizState.payments.filter(p=>p.saleId===s.id&&!p.deletedAt&&p.confirmation!=='pending-bank').reduce((a,p)=>a+(Number(p.amount)||0),0)}
 function bizOutstanding(s){return s.deletedAt?0:Math.max(0,(Number(s.amount)||0)-bizPaid(s))}
-function bizRefreshAll(){const m=bizNowMonth(),auto=bizAutoValue;['calendarMonth','salesMonth','expenseMonth'].forEach(id=>auto(id,m));['paymentDate','expDate'].forEach(id=>auto(id,todayISO()));const sd=document.getElementById('salesDate');if(sd&&!sd.value&&docType!=='estimate'&&!registrationSnapshotLocked)sd.value=todayISO();renderDashboard();renderSales();renderExpenses();renderBank();renderCalendarEvents();renderPaymentSaleOptions()}
+function bizRefreshAll(){const m=bizNowMonth(),auto=bizAutoValue;['calendarMonth','salesMonth','expenseMonth'].forEach(id=>auto(id,m));['paymentDate','expDate'].forEach(id=>auto(id,todayISO()));renderDashboard();renderSales();renderExpenses();renderBank();renderCalendarEvents();renderPaymentSaleOptions()}
 function bizOnodaPaymentHint(){const id=document.getElementById('paymentSale').value;const sale=bizState.sales.find(s=>s.id===id);document.getElementById('onodaPaymentHint').hidden=sale?.docType!=='onoda';}
 function renderPaymentSaleOptions(){const sel=document.getElementById('paymentSale');if(!sel)return;const previous=sel.value,source=TsukinowaBusinessUI.isEnabled()?TsukinowaAccountingUI.getData().sales||[]:bizState.sales;const unpaid=source.filter(s=>TsukinowaAccounting.live(s)&&bizOutstanding(s)>0).slice().sort((a,b)=>String(a.salesDate||a.saleDate).localeCompare(String(b.salesDate||b.saleDate))||String(a.id).localeCompare(String(b.id)));sel.innerHTML='<option value="">選択してください</option>'+unpaid.map(s=>`<option value="${bizEsc(s.id)}">${bizEsc(s.customer)} ｜ ${bizMoney(bizOutstanding(s))} ｜ ${bizEsc(s.invoiceNo||s.invoiceDate)}</option>`).join('');sel.value=previous;bizOnodaPaymentHint()}
 function selectSaleForPayment(id){bizSwitchPage('sales');const source=TsukinowaBusinessUI.isEnabled()?TsukinowaAccountingUI.getData().sales||[]:bizState.sales;const s=source.find(x=>x.id===id);if(!s)return;document.getElementById('paymentSale').value=id;bizOnodaPaymentHint();document.getElementById('paymentAmount').value=bizOutstanding(s);document.getElementById('paymentType').value=TsukinowaAccounting.paymentChannel({method:s.paymentMethod||'銀行振込'}).channel;bizPaymentChannelChanged();document.getElementById('paymentDate').scrollIntoView({behavior:'smooth',block:'center'})}
@@ -4582,6 +4597,7 @@ function tagExpenseSections(){for(const t of ['支出登録','支出CSV取込','
 function renderExpenseList(){
  tagExpenseSections();
  const box=$('ddExpenseList');if(!box||!desktop())return;
+ const download=$('ddExpenseExport');if(download)download.hidden=window.TsukinowaBusinessUI?.getClient?.()?.getState().role!=='admin';
  const m=$('expenseMonth')?.value||bizNowMonth();let rows=[];
  try{rows=A_().expenseRegister(U_().homeData().expenses||[],m);}catch(e){bizWarn('expense-register',e);}
  expUi.rows=rows;
@@ -4592,8 +4608,8 @@ function renderExpenseList(){
 SETUPS.push(setupExpense);
 // ==== end page:expense ====
 // ==== page:bank ====
-// The ordinary workflow lives on the page; unusual corrections keep the former tools under 詳細.
-const bankUi={filter:'open',month:''};
+// Ordinary details show one transaction; advanced reconciliation stays in the existing work tools.
+const bankUi={filter:'open',month:'',detailId:''};
 const bankSections=()=>[...document.querySelectorAll('#pageBank>.biz-section')];
 const bankKind=s=>s.classList.contains('bank-import')?'csv':s.classList.contains('bank-transactions')?'work':'manage';
 function tagBankSections(){tagPark(bankSections());}
@@ -4602,10 +4618,24 @@ function setupBank(){
  tagBankSections();
  const pick=k=>()=>bankSections().filter(s=>bankKind(s)===k);
  const csv=parkDialog('bankCsv','銀行CSV取込',pick('csv'),{narrow:true});
- const work=parkDialog('bankWork','銀行取引の詳細',pick('work'));
+ const work=parkDialog('bankWork','銀行取引の処理',pick('work'));
+ const detail=parkDialog('bankDetail','銀行取引の詳細',()=>[],{narrow:true});
+ bankUi.detail=detail;
  const manage=parkDialog('bankManage','前渡金・ルール・重複確認',pick('manage'));
  ACT['bank-csv']=csv.open;
- ACT['bank-work']=id=>{work.open();accountingBankView('all');const d=[...document.querySelectorAll('#bankRows [data-bank-detail]')].find(x=>x.dataset.bankDetail===id);if(d){d.open=true;d.closest('tr')?.scrollIntoView({block:'center'});}};
+ ACT['bank-work']=id=>{
+  detail.close();work.open();accountingBankView('all',id||'');
+  const d=id&&document.querySelector('#bankRows [data-bank-detail="'+CSS.escape(id)+'"]');if(d)d.open=true;
+ };
+ detail.dialog.addEventListener('click',e=>{
+  const action=e.target.closest('[data-bank-detail-action]')?.dataset.bankDetailAction,id=bankUi.detailId;
+  if(!action||!id)return;
+  if(action==='proposal')window.accountingConfirmBankProposal(id);
+  if(action==='income'){window.accountingReviewIncome(id);renderBankList();}
+  if(action==='routine')window.accountingConfirmRoutineBank(id);
+  if(action==='calendar')window.accountingConfirmCalendarBank(id,detail.dialog.querySelector('[data-detail-calendar]')?.value);
+  if(action==='advanced')ACT['bank-work'](id);
+ });
  const list=ensure('ddBankList','',n=>page.querySelector('.biz-title').after(n));list.classList.remove('dd-only');
  list.addEventListener('change',e=>{if(e.target.id==='ddBankMonth'){bankUi.month=e.target.value;renderBankList();}});
  list.addEventListener('click',e=>{
@@ -4616,18 +4646,43 @@ function setupBank(){
   const cal=e.target.closest('[data-bank-calendar]');
   if(cal){const picker=cal.closest('[data-bank-review]')?.querySelector('[data-calendar-picker]');window.accountingConfirmCalendarBank(cal.dataset.bankCalendar,picker?.value||cal.dataset.calendarId);return;}
   const confirm=e.target.closest('[data-bank-confirm]');if(confirm){window.accountingConfirmBankProposal(confirm.dataset.bankConfirm);return;}
-  const detail=e.target.closest('[data-dd-bank-work]');if(detail)ACT['bank-work'](detail.dataset.ddBankWork);
+  const trigger=e.target.closest('[data-dd-bank-work]');
+  if(trigger){bankUi.detailId=trigger.dataset.ddBankWork;detail.open();renderBankList();}
  });
+}
+function renderBankDetail(b,data,A,admin,queued,blocked){
+ const dlg=bankUi.detail?.dialog;if(!dlg?.open)return;
+ const body=dlg.querySelector('.dd-park-body');
+ if(!b){body.textContent='選択した取引はこの月にありません。';return;}
+ const done=bankDone(b),p=done?null:A.bankReviewPlan(b,data),routine=done?null:A.routineBankCandidate(b,data);
+ const cs=done||p?.token?[]:window.TsukinowaBusiness.calendarBankCandidates(b,data);
+ const linked=done&&(data.documents||[]).find(d=>d.id===b.invoiceAllocations?.[0]?.documentId||b.matchId&&(d.saleId===b.matchId||d.receivableId===b.matchId));
+ const target=p?.token?(p.docType==='receipt'?'領収書 ':'請求書 ')+ (p.invoiceNo||'—'):
+  linked?(linked.docType==='receipt'?'領収書 ':'請求書 ')+(linked.invoiceNo||linked.snapshot?.invoiceNo||''):
+  b.category||routine?.label||(cs.length?'日程候補 '+cs.length+'件':'—');
+ const reason=blocked.get(b.id)||(queued.has(b.id)?'同期中':done?b.status:routine?.blocked||(p?.token?'差額 '+yenS((b.incoming||0)-p.total):cs.length?'帳票なし・日程から確認':p?.reason||'照合候補なし'));
+ const signature=JSON.stringify([b.id,b.revision,target,reason,cs.map(c=>[c.id,c.token]),admin,done]);
+ if(body.dataset.signature===signature)return;
+ body.dataset.signature=signature;
+ const action=(label,code,priority)=>'<button type="button" class="biz-btn'+(priority?' primary':'')+'" data-bank-detail-action="'+code+'">'+esc(label)+'</button>';
+ const hold=done||queued.has(b.id)||blocked.has(b.id)||!admin;
+ const options=cs.length?'<label>施工日程 <select data-detail-calendar>'+cs.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.date+' '+c.customer+' '+c.content)+'</option>').join('')+'</select></label>':'';
+ body.innerHTML='<dl><dt>取引日</dt><dd>'+esc(b.bankTransactionDate)+'</dd><dt>銀行金額</dt><dd><strong>'+esc((b.incoming?'＋':'−')+yenS(b.incoming||b.outgoing))+'</strong></dd><dt>照合先</dt><dd>'+esc(target)+'</dd><dt>状態</dt><dd>'+esc(reason)+'</dd></dl>'+
+  '<details><summary>銀行明細の原文</summary><p>'+esc(b.description||'')+'</p></details>'+
+  (!hold?'<div class="bank-detail-actions">'+(p?.token?action('照合確定','proposal',true):cs.length?options+action('照合確定','calendar',true):
+   routine?(routine.blocked?'':action('照合確定','routine',true)):A.bankCashback(b)?action('キャッシュバックを確認','income',true):A.bankSpecial(b)==='受取利息'?action('受取利息を確認','income',true):'')+
+   action('この取引の処理','advanced',false)+'</div>':'');
 }
 function renderBankList(){
  const box=$('ddBankList'),ui=window.TsukinowaAccountingUI,A=window.TsukinowaAccounting;if(!box||!ui||!A)return;
  tagBankSections();
  const data=ui.getData(),admin=window.TsukinowaBusinessUI?.getClient?.()?.getState().role==='admin',queued=ui.queuedBankIds();
- const blocked=new Map((window.TsukinowaBusinessUI?.getSync?.()?.getQueue?.()||[]).filter(q=>q.blocked&&['confirmBankProposal','confirmCalendarBank','confirmRoutineBank'].includes(q.command.type)).map(q=>[q.command.bankTxnId,q.error||'再確認が必要です']));
+ const blocked=new Map((window.TsukinowaBusinessUI?.getSync?.()?.getQueue?.()||[]).filter(q=>q.blocked&&['confirmBankProposal','confirmCalendarBank','confirmRoutineBank','reviewBankIncome'].includes(q.command.type)).map(q=>[q.command.bankTxnId,q.error||'再確認が必要です']));
  const rows=A.bankDisplayRows(data.bankTransactions?.length?data.bankTransactions:(bizState.bank||[]).map(b=>({...b,bankTransactionDate:b.bankTransactionDate||b.date,description:b.description||b.desc})),data.settings).filter(b=>b.bankTransactionDate>=A.autoReconcileStart);
  const months=[...new Set(rows.map(b=>b.bankTransactionDate.slice(0,7)))].sort().reverse();
  const current=bankUi.month||months[0]||todayISO().slice(0,7);
  const monthRows=rows.filter(b=>b.bankTransactionDate.startsWith(current));
+ renderBankDetail(monthRows.find(b=>b.id===bankUi.detailId),data,A,admin,queued,blocked);
  const open=monthRows.filter(b=>!bankDone(b)).length;
  const calendar=new Map(monthRows.filter(b=>!bankDone(b)).map(b=>[b.id,window.TsukinowaBusiness.calendarBankCandidates(b,data)]));
  const selected=monthRows.filter(b=>bankDone(b)===(bankUi.filter==='done')&&(bankUi.filter!=='calendar'||calendar.get(b.id)?.length));
@@ -4720,7 +4775,9 @@ SETUPS.push(setupDocs);
   document.querySelector('#pageSales>.biz-title>.biz-actions>button[onclick="openManualSale()"]')?.classList.add('dd-hide');
   addHeaderActions('pageSales',[button('＋ 売上登録','primary',()=>{if(typeof openManualSale==='function')openManualSale();})]);
   const salesRegister=document.querySelector('#pageSales>.sales-register');if(salesRegister)ensure('ddSalesMetrics','biz-grid dd-metrics3',n=>salesRegister.before(n));
-  addHeaderActions('pageExpenses',[button('＋ 支出登録','primary',act('expense-new')),button('CSVインポート','',act('expense-csv'))]);
+  const expenseExport=button('支出CSV出力','',()=>window.accountingExport?.('expenses'));
+  expenseExport.id='ddExpenseExport';expenseExport.hidden=true;
+  addHeaderActions('pageExpenses',[button('＋ 支出登録','primary',act('expense-new')),button('CSVインポート','',act('expense-csv')),expenseExport]);
   const expFirst=document.querySelector('#pageExpenses>.biz-section');if(expFirst)ensure('ddExpenseMetrics','biz-grid dd-metrics3',n=>expFirst.before(n));
   const importBankButton=button('銀行CSVインポート','primary',act('bank-csv'));importBankButton.classList.remove('dd-only');
   addHeaderActions('pageBank',[importBankButton]);

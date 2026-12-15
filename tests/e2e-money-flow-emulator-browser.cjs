@@ -89,7 +89,7 @@ const money=n=>n.toLocaleString('ja-JP'),A_key=v=>require('../js/accounting.js')
   const rowA=(await banks()).find(b=>b.incoming===80000&&b.description===KANA),rowB=(await banks()).find(b=>b.incoming===12345);assert.ok(rowA&&rowB);assert.equal(rowA.status,'未照合','no reviewed alias yet: nothing is guessed');
   await page.evaluate(()=>bizSwitchPage('bank'));
   assert.equal(await page.evaluate(()=>document.getElementById('bankRuleWork').hidden),true,'no rule: no rule work offered');
-  await page.locator('[data-dd-bank-work="'+rowA.id+'"]').click();await page.locator('#bankRows details[open] [data-bank-alias-btn]').click();
+  await page.locator('[data-dd-bank-work="'+rowA.id+'"]').click();await page.locator('#ddPark_bankDetail [data-bank-detail-action=advanced]').click();assert.equal(await page.locator('#ddPark_bankWork #bankRows tr').count(),1,'selected advanced transaction remains scoped');await page.locator('#bankRows details[open] [data-bank-alias-btn]').click();
   await page.locator('#bankAliasForm select[name=customer]').selectOption({index:1});assert.match(await page.locator('#bankAliasForm select[name=customer] option').nth(1).innerText(),/^候補 \//,'the equal-amount open customer is offered first');
   const picked=await page.locator('#bankAliasForm select[name=customer]').inputValue();assert.equal(picked,sa.customer);
   await page.locator('#bankAliasForm input[name=reviewed]').check();await page.locator('#bankAliasForm button.primary').click();await h.drain(page);

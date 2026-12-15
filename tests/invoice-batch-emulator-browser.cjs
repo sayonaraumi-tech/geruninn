@@ -17,7 +17,7 @@ const {start,assert}=require('./emulator-ui-harness.cjs');
    description:'合算振込テスト',incoming:849630,outgoing:0,amount:849630}});
   await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.some(b=>b.id==='test_combined')&&TsukinowaAccountingUI.getData().payments.length===3);
   await page.evaluate(()=>{bizSwitchPage('bank');renderBank();});
-  await page.locator('[data-dd-bank-work="test_combined"]').click();
+  await page.locator('[data-dd-bank-work="test_combined"]').click();await page.locator('#ddPark_bankDetail [data-bank-detail-action=advanced]').click();assert.equal(await page.locator('#ddPark_bankWork #bankRows tr').count(),1,'selected advanced transaction remains scoped');
   const detail=page.locator('details[data-bank-detail="test_combined"]');
   await detail.getByRole('button',{name:'請求書2件に照合',exact:true}).click();
   const form=detail.locator('#bankInvoiceBatchForm'),submit=form.getByRole('button',{name:'2件を照合',exact:true});
