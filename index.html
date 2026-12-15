@@ -2264,6 +2264,7 @@ function resetNormalFormBlank() {
   };
   setv('customerName', '');
   setv('invoiceDate', iso);
+  setv('salesDate', docType === 'estimate' ? '' : iso);
   setv('invoiceNo', genNo(iso));
   setv('invoiceRegNo', COMPANY_INVOICE_REG_NO);
   setv('paymentMethod', '銀行振込');
@@ -3358,6 +3359,7 @@ function makeBlankOnodaMonth() {
     const iso = todayISO();
     document.getElementById('customerName').value = 'dynast合同会社';
     document.getElementById('invoiceDate').value = iso;
+    document.getElementById('salesDate').value = iso;
     document.getElementById('invoiceNo').value = genNo(iso);
     document.getElementById('invoiceRegNo').value = COMPANY_INVOICE_REG_NO;
     document.getElementById('paymentMethod').value = '銀行振込';
@@ -3414,6 +3416,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // 通常起動は今日の日付から開始。
   const iso = todayISO();
   document.getElementById('invoiceDate').value = iso;
+  document.getElementById('salesDate').value = iso;
   document.getElementById('invoiceNo').value = genNo(iso);
 
   ['customerName','invoiceDate','invoiceNo','remarks','tadashi','paymentMethod','receiptTotal','invoiceRegNo'].forEach(id => {
@@ -3538,7 +3541,7 @@ function bizOnDocumentConfirmed(state){
 }
 function bizPaid(s){return bizState.payments.filter(p=>p.saleId===s.id&&!p.deletedAt&&p.confirmation!=='pending-bank').reduce((a,p)=>a+(Number(p.amount)||0),0)}
 function bizOutstanding(s){return s.deletedAt?0:Math.max(0,(Number(s.amount)||0)-bizPaid(s))}
-function bizRefreshAll(){const m=bizNowMonth(),auto=bizAutoValue;['calendarMonth','salesMonth','expenseMonth'].forEach(id=>auto(id,m));['paymentDate','expDate'].forEach(id=>auto(id,todayISO()));const sd=document.getElementById('salesDate');if(sd&&!sd.value&&docType!=='estimate'&&!registrationSnapshotLocked)sd.value=todayISO();renderDashboard();renderSales();renderExpenses();renderBank();renderCalendarEvents();renderPaymentSaleOptions()}
+function bizRefreshAll(){const m=bizNowMonth(),auto=bizAutoValue;['calendarMonth','salesMonth','expenseMonth'].forEach(id=>auto(id,m));['paymentDate','expDate'].forEach(id=>auto(id,todayISO()));renderDashboard();renderSales();renderExpenses();renderBank();renderCalendarEvents();renderPaymentSaleOptions()}
 function bizOnodaPaymentHint(){const id=document.getElementById('paymentSale').value;const sale=bizState.sales.find(s=>s.id===id);document.getElementById('onodaPaymentHint').hidden=sale?.docType!=='onoda';}
 function renderPaymentSaleOptions(){const sel=document.getElementById('paymentSale');if(!sel)return;const previous=sel.value,source=TsukinowaBusinessUI.isEnabled()?TsukinowaAccountingUI.getData().sales||[]:bizState.sales;const unpaid=source.filter(s=>TsukinowaAccounting.live(s)&&bizOutstanding(s)>0).slice().sort((a,b)=>String(a.salesDate||a.saleDate).localeCompare(String(b.salesDate||b.saleDate))||String(a.id).localeCompare(String(b.id)));sel.innerHTML='<option value="">選択してください</option>'+unpaid.map(s=>`<option value="${bizEsc(s.id)}">${bizEsc(s.customer)} ｜ ${bizMoney(bizOutstanding(s))} ｜ ${bizEsc(s.invoiceNo||s.invoiceDate)}</option>`).join('');sel.value=previous;bizOnodaPaymentHint()}
 function selectSaleForPayment(id){bizSwitchPage('sales');const source=TsukinowaBusinessUI.isEnabled()?TsukinowaAccountingUI.getData().sales||[]:bizState.sales;const s=source.find(x=>x.id===id);if(!s)return;document.getElementById('paymentSale').value=id;bizOnodaPaymentHint();document.getElementById('paymentAmount').value=bizOutstanding(s);document.getElementById('paymentType').value=TsukinowaAccounting.paymentChannel({method:s.paymentMethod||'銀行振込'}).channel;bizPaymentChannelChanged();document.getElementById('paymentDate').scrollIntoView({behavior:'smooth',block:'center'})}
