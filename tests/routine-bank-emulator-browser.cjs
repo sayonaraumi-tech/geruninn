@@ -38,5 +38,27 @@ const {start,assert}=require('./emulator-ui-harness.cjs');
  assert.equal((await load('expenses')).filter(x=>!x.deletedAt).length,5);
  assert.equal((await load('sales')).length,0);assert.equal((await load('payments')).length,0);
  console.log('PASS classification and old three-row batch; default auto for fresh exact CSV; Amazon, refund, existing cost and CSV replay never create duplicate expenses or sales');
+ // Exercise the actual CSV entry point, and the resulting reconciled row on mobile.
+ const csv='日付,摘要,入金,出金,取引ID\n2026-11-24,振込 ＧＭＯアオゾラネット ＶＩＳＡデビットキャッシュバック,1346,,routine-cashback\n2026-11-04,振込手数料,,100,routine-target-fee';
+ await page.evaluate(()=>bizSwitchPage('bank'));
+ await page.getByRole('button',{name:'銀行CSVインポート',exact:true}).click();
+ await page.locator('#bankAccountName').fill('GMOあおぞらネット銀行');
+ await page.locator('#bankFile').setInputFiles({name:'synthetic-cashback.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+ await page.evaluate(()=>importBankCsv());await h.drain(page);
+ await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.some(b=>b.externalId==='routine-cashback'&&b.status==='照合済'));
+ await page.waitForFunction(()=>TsukinowaAccountingUI.getData().bankTransactions.some(b=>b.externalId==='routine-target-fee'&&b.status==='照合済'));
+ const posted=await h.records(page,'bankTransactions');
+ assert.equal(posted.find(b=>b.externalId==='routine-cashback').category,'雑収入');
+ const paidFee=posted.find(b=>b.externalId==='routine-target-fee');
+ assert.equal((await h.records(page,'expenses')).filter(e=>e.bankTxnId===paidFee.id&&e.category==='支払手数料'&&e.amount===100).length,1);
+
+ await page.evaluate(()=>importBankCsv());await h.drain(page);
+ assert.equal((await h.records(page,'bankTransactions')).filter(b=>b.externalId==='routine-cashback').length,1);
+ assert.equal((await h.records(page,'sales')).length,0);assert.equal((await h.records(page,'payments')).length,0);
+ assert.equal((await h.records(page,'expenses')).filter(e=>e.bankTxnId===paidFee.id).length,1,'CSV replay does not duplicate the 100-yen fee');
+ const mobile=await h.login(390);await mobile.evaluate(()=>bizSwitchPage('bank'));
+ await mobile.getByRole('button',{name:'照合済',exact:true}).click();
+ await mobile.getByText(/ＶＩＳＡデビットキャッシュバック/).waitFor();
+ console.log('PASS GMO reward imported, auto-closed once and visible under 照合済 at 390px');
  assert.deepEqual(h.errors,[]);
 }finally{await h.stop()}})().catch(e=>{console.error(e);process.exitCode=1});
