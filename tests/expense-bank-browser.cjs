@@ -67,7 +67,9 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
  async function verifyCsv(page,month){
   await page.evaluate(month=>{bizSwitchPage('expenses');expenseMonth.value=month;renderExpenses();},month);
   const visible=await page.locator('#expenseRows tr').evaluateAll(rs=>rs.map(r=>[...r.cells].slice(0,6).map(c=>c.textContent)));
-  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#expenseCsvExport').click()]);
+  const entry=page.viewportSize().width>800?'#ddExpenseExport':'#expenseCsvExport';
+  assert(await page.locator(entry).isVisible(),'admin has a visible expense export at this width');
+  const [download]=await Promise.all([page.waitForEvent('download'),page.locator(entry).click()]);
   const bytes=fs.readFileSync(await download.path()),rows=require('../js/accounting').parseCSV(bytes.toString('utf8').slice(1));
   assert.deepEqual([...bytes.subarray(0,3)],[239,187,191]);assert.equal(download.suggestedFilename(),'expenses_'+month+'.csv');
   assert.deepEqual(rows[0],['支出日','科目','取引先','内容','支払方法','金額','状態','領収書参照']);

@@ -1606,6 +1606,7 @@ body.dd #ddSalesList{margin-top:0}
 /*== 支出・現金 ==*/
 body.dd #ddExpenseMetrics{margin-bottom:12px}
 body.dd #ddExpenseToolbar #ddExpenseMonth{min-width:150px}
+#ddExpenseExport[hidden]{display:none!important}
 }
 /*==== end page:expense ====*/
 /*==== page:bank ====*/
@@ -4593,6 +4594,7 @@ function tagExpenseSections(){for(const t of ['支出登録','支出CSV取込','
 function renderExpenseList(){
  tagExpenseSections();
  const box=$('ddExpenseList');if(!box||!desktop())return;
+ const download=$('ddExpenseExport');if(download)download.hidden=window.TsukinowaBusinessUI?.getClient?.()?.getState().role!=='admin';
  const m=$('expenseMonth')?.value||bizNowMonth();let rows=[];
  try{rows=A_().expenseRegister(U_().homeData().expenses||[],m);}catch(e){bizWarn('expense-register',e);}
  expUi.rows=rows;
@@ -4769,7 +4771,9 @@ SETUPS.push(setupDocs);
   document.querySelector('#pageSales>.biz-title>.biz-actions>button[onclick="openManualSale()"]')?.classList.add('dd-hide');
   addHeaderActions('pageSales',[button('＋ 売上登録','primary',()=>{if(typeof openManualSale==='function')openManualSale();})]);
   const salesRegister=document.querySelector('#pageSales>.sales-register');if(salesRegister)ensure('ddSalesMetrics','biz-grid dd-metrics3',n=>salesRegister.before(n));
-  addHeaderActions('pageExpenses',[button('＋ 支出登録','primary',act('expense-new')),button('CSVインポート','',act('expense-csv'))]);
+  const expenseExport=button('支出CSV出力','',()=>window.accountingExport?.('expenses'));
+  expenseExport.id='ddExpenseExport';expenseExport.hidden=true;
+  addHeaderActions('pageExpenses',[button('＋ 支出登録','primary',act('expense-new')),button('CSVインポート','',act('expense-csv')),expenseExport]);
   const expFirst=document.querySelector('#pageExpenses>.biz-section');if(expFirst)ensure('ddExpenseMetrics','biz-grid dd-metrics3',n=>expFirst.before(n));
   const importBankButton=button('銀行CSVインポート','primary',act('bank-csv'));importBankButton.classList.remove('dd-only');
   addHeaderActions('pageBank',[importBankButton]);
