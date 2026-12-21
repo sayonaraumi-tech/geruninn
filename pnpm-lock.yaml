@@ -28,8 +28,8 @@ importers:
         specifier: 15.36.0
         version: 15.36.0(@types/node@26.6.6)(bare-buffer@3.7.2)(supports-color@7.2.0)
       playwright:
-        specifier: 1.65.1
-        version: 1.65.1
+        specifier: 1.66.1
+        version: 1.66.1
 
 packages:
 
@@ -2070,13 +2070,13 @@ packages:
     resolution: {integrity: sha512-wQ0b/W4Fr01qtpHlqSqspcj3EhBvimsdh0KlHhH8HRZnMsEa0ea2fTULOXOS9ccQr3om+GcGRk4e+isrZWV8qQ==}
     engines: {node: '>=16.20.0'}
 
-  playwright-core@1.65.1:
-    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.65.1:
-    resolution: {integrity: sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw==}
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -5106,11 +5106,11 @@ snapshots:
 
   pkce-challenge@5.0.1: {}
 
-  playwright-core@1.65.1: {}
+  playwright-core@1.66.1: {}
 
-  playwright@1.65.1:
+  playwright@1.66.1:
     dependencies:
-      playwright-core: 1.65.1
+      playwright-core: 1.66.1
 
   portfinder@1.0.38(supports-color@7.2.0):
     dependencies:
