@@ -34,7 +34,11 @@ function onodaTotals(s){
  return {taxableSubtotal,nonTaxSubtotal,subtotal,tax,currentAmount,carryoverAmount,carryoverLabel:onodaCarryoverLabel(month),paymentTotal:currentAmount+carryoverAmount};
 }
 function total(s){if(s.docType==='onoda')return onodaTotals(s).currentAmount;if(s.docType==='receipt')return Number(s.receiptTotal)||0;let subtotal=0;(s.items||[]).forEach(i=>{subtotal+=(Number(i.qty)||0)*(Number(i.price)||0);});subtotal+=Number(s.travelFee)||0;const discount=Number(s.discountAmount)||0;if(discount>0)subtotal=Math.max(0,subtotal-discount);return Math.round(subtotal+subtotal*.1);}
-function summary(s){return s.docType==='onoda'?(s.invoiceDate||'').slice(0,7)+'月分 小野田月次施工':(s.bizJobMemo||(s.items||[]).map(x=>x.content).filter(Boolean).slice(0,2).join(' / ')||s.remarks||'工事').slice(0,120);}
+// An issued date is independent of the existing monthly sales closing date.
+function jstDate(now=new Date()){const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}
+function monthEnd(month){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('対象月が正しくありません。');return month+'-'+String(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate()).padStart(2,'0');}
+function onodaBillingMonth(s){for(const date of [s.salesDate,s.invoiceDate,s.date]){const m=String(date||'').match(/^(\d{4}-(?:0[1-9]|1[0-2]))-\d{2}$/);if(m)return m[1];}return '';}
+function summary(s){return s.docType==='onoda'?onodaBillingMonth(s)+'月分 小野田月次施工':(s.bizJobMemo||(s.items||[]).map(x=>x.content).filter(Boolean).slice(0,2).join(' / ')||s.remarks||'工事').slice(0,120);}
 // Presentation metadata only: never used to calculate tax or sales.
 const CATEGORY_RULES=[['クロス張替',/クロス|壁紙/],['穴補修',/穴.*(?:補修|修理|埋)|(?:補修|修理).*穴/],['ドア補修',/(?:ドア|扉).*補修|補修.*(?:ドア|扉)/],['窓枠補修',/窓枠/],['CF/クッションフロア',/\bCF\b|クッションフロア/i],['巾木',/巾木|幅木/],['障子',/障子/],['天井塗装',/天井.*塗装|塗装.*天井/],['ガラスシート',/ガラス.*(?:シート|フィルム)/],['ダイノック',/ダイノック|ダイノク/],['フロアタイル',/フロアタイル/]];
 function rawContent(s){return (s.items||s.snapshot?.items||[]).map(i=>String(i.content||'')).filter(Boolean).join(' / ')||s.content||s.snapshot?.content||(s.linkedInvoice?.items||[]).map(i=>String(i.content||'')).filter(Boolean).join(' / ')||s.linkedInvoice?.content||s.tadashi||s.snapshot?.tadashi||'';}
@@ -64,7 +68,7 @@ function filenameProject(s){
 }
 const safeFilename=name=>name.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_')+'.pdf';
 function filenameDate(s){const date=s.invoiceDate||s.date||'',m=String(date).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?{date:m[1].slice(-2)+'／'+Number(m[2])+'／'+Number(m[3]),month:Number(m[2])}:{date:'',month:''};}
-function onodaFilename(s){const value=s.invoiceDate||s.date||'',m=String(value).match(/^(\d{4})-(\d{2})/),last=m?new Date(Date.UTC(Number(m[1]),Number(m[2]),0)).getUTCDate():null;const {date,month}=filenameDate({...s,invoiceDate:m?m[1]+'-'+m[2]+'-'+String(last).padStart(2,'0'):value});return safeFilename(date+' dynast合同会社様'+(month?month+'月分':'')+'クロス張替請求書');}
+function onodaFilename(s){const value=onodaBillingMonth(s)?monthEnd(onodaBillingMonth(s)):s.invoiceDate||s.date||'',m=String(value).match(/^(\d{4})-(\d{2})/),last=m?new Date(Date.UTC(Number(m[1]),Number(m[2]),0)).getUTCDate():null;const {date,month}=filenameDate({...s,invoiceDate:m?m[1]+'-'+m[2]+'-'+String(last).padStart(2,'0'):value});return safeFilename(date+' dynast合同会社様'+(month?month+'月分':'')+'クロス張替請求書');}
 function documentFilename(value){const s={...(value.snapshot||{}),...value};if(s.docType==='onoda')return onodaFilename(s);const customer=String(s.customerName||s.customer||'').trim(),honorific=customer?(customer.endsWith('様')?customer:customer+'様'):'';return safeFilename(filenameDate(s).date+' '+honorific+filenameProject(s)+({invoice:'請求書',estimate:'見積書',receipt:'領収書'}[s.docType||'estimate']));}
 function estimateFilename(s){return documentFilename({...s,docType:'estimate'});}
 function parseCalendar(title){
@@ -926,5 +930,5 @@ function formalDocumentNeedsRepair(row,rows){
  if(!A.live(p)||!formalType(p.docType)||!p.saleId||!s.customerName?.trim()||!(p.amount>0)||!formalDate(s))return false;
  return !current||!current.googleEventId||current.linkedInvoiceId!==row.id;
 }
-return {isDocumentCalendarRow,calendarDismissed,estimateInvoices,formalDocumentNeedsRepair,formalCalendarTitle,receiptAccountingNeedsRepair,calendarTime,canDeleteMisregistration,calendarBankCandidates,duplicateBankReceiptReason,duplicateBankReceiptPair,CATEGORY_RULES,rawContent,projectCategory,filenameProject,onodaFilename,documentFilename,estimateFilename,parseCalendar,calendarDuplicates,schedule,numberingMinute,createService,COLLECTIONS,total,onodaTotals,cleanSnapshot,summary};
+return {jstDate,monthEnd,onodaBillingMonth,isDocumentCalendarRow,calendarDismissed,estimateInvoices,formalDocumentNeedsRepair,formalCalendarTitle,receiptAccountingNeedsRepair,calendarTime,canDeleteMisregistration,calendarBankCandidates,duplicateBankReceiptReason,duplicateBankReceiptPair,CATEGORY_RULES,rawContent,projectCategory,filenameProject,onodaFilename,documentFilename,estimateFilename,parseCalendar,calendarDuplicates,schedule,numberingMinute,createService,COLLECTIONS,total,onodaTotals,cleanSnapshot,summary};
 });

@@ -248,3 +248,28 @@ test('two queued 発行元情報 saves are sent in queue order (older first, new
  online=true;await sync.flush();await sync.flush();
  assert.deepEqual(sent,['A','B']);assert.equal(sync.getQueue().length,0);
 });
+
+test('quota failure is durable, not a conflict, and auto retry is rate limited after restart',async()=>{
+ const values=new Map(),attempts=[],prefix='tsukinowa_cloud_v2_demo_test_test_';let online=false,quota=true,now=Date.parse('2026-12-30T14:00:00Z');
+ const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),get length(){return values.size},key:i=>[...values.keys()][i]};
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async id=>{attempts.push(id);if(quota)throw Error('[resource-exhausted] Quota exceeded.');return {id};}};
+ let sync=createSync({client,storage,online:()=>online,now:()=>now});sync.enqueue({type:'test',operationId:'same'});const original=sync.getQueue();online=true;await sync.flush();
+ assert.equal(sync.recoveryStatus().mode,'quota');assert.deepEqual(sync.getQueue(),original);assert.equal(sync.archiveBlocked(),undefined);assert.equal(sync.canArchiveBlocked(),false);
+ for(let i=0;i<10;i++){now+=15000;await sync.flush();}assert.deepEqual(attempts,['same']);sync.stop();
+ sync=createSync({client,storage,online:()=>online,now:()=>now});await sync.flush();assert.deepEqual(attempts,['same']);assert.equal(sync.recoveryStatus().mode,'quota');
+ // An explicit retry after the operator verifies service recovery uses the exact original id.
+ quota=false;await sync.retryBlocked();assert.deepEqual(attempts,['same','same']);assert.equal(sync.getQueue().length,0);assert.equal(sync.recoveryStatus().mode,'ready');
+});
+
+test('old quota-blocked queue is preserved and reclassified; archived evidence is exportable',async()=>{
+ const prefix='tsukinowa_cloud_v2_demo_test_test_',old={command:{type:'test',operationId:'old-quota'},createdAt:'2026-11-30',blocked:true,error:'[resource-exhausted] Quota exceeded.'},archived={...old,command:{...old.command,operationId:'archived-quota'}};const values=new Map([[prefix+'outbox',JSON.stringify([old])],[prefix+'conflicts_123',JSON.stringify(archived)],['another_account_conflicts_1',JSON.stringify(archived)]]),attempts=[];let now=0;
+ const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),get length(){return values.size},key:i=>[...values.keys()][i]};const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async id=>{attempts.push(id);return {id};}};
+ const sync=createSync({client,storage,now:()=>now});assert.equal(sync.recoveryStatus().mode,'quota');assert.deepEqual(sync.getQueue()[0].command,old.command);assert.equal(sync.getQueue()[0].createdAt,old.createdAt);assert.equal(sync.getQueue()[0].blocked,false);assert.deepEqual(JSON.parse(values.get(prefix+'quota_legacy_old-quota')),old);assert.deepEqual(sync.archivedOperations().entries,[archived,old]);assert.equal(sync.archiveBlocked(),undefined);await sync.flush();assert.deepEqual(attempts,[]);
+ now+=31*60*1000;await sync.flush();assert.deepEqual(attempts,['old-quota']);assert.equal(sync.getQueue().length,0);assert.equal(sync.archivedOperations().entries.length,2);
+});
+
+test('a pending revision and void of its original invoice freeze all replay without deleting anything',async()=>{
+ const parent='invoice-original',commands=[{type:'importBank',operationId:'bank'},{type:'saveDocument',operationId:'revision',revisedFromDocumentId:parent,snapshot:{documentId:'revision-id'}},{type:'documentStatus',operationId:'void',documentId:parent,status:'void'}],queue=commands.map(command=>({command,createdAt:'2026-12-30T23:00:00+09:00'}));const values=new Map([['tsukinowa_cloud_v2_demo_test_test_outbox',JSON.stringify(queue)]]),attempts=[];
+ const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async id=>{attempts.push(id);return {id};}};
+ const sync=createSync({client,storage});assert.equal(sync.recoveryStatus().mode,'review');await sync.flush();await sync.retryBlocked();assert.equal(sync.archiveBlocked(),undefined);assert.throws(()=>sync.enqueue({type:'test',operationId:'another'}),/復旧確認待ち/);assert.deepEqual(attempts,[]);assert.deepEqual(sync.getQueue(),queue);
+});

@@ -18,7 +18,7 @@ const {start,assert}=require('./emulator-ui-harness.cjs');
   let queue=await page.evaluate(()=>TsukinowaBusinessUI.getSync().getQueue().map(x=>({type:x.command.type,id:x.command.event?.id,blocked:!!x.blocked})));
   assert.equal(new Set(queue.map(q=>q.id)).size,1,width+': every 保存 click targets the same event id: '+JSON.stringify(queue));
   assert.ok(queue.every(q=>!q.blocked),'a quota error does not block the outbox for good');
-  await page.evaluate(()=>{window.__quota=false;});await page.evaluate(()=>TsukinowaBusinessUI.getSync().flush());await h.drain(page);
+  await page.evaluate(()=>{window.__quota=false;});assert.equal(await page.evaluate(()=>TsukinowaBusinessUI.getSync().recoveryStatus().mode),'quota');await page.evaluate(()=>TsukinowaBusinessUI.getSync().retryBlocked());await h.drain(page);
   assert.equal((await local('戊山様 クロス張替 テスト')).length,1,width+': exactly one event after recovery');
   await page.locator('#ddLeSave').click();await page.waitForFunction(()=>!document.getElementById('ddLocalEvent').open);
   assert.equal((await local('戊山様 クロス張替 テスト')).length,1,'saving the open dialog again does not duplicate');
@@ -27,7 +27,7 @@ const {start,assert}=require('./emulator-ui-harness.cjs');
   await page.waitForFunction(()=>bizState.calendar.some(e=>e.id==='g_orig'));
   await page.evaluate(()=>{window.__quota=true;});
   for(let i=0;i<3;i++)await page.evaluate(()=>bizCopyGoogleEventsToLocal(['g_orig']).catch(()=>{}));
-  await page.evaluate(()=>{window.__quota=false;});await page.evaluate(()=>TsukinowaBusinessUI.getSync().flush());await h.drain(page);
+  await page.evaluate(()=>{window.__quota=false;});assert.equal(await page.evaluate(()=>TsukinowaBusinessUI.getSync().recoveryStatus().mode),'quota');await page.evaluate(()=>TsukinowaBusinessUI.getSync().retryBlocked());await h.drain(page);
   const copies=(await h.records(page,'calendarLinks')).filter(r=>r.copyOf==='g_orig'&&!r.deletedAt);assert.equal(copies.length,1,width+': one local copy only');
   // ---- 売上 waiting behind a refused command: announced, not offered again, queued once
   await page.evaluate(()=>{TsukinowaBusinessUI.getSync().enqueue({type:'importBank',bank:{bankTxnId:'bad',bankAccount:'x',bankTransactionDate:'2026-11-01',description:'x',incoming:0,outgoing:0,amount:0,balance:'',status:'未照合',occurrence:1},operationId:crypto.randomUUID()});});

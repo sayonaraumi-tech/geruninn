@@ -209,3 +209,43 @@ test('Onoda formal carryover labels preserve all financial totals',()=>{
  }
  for(const amount of [0,'',undefined])assert.equal(B.onodaTotals({...base,carryoverAmount:amount}).carryoverAmount,0);
 });
+
+// The date chosen by clicking generation is independent of the calendar's target month.
+test('Onoda generation uses Tokyo click date, retains billing month and one sales anchor',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const entry=html.slice(html.indexOf('let onodaGenerating=false,'),html.indexOf('function tryAutoCloud(){}'));
+ assert(entry.includes('async function importOnodaFromCalendar'));
+ let now=new Date('2026-12-30T14:23:00Z');const fields={calendarMonth:{value:'2026-12'},invoiceDate:{value:''},salesDate:{value:''},pageChohyo:{classList:{contains:()=>true}}};
+ let draft;const Btest={...B,jstDate:()=>B.jstDate(now),calendarDismissed:()=>false};
+ const sandbox={TsukinowaBusiness:Btest,document:{getElementById:k=>fields[k]},window:{TsukinowaBusinessUI:{isEnabled:()=>true,getClient:()=>({getState:()=>({phase:'ready',user:{uid:'mock'}}),listRecords:async()=>[{id:'event',payload:{date:'2026-12-29',title:'小野田 test'}}]}),getSync:()=>({flush:async()=>{now=new Date('2026-12-31T15:00:00Z');},getQueue:()=>[]}),prepareOnodaDraft:()=>{}}},bizState:{calendar:[]},bizNowMonth:()=>fields.calendarMonth.value,bizMonth:d=>d.slice(0,7),parseOnodaEvent:e=>[{content:'施工',qty:10,price:1000,taxable:true,sourceDate:e.date}],isOnodaTollItem:()=>false,onodaShortDate:d=>d,bizSwitchPage:()=>{},bizClearDocLink:()=>{},renderItemEditor:()=>{},recalc:()=>{},saveOnodaDraft:()=>{draft={invoiceDate:fields.invoiceDate.value,salesDate:fields.salesDate.value};},bizAudit:()=>{},bizPersist:()=>{},alert:()=>{},items:[],docType:'onoda'};
+ vm.createContext(sandbox);vm.runInContext(entry,sandbox);
+ await sandbox.importOnodaFromCalendar({month:'2026-12'});
+ assert.deepEqual(draft,{invoiceDate:'2026-12-30',salesDate:'2026-12-31'});assert.equal(B.onodaBillingMonth(draft),'2026-12');
+ // A January click on December work must not create January sales or another monthly document.
+ await sandbox.importOnodaFromCalendar({month:'2026-12'});
+ assert.deepEqual(draft,{invoiceDate:'2027-01-01',salesDate:'2026-12-31'});
+ assert.equal(B.documentFilename({...draft,docType:'onoda'}),'26／12／31 dynast合同会社様12月分クロス張替請求書.pdf');
+ assert.equal(B.monthEnd('2024-02'),'2024-02-29');assert.equal(B.monthEnd('2027-02'),'2027-02-28');
+ assert.equal(B.jstDate(new Date('2026-12-31T14:59:59Z')),'2026-12-31');assert.equal(B.jstDate(new Date('2026-12-31T15:00:00Z')),'2027-01-01');
+ const h=await harness(),base={documentId:'onoda_2026-12',docType:'onoda',customerName:'テスト',invoiceDate:'2026-12-30',salesDate:'2026-12-31',items:[{content:'施工',qty:10,price:1000}],paymentMethod:'銀行振込'};
+ await h.execute({type:'saveDocument',expectedRevision:0,snapshot:base});
+ const old=h.list('documents')[0];assert.equal(old.payload.invoiceDate,'2026-12-30');assert.equal(old.payload.salesDate,'2026-12-31');
+ const cmd={type:'saveDocument',operationId:'test-onoda-date-revision',expectedRevision:0,revisedFromDocumentId:old.id,expectedParentRevision:old.revision,reason:'test revision',snapshot:{...base,documentId:'test-revised-december',invoiceDate:'2027-01-01'}};
+ await h.service.execute(cmd);await h.service.execute(cmd);
+ const docs=h.list('documents'),sales=h.list('sales');assert.equal(sales.length,1);assert.equal(docs.filter(r=>r.payload.status==='active').length,1);assert.equal(docs.find(r=>r.id===old.id).payload.invoiceDate,'2026-12-30');assert.equal(sales[0].payload.salesDate,'2026-12-31');assert.equal(sales[0].payload.invoiceDate,'2027-01-01');assert.equal(sales[0].payload.amount,11000);assert.equal(sales[0].payload.content,'2026-12月分 小野田月次施工');assert.equal(h.list('payments').length,0);
+});
+
+test('Onoda cached detail during quota is display-only; no cloud list, no draft overwrite and no formal save',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const entry=html.slice(html.indexOf('let onodaGenerating=false,'),html.indexOf('function tryAutoCloud(){}'));
+ const fields={calendarMonth:{value:'2026-12'},invoiceDate:{value:'2026-12-31'},salesDate:{value:'2026-12-31'},onodaSyncPreviewWarning:{hidden:true},pageChohyo:{classList:{contains:()=>true}}};let reads=0,writes=0,alerts=[],mode='quota';const rows=[{id:'event',payload:{date:'2026-12-29',title:'小野田 test'}}];
+ const sync={recoveryStatus:()=>({mode}),getRows:()=>({calendarLinks:rows}),getQueue:()=>[],flush:async()=>{writes++;}};
+ const sandbox={TsukinowaBusiness:{...B,jstDate:()=> '2026-12-30'},document:{getElementById:k=>fields[k]},window:{TsukinowaBusinessUI:{isEnabled:()=>true,getClient:()=>({getState:()=>({phase:'ready',user:{uid:'mock'}}),listRecords:async()=>{reads++;return rows;}}),getSync:()=>sync,prepareOnodaDraft:()=>{}}},bizState:{calendar:[]},bizNowMonth:()=>fields.calendarMonth.value,bizMonth:d=>d.slice(0,7),parseOnodaEvent:e=>[{content:'施工',qty:10,price:1000,taxable:true,sourceDate:e.date}],isOnodaTollItem:()=>false,onodaShortDate:d=>d,bizSwitchPage:()=>{},bizClearDocLink:()=>{},renderItemEditor:()=>{},recalc:()=>{},saveOnodaDraft:()=>{writes++;},bizAudit:()=>{writes++;},bizPersist:()=>{writes++;},applyFormState:s=>{fields.invoiceDate.value=s.invoiceDate;fields.salesDate.value=s.salesDate;},alert:s=>alerts.push(s),items:[],docType:'onoda'};
+ vm.createContext(sandbox);vm.runInContext(entry,sandbox);
+ await sandbox.importOnodaFromCalendar({month:'2026-12',silent:true});assert.equal(fields.invoiceDate.value,'2026-12-31');assert.equal(reads,0);assert.equal(writes,0);
+ await sandbox.importOnodaFromCalendar({month:'2026-12'});assert.equal(sandbox.isOnodaPreviewOnly(),true);assert.equal(fields.onodaSyncPreviewWarning.hidden,false);assert.equal(fields.invoiceDate.value,'2026-12-30');assert.equal(reads,0);assert.equal(writes,0);assert(alerts.some(x=>x.includes('正式保存・PDF出力はできません')));
+ // Exercise the actual save guard, not a hand-coded replacement.
+ const save=html.slice(html.indexOf('function saveConfirmedHistory(capturedState)'),html.indexOf('function historySummary(state)'));vm.runInContext(save,sandbox);sandbox.saveConfirmedHistory();assert.equal(writes,0);assert.match(alerts.at(-1),/正式保存できません/);
+ mode='ready';await sandbox.importOnodaFromCalendar({month:'2026-12'});assert.equal(sandbox.isOnodaPreviewOnly(),false);assert(fields.onodaSyncPreviewWarning.hidden);assert.equal(reads,1);
+});

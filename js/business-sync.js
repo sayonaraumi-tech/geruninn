@@ -16,12 +16,24 @@ function purgeConfirmedSnapshots(storage, identity){
 const SUPERSEDED=/削除済みの日程です/;
 // A refused 日程 dismissal (a live sale is still linked, the row is gone, not an admin) never succeeds on retry either: it is backed up and dropped.
 const DISMISS_REFUSED=/有効な売上|日程が見つかりません|管理者のみ|日程IDが不正|請求書・領収書の日程は削除できません/;
+// Firestore quota exhaustion is not a data conflict; never discard its command.
+const QUOTA_PAUSE_MS=30*60*1000;
+const isQuotaError=e=>/resource[-_]exhausted|quota exceeded/i.test(typeof e==='string'?e:String(e?.code||'')+' '+String(e?.message||''));
+function recoveryConflict(queue){const revisions=new Set(queue.filter(x=>x.command?.type==='saveDocument'&&x.command.revisedFromDocumentId).map(x=>x.command.revisedFromDocumentId));return queue.some(x=>x.command?.type==='documentStatus'&&revisions.has(x.command.documentId));}
+const REVIEW_MESSAGE='復旧確認待ち：同じ原帳票の訂正版保存と状態変更が未同期です。未同期JSONを保管し、確認まで同期を停止します。';
 const supersededEdit=(command,message)=>command?.type==='calendarLocal'&&command.action!=='delete'&&SUPERSEDED.test(message||'')||command?.type==='calendarDismiss'&&DISMISS_REFUSED.test(message||'');
-function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},onSuperseded=()=>{},onStorageError=()=>{},online=()=>true}){
+function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},onSuperseded=()=>{},onStorageError=()=>{},online=()=>true,now=()=>Date.now()}){
  const who=client.getState(),collections=domain.COLLECTIONS.filter(n=>who.role==='admin'||core.STAFF_READ.includes(n)),service=domain.createService(client),prefix=`tsukinowa_cloud_v2_${who.projectId}_${who.companyId}_${who.user.uid}_`,queueKey=prefix+'outbox';
  let stopped=false,running=null,error=null,reloading=false;const stops=[],rows={},serverSeen=new Set();let queue=[];
  function load(key,fallback){const raw=storage.getItem(key);if(!raw)return fallback;try{return JSON.parse(raw);}catch(e){throw Error('端末内の同期データを読み込めません。元データを保護して同期を停止しました。');}}
  queue=load(queueKey,[]);
+ const quotaKey=prefix+'quota_pause';let quota=load(quotaKey,{until:0,error:''});
+ function quotaActive(){return Number(quota?.until||0)>now();}
+ function quotaWait(message){quota={until:now()+QUOTA_PAUSE_MS,error:String(message||'Quota exceeded')};try{storage.setItem(quotaKey,JSON.stringify(quota));}catch(e){storageFailed('quota-pause',e);}error=quota.error;}
+ function clearQuota(){quota={until:0,error:''};try{storage.setItem(quotaKey,JSON.stringify(quota));}catch(e){storageFailed('quota-pause',e);}}
+ function recoveryStatus(){if(recoveryConflict(queue))return {mode:'review',message:REVIEW_MESSAGE};if(quotaActive())return {mode:'quota',message:quota.error+'（自動再試行を一時停止・未同期データ保持）',until:quota.until};return {mode:'ready',message:''};}
+ // Old versions may have incorrectly marked quota as a permanent conflict. Preserve the original entry before reclassifying.
+ if(!recoveryConflict(queue)&&queue.some(x=>x.blocked&&isQuotaError(x.error))){const prior=queue.find(x=>x.blocked&&isQuotaError(x.error));if(!quotaActive())quotaWait(prior.error);const next=queue.map(x=>{if(!x.blocked||!isQuotaError(x.error))return x;const key=prefix+'quota_legacy_'+x.command.operationId;if(!storage.getItem(key))storage.setItem(key,JSON.stringify(x));return {...x,blocked:false,error:null};});storage.setItem(queueKey,JSON.stringify(next));queue=next;}
  for(const item of queue.filter(x=>x.command?.type==='expenseFromBank')){
   const key=prefix+'bank_conflict_backup_'+item.command.operationId;
   if(!storage.getItem(key))storage.setItem(key,JSON.stringify(queue));
@@ -35,7 +47,7 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  if(JSON.stringify(repaired)!==JSON.stringify(queue)){storage.setItem(queueKey,JSON.stringify(repaired));queue=repaired;}
  for(const name of collections){const raw=snapshotStorage.getItem(prefix+name);rows[name]=raw?JSON.parse(raw):[];}
  // 'synced' is only reported with the data it describes: a coalesced delivery still waiting is handed over first.
- function status(){const state=error?'error':!online()?'offline':queue.length||serverSeen.size<collections.length?'syncing':'synced';if(state==='synced'&&dataTimer&&!stopped)deliver();onStatus({state,error,pending:queue.length,ready:serverSeen.size===collections.length});}
+ function status(){const recovery=recoveryStatus(),message=recovery.message||error;const state=message?'error':!online()?'offline':queue.length||serverSeen.size<collections.length?'syncing':'synced';if(state==='synced'&&dataTimer&&!stopped)deliver();onStatus({state,error:message,pending:queue.length,ready:serverSeen.size===collections.length,recovery:recovery.mode});}
  function saveQueue(){storage.setItem(queueKey,JSON.stringify(queue));}
  // Device storage failures are never silent: logged, and reported once to the UI (the command itself stays in memory and is retried).
  function storageFailed(context,e){console.warn('[TsukinowaSync] '+context+':',e);try{onStorageError(context,e);}catch(err){console.error('[TsukinowaSync] onStorageError:',err);}}
@@ -51,9 +63,10 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
    // The app cache contains the last server-confirmed lifecycle state for these rows.
    else if(value.length&&!(['calendarLinks','documents'].includes(name)&&(serverSeen.has(name)||snapshotStorage.getItem(prefix+name)!==null))&&!sameRows(rows[name],value)){rows[name]=value;deliverSoon();}
    status();
- },e=>{if(!stopped){if(name==='receivables'&&String(e.code||'').includes('permission-denied')){rows[name]=[];serverSeen.add(name);onData(rows);status();return;}error=e.message;status();}}));status();flush();}
+ },e=>{if(!stopped){if(name==='receivables'&&String(e.code||'').includes('permission-denied')){rows[name]=[];serverSeen.add(name);onData(rows);status();return;}if(isQuotaError(e))quotaWait((e.code?'['+e.code+'] ':'')+e.message);else error=e.message;status();}}));status();flush();}
  async function reload(){
-  reloading=true;try{const latest=await Promise.all(collections.map(async name=>[name,await client.listRecords(name)]));if(stopped)return;for(const [name,value] of latest){rows[name]=value;snapshotStorage.setItem(prefix+name,JSON.stringify(value));serverSeen.add(name);}deliver();}finally{reloading=false;}
+  if(quotaActive())throw Error(quota.error);
+  reloading=true;try{const latest=await Promise.all(collections.map(async name=>[name,await client.listRecords(name)]));if(stopped)return;for(const [name,value] of latest){rows[name]=value;snapshotStorage.setItem(prefix+name,JSON.stringify(value));serverSeen.add(name);}deliver();}catch(e){if(isQuotaError(e))quotaWait((e.code?'['+e.code+'] ':'')+e.message);throw e;}finally{reloading=false;}
  }
  function enqueue(command){
    if(stopped)throw Error('ログイン状態が変更されました。');
@@ -64,7 +77,7 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
     return command.operationId;
    }
    const entry={command:JSON.parse(serialized),createdAt:new Date().toISOString()};
-   const next=[...queue,entry];storage.setItem(queueKey,JSON.stringify(next));queue=next;error=null;status();flush();return command.operationId;
+   const next=[...queue,entry];if(recoveryConflict(next))throw Error(REVIEW_MESSAGE);storage.setItem(queueKey,JSON.stringify(next));queue=next;error=null;status();flush();return command.operationId;
  }
  // Outbox order. A refused (blocked) command holds the commands that depend on it, not the whole outbox:
  // - expenseFromBank conflicts hold only commands for the same bank transaction (until resolved by a bank match);
@@ -95,9 +108,9 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  function holderFor(command){const h=holderOf({command},queue.length);return h?JSON.parse(JSON.stringify(h)):null;}
  function heldBy(operationId){const i=queue.findIndex(x=>x.command.operationId===operationId);if(i<0)return null;const h=holderOf(queue[i],i);return h&&h!==queue[i]?JSON.parse(JSON.stringify(h)):null;}
  function flush(){
-  if(running)return running;if(stopped||!online()||!queue.length){status();return Promise.resolve();}
+  if(running)return running;if(stopped||!online()||!queue.length||recoveryStatus().mode!=='ready'){status();return Promise.resolve();}
   running=(async()=>{
-   while(queue.length&&!stopped&&online()){
+   while(queue.length&&!stopped&&online()&&recoveryStatus().mode==='ready'){
     const index=queue.findIndex((x,i)=>!holderOf(x,i));
     if(index<0){error=(queue.find(x=>x.blocked&&!resolved(x)))?.error||null;break;}
     const item=queue[index];
@@ -111,8 +124,9 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
     catch(e){
       if(stopped)return;
       // resource-exhausted (Firestore quota) resets by itself: the command stays in the outbox, unblocked, and is sent again by the next flush; it must not be marked as refused for good.
-      const transient=['unavailable','deadline-exceeded','cancelled','network-request-failed','resource-exhausted'].some(x=>String(e.code||'').includes(x))||!online();
+      const quotaExceeded=isQuotaError(e),transient=quotaExceeded||['unavailable','deadline-exceeded','cancelled','network-request-failed'].some(x=>String(e.code||'').includes(x))||!online();
       error=(e.code?'['+e.code+'] ':'')+(e.message||'Firestore同期失敗');
+      if(quotaExceeded){quotaWait(error);break;}
       if(!transient&&supersededEdit(item.command,e.message)){
        try{storage.setItem(prefix+'superseded_'+item.command.operationId,JSON.stringify({...item,error:e.message,droppedAt:new Date().toISOString()}));}catch(err){storageFailed('superseded-backup',err);}
        const next=queue.filter(x=>x!==item);try{storage.setItem(queueKey,JSON.stringify(next));queue=next;}catch(_){item.blocked=true;item.error=error;continue;}
@@ -133,6 +147,7 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
       queue=next;
     }catch(e){
       error='クラウドに保存済み。同期の再試行が必要です：'+e.message;
+      if(isQuotaError(e))quotaWait(error);
       break;
     }
     error=queue.find(x=>x.blocked)?.error||null;
@@ -143,7 +158,9 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  async function retryBlocked(){
   if(stopped)return;
   if(running)await running;
-  if(stopped)return;
+  if(stopped)return;if(recoveryConflict(queue)){status();return;}
+  // Only an explicit retry may try early; automatic flush waits for the durable quota pause.
+  if(quotaActive()){clearQuota();error=null;}
   const first=queue.findIndex(x=>x.blocked);
   if(first>=0){
    const next=queue.map((item,i)=>i!==first?item:{...item,blocked:false,error:null});
@@ -151,8 +168,10 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
   }
   return flush();
  }
- function archiveBlocked(){const first=queue.findIndex(x=>x.blocked);if(first<0)return;const key=prefix+'conflicts_'+Date.now();storage.setItem(key,JSON.stringify(queue[first]));const next=queue.filter((_,i)=>i!==first);storage.setItem(queueKey,JSON.stringify(next));queue=next;error=next.find(x=>x.blocked)?.error||null;status();return key;}
- return {start,enqueue,flush,hasServerData:()=>serverSeen.size===collections.length,reload,retryBlocked,archiveBlocked,heldBy,holderFor,isReady:()=>serverSeen.size===collections.length&&!error&&!queue.length,getRows:()=>rows,getQueue:()=>queue.map(x=>JSON.parse(JSON.stringify(x))),getRevision:(name,id)=>rows[name]?.find(r=>r.id===id)?.revision||0,stop:()=>{stopped=true;clearTimeout(dataTimer);for(const stop of stops)stop();},service};
+ function canArchiveBlocked(){const first=queue.find(x=>x.blocked);return !!first&&recoveryStatus().mode==='ready'&&!isQuotaError(first.error);}
+ function archiveBlocked(){if(!canArchiveBlocked()){status();return;}const first=queue.findIndex(x=>x.blocked);if(first<0)return;const key=prefix+'conflicts_'+Date.now();storage.setItem(key,JSON.stringify(queue[first]));const next=queue.filter((_,i)=>i!==first);storage.setItem(queueKey,JSON.stringify(next));queue=next;error=next.find(x=>x.blocked)?.error||null;status();return key;}
+ function archivedOperations(){const entries=[],unreadable=[];for(let i=0;i<(storage.length||0);i++){const key=storage.key(i);if(!key?.startsWith(prefix+'conflicts_')&&!key?.startsWith(prefix+'quota_legacy_'))continue;try{const item=JSON.parse(storage.getItem(key));if(item?.command?.operationId)entries.push(item);else unreadable.push(key.slice(prefix.length));}catch(_){unreadable.push(key.slice(prefix.length));}}return {entries,unreadable};}
+ return {start,enqueue,flush,recoveryStatus,canArchiveBlocked,archivedOperations,noteQuotaError:e=>{if(isQuotaError(e)){quotaWait((e.code?'['+e.code+'] ':'')+(e.message||String(e)));status();}},hasServerData:()=>serverSeen.size===collections.length,reload,retryBlocked,archiveBlocked,heldBy,holderFor,isReady:()=>serverSeen.size===collections.length&&!error&&!queue.length&&recoveryStatus().mode==='ready',getRows:()=>rows,getQueue:()=>queue.map(x=>JSON.parse(JSON.stringify(x))),getRevision:(name,id)=>rows[name]?.find(r=>r.id===id)?.revision||0,stop:()=>{stopped=true;clearTimeout(dataTimer);for(const stop of stops)stop();},service};
 }
 async function migrateLegacy({client,storage,onStatus=()=>{}}){
  if(client.getState().role!=='admin')throw Error('移行は管理者のみ実行できます。');
@@ -197,5 +216,5 @@ async function migrateLegacy({client,storage,onStatus=()=>{}}){
   storage.setItem(stateKey,JSON.stringify({migrationVersion:2,status:'success',backupKey,count:records.length}));onStatus('移行成功（元データ・バックアップ保持）');return {sourceId,count:records.length,backupKey};
  }catch(e){try{storage.setItem(stateKey,JSON.stringify({migrationVersion:2,status:'failed',backupKey,error:e.message}));}catch(err){console.warn('[TsukinowaSync] migration-state-save:',err);}onStatus('移行失敗：'+e.message+'（元データは保持されています）');throw e;}
 }
-return {purgeConfirmedSnapshots,createSync,migrateLegacy};
+return {purgeConfirmedSnapshots,createSync,migrateLegacy,isQuotaError};
 });

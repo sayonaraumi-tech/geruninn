@@ -150,7 +150,7 @@ const money=n=>n.toLocaleString('ja-JP'),A_key=v=>require('../js/accounting.js')
   await page.locator('#pageCalendar button',{hasText:'＋ 本地予定'}).first().click();await page.locator('#ddLeDate').fill('2026-12-02');await page.locator('#ddLeTitle').fill('quota 予定');
   for(let i=0;i<3;i++){await page.locator('#ddLeSave').click();await page.waitForFunction(()=>document.getElementById('ddLeError').textContent!==''&&!document.getElementById('ddLeSave').disabled);}
   assert.equal(await page.evaluate(()=>window.__writes),0,'nothing is written while the quota is exhausted');
-  await page.evaluate(()=>{window.__quota=false;});await sync();await h.drain(page);
+  await page.evaluate(()=>{window.__quota=false;});assert.equal(await page.evaluate(()=>TsukinowaBusinessUI.getSync().recoveryStatus().mode),'quota');await page.evaluate(()=>TsukinowaBusinessUI.getSync().retryBlocked());await h.drain(page);
   assert.equal((await h.records(page,'calendarLinks')).filter(e=>e.title==='quota 予定'&&!e.deletedAt).length,1,'exactly one event after recovery');
   await page.evaluate(()=>document.getElementById('ddLocalEvent')?.open&&document.getElementById('ddLeCancel').click());
   // everything agrees at the end: totals of sales / payments, no blocked command

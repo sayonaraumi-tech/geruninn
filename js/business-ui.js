@@ -21,7 +21,7 @@ function companyProfileState(){
 }
 let profileSig='c';
 function profileSync(){const s=companyProfileState(),sig=s.pending?s.operationId+'|'+(s.blocked?1:0)+(s.held?1:0)+'|'+s.error:'c';if(sig===profileSig)return;profileSig=sig;root.applyCompanyProfile?.();}
-function status(value){lastStatus=value;el('coreSyncStatus').textContent=({synced:'クラウド同期済',syncing:'同期中',offline:'オフライン',error:'Firestore同期失敗'})[value.state]||'';if(value.error){el('coreSyncStatus').textContent+='：'+value.error;el('cloudError').textContent=value.error;}else el('cloudError').textContent='';el('cloudRealtime').textContent=(value.pending?`未同期 ${value.pending}件。`:'')+(value.error||'');el('cloudRetryQueue').hidden=!value.error&&!sync?.getQueue().some(x=>x.blocked);el('cloudArchiveQueue').hidden=!sync?.getQueue().some(x=>x.blocked);profileSync();}
+function status(value){lastStatus=value;el('coreSyncStatus').textContent=({synced:'クラウド同期済',syncing:'同期中',offline:'オフライン',error:'Firestore同期失敗'})[value.state]||'';if(value.error){el('coreSyncStatus').textContent+='：'+value.error;el('cloudError').textContent=value.error;}else el('cloudError').textContent='';el('cloudRealtime').textContent=(value.pending?`未同期 ${value.pending}件。`:'')+(value.error||'');el('cloudRetryQueue').hidden=value.recovery==='review'||(!value.error&&!sync?.getQueue().some(x=>x.blocked));el('cloudArchiveQueue').hidden=!(sync?.canArchiveBlocked?.());profileSync();}
 function receiptOptions(){const select=el('receiptSale');if(!select)return;const value=select.value;select.replaceChildren(new Option('関連付けなし（独立した領収書）',''));for(const s of bizState.sales)select.add(new Option(`${s.customer} / ${s.invoiceNo||s.documentId||s.id} / 未収 ${bizMoney(bizOutstanding(s))}`,s.id));select.value=value;el('cloudReceiptFields').hidden=!enabled||docType!=='receipt';}
 let calendarSaleSaving=false;
 const openCalendarDetail=root.openEventModal;
@@ -82,12 +82,13 @@ function readOnly(value){
  for(const button of document.querySelectorAll('#itemsCard button,#pageChohyo [data-formal-edit]'))button.disabled=value;
 }
 function unchanged(){return !!viewBaseline&&root.TsukinowaCloudCore.canonical(root.TsukinowaBusiness.cleanSnapshot(collectFormState()))===viewBaseline;}
-root.collectFormState=function(){const s=original.collectFormState();if(s.docType==='estimate')s.workDate=el('salesDate').value||'';if(!docId)docId='doc_'+uuid();if(enabled&&s.docType==='onoda'&&!docRevision&&!revisionSource)docId=history.find(h=>h.documentStatus==='active'&&h.docType==='onoda'&&h.invoiceDate?.slice(0,7)===s.invoiceDate?.slice(0,7))?.documentId||'onoda_'+s.invoiceDate.slice(0,7);return {...formBase,...(revisionSource?.snapshot||{}),...s,month:docRevision||formBase.historyId?formBase.month||s.month:s.month,customerCompany:el('customerCompany')?.value||'',customerAddress:el('customerAddress')?.value||'',_cloudIdentity:identity,documentId:docId,cloudRevision:docRevision,...(enabled&&docType==='receipt'?{saleId:el('receiptSale')?.value||'',paymentDate:docRevision&&formBase.documentId===docId&&formBase.paymentDate?formBase.paymentDate:s.invoiceDate||''}:{})};};
+root.collectFormState=function(){const s=original.collectFormState();if(s.docType==='estimate')s.workDate=el('salesDate').value||'';if(!docId)docId='doc_'+uuid();if(enabled&&s.docType==='onoda'&&!docRevision&&!revisionSource)docId=history.find(h=>h.documentStatus==='active'&&h.docType==='onoda'&&root.TsukinowaBusiness.onodaBillingMonth(h)===root.TsukinowaBusiness.onodaBillingMonth(s))?.documentId||'onoda_'+root.TsukinowaBusiness.onodaBillingMonth(s);return {...formBase,...(revisionSource?.snapshot||{}),...s,month:docRevision||formBase.historyId?formBase.month||s.month:s.month,customerCompany:el('customerCompany')?.value||'',customerAddress:el('customerAddress')?.value||'',_cloudIdentity:identity,documentId:docId,cloudRevision:docRevision,...(enabled&&docType==='receipt'?{saleId:el('receiptSale')?.value||'',paymentDate:docRevision&&formBase.documentId===docId&&formBase.paymentDate?formBase.paymentDate:s.invoiceDate||''}:{})};};
 root.setDocType=function(type){const newDraft=!_simpleRestoring;if(newDraft){pendingInvoice=null;readOnly(false);viewBaseline=null;}const r=original.setDocType(type);/* Save the outgoing Onoda draft before assigning the new document ID. */if(newDraft){revisionSource=null;formBase={};if(el('receiptSale'))el('receiptSale').value='';for(const k of ['customerCompany','customerAddress'])if(el(k))el(k).value='';docId='doc_'+uuid();docRevision=0;if(type==='estimate')el('salesDate').value='';}if(el('onodaRegenerate'))el('onodaRegenerate').hidden=type!=='onoda';receiptOptions();return r;};
 root.applyFormState=function(s,type){pendingInvoice=null;readOnly(false);viewBaseline=null;revisionSource=null;formBase=copy(s);original.applyFormState(s,type);docId=s.documentId||(enabled?'doc_'+uuid():'legacy_'+encodeURIComponent(s.historyId||uuid()));docRevision=s.cloudRevision||0;for(const k of ['customerCompany','customerAddress'])if(el(k))el(k).value=s[k]||'';receiptOptions();if(el('receiptSale'))el('receiptSale').value=s.saleId||'';if(s.historyId||s.cloudRevision){viewBaseline=root.TsukinowaCloudCore.canonical(root.TsukinowaBusiness.cleanSnapshot(collectFormState()));readOnly(true);}};
 root.loadConfirmedHistory=function(){return enabled?history:original.loadConfirmedHistory();};
 root.writeConfirmedHistory=function(value){if(!enabled)return original.writeConfirmedHistory(value);throw Error('共有帳票は正式保存から更新してください。');};
 root.saveConfirmedHistory=function(captured){
+ if(isOnodaPreviewOnly()){alert('参考明細は正式保存できません。同期確認後に再生成してください。');return false;}
  const snapshot=captured||collectFormState();
  if(snapshot.docType==='receipt'&&(!snapshot.customerName?.trim()||!(Number(snapshot.receiptTotal)>0)||!snapshot.invoiceDate||!snapshot.paymentMethod)){alert('お客様名・領収金額・日付・支払方法を確認してください。');return false;}
  if(!enabled){const result=original.saveConfirmedHistory(snapshot);const saved=original.loadConfirmedHistory().find(h=>h.documentId===docId);if(saved)formBase=copy(saved);recalc();return result;}
@@ -106,6 +107,7 @@ root.saveConfirmedHistory=function(captured){
  command({type:'saveDocument',snapshot:clean,expectedRevision:snapshot.cloudRevision||0,...(revisionSource?{revisedFromDocumentId:revisionSource.id,expectedParentRevision:revisionSource.revision,reason:revisionSource.reason}:{})});
 };
 async function prepareFormalOutput(){
+ if(isOnodaPreviewOnly()){alert('参考明細はPDF出力できません。同期確認後に再生成してください。');return false;}
  if(viewBaseline||docRevision){
   if(!unchanged()){alert('正式帳票は直接変更できません。訂正版を作成してください');return false;}
   // Use the authoritative saved snapshot; neither save nor flush is part of this branch.
@@ -186,6 +188,7 @@ async function issuerProfileReadyForDocument(type,{preview=false}={}){
 }
 let pdfOutputPending=false;
 root.doPrint=async function(){
+ if(isOnodaPreviewOnly()){alert('参考明細はPDF出力できません。同期確認後に再生成してください。');return false;}
  if(pdfOutputPending)return;
  pdfOutputPending=true;
  try{
@@ -195,6 +198,7 @@ root.doPrint=async function(){
 };
 const originalSystemPrint=root.systemPrint;
 root.systemPrint=async function(){
+ if(isOnodaPreviewOnly()){alert('参考明細はPDF出力できません。同期確認後に再生成してください。');return false;}
  const target=collectFormState();
  if(await issuerProfileReadyForDocument(target.docType)&&docId===target.documentId&&docType===target.docType&&await prepareFormalOutput()&&docId===target.documentId&&docType===target.docType)return originalSystemPrint();
 };
@@ -355,7 +359,7 @@ function chooseDuplicate(h,reason){
  const select=document.createElement('select');select.style.maxWidth='100%';select.setAttribute('aria-label','原帳票');for(const t of candidates)select.add(new Option('No.'+t.invoiceNo+' ｜ '+t.invoiceDate+' ｜ '+bizMoney(root.TsukinowaBusiness.total(t)),t.documentId));dialog.append(select);
  for(const [text,fn] of [['重複として無効',()=>{command({type:'documentStatus',documentId:h.documentId,status:'duplicate',reason,duplicateOfDocumentId:select.value,expectedRevision:h.cloudRevision});dialog.close();}],['取消',()=>dialog.close()]]){const b=document.createElement('button');b.textContent=text;b.onclick=fn;dialog.append(b);}dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
 }
-root.exportCloudDiagnostics=function(){if(ready())download({exportedAt:new Date().toISOString(),records:rows,pending:sync.getQueue()},'tsukinowa-cloud-diagnostics.json');};
+root.exportCloudDiagnostics=function(){if(ready())download({exportedAt:new Date().toISOString(),records:rows,pending:sync.getQueue(),archived:sync.archivedOperations(),recovery:sync.recoveryStatus()},'tsukinowa-cloud-diagnostics.json');};
 root.manageFormalDocument=manageDocument;
 root.cleanConfirmedTestData=async function(){
  try{
@@ -511,7 +515,7 @@ root.TsukinowaBusinessUI={companyProfile:()=>companyProfileRow,companyProfileSta
    }});sync.start();timer=setInterval(()=>{sync?.flush();patchPending();},15000);if(state.role==='staff')bizSwitchPage('calendar');
   }catch(e){showError(e.message);}
  },prepareOnodaDraft(month){
-  const saved=history.find(h=>h.documentStatus==='active'&&h.docType==='onoda'&&h.invoiceDate?.slice(0,7)===month);
+  const saved=history.find(h=>h.documentStatus==='active'&&h.docType==='onoda'&&root.TsukinowaBusiness.onodaBillingMonth(h)===month);
   if(saved){
    const source=rows.documents.find(r=>r.id===saved.documentId);
    if(client.getState().role!=='admin')throw Error('保存済み月次の訂正版は管理者が作成してください。');
@@ -533,12 +537,12 @@ document.addEventListener('DOMContentLoaded',()=>{
  // Hidden compatibility fields preserve loaded snapshots without adding recipient inputs.
  const recipient=document.createElement('div');recipient.hidden=true;recipient.innerHTML='<input id="customerCompany" type="hidden"><input id="customerAddress" type="hidden">';el('customerName').parentElement.append(recipient);
  const cleanupButton=document.createElement('button');cleanupButton.type='button';cleanupButton.className='biz-btn';cleanupButton.textContent='確認済みTest / testデータを清理';cleanupButton.onclick=root.cleanConfirmedTestData;el('pageSettings').append(cleanupButton);
- const discard=document.createElement('button');discard.dataset.formalEdit='true';discard.type='button';discard.className='biz-btn';discard.textContent='下書きを破棄';discard.onclick=()=>{if(docRevision)return alert('正式帳票は削除できません。');revisionSource=null;setDocType(docType);resetNormalFormBlank();if(docType==='onoda')localStorage.removeItem(onodaStorageKey(currentMonthKey()));for(const k of ['customerCompany','customerAddress'])el(k).value='';};el('pageChohyo').prepend(discard);
+ const discard=document.createElement('button');discard.dataset.formalEdit='true';discard.type='button';discard.className='biz-btn';discard.textContent='下書きを破棄';discard.onclick=()=>{if(docRevision)return alert('正式帳票は削除できません。');const discardMonth=docType==='onoda'?root.TsukinowaBusiness.onodaBillingMonth(collectFormState())||currentMonthKey():'';revisionSource=null;setDocType(docType);resetNormalFormBlank();if(discardMonth)localStorage.removeItem(onodaStorageKey(discardMonth));for(const k of ['customerCompany','customerAddress'])el(k).value='';};el('pageChohyo').prepend(discard);
  const save=document.createElement('button');save.dataset.formalEdit='true';save.type='button';save.className='biz-btn primary';save.textContent='正式保存';save.onclick=()=>saveConfirmedHistory();el('pageChohyo').prepend(save);
  el('cloudMigrate').onclick=async()=>{if(!ready())return;el('cloudMigrate').disabled=true;try{await root.TsukinowaSync.migrateLegacy({client,storage:localStorage,onStatus:t=>el('cloudMigrationStatus').textContent=t});}catch(e){el('cloudMigrationStatus').textContent='移行失敗：'+e.message+'（元データ保持）';}finally{el('cloudMigrate').disabled=false;}};
- el('cloudExport').onclick=()=>{if(ready())download({exportedAt:new Date().toISOString(),records:rows,pending:sync.getQueue()},'tsukinowa-cloud-backup.json');};
+ el('cloudExport').onclick=()=>{if(ready())download({exportedAt:new Date().toISOString(),records:rows,pending:sync.getQueue(),archived:sync.archivedOperations(),recovery:sync.recoveryStatus()},'tsukinowa-cloud-backup.json');};
  el('cloudCSV').onclick=()=>{if(!ready())return;const q=x=>'"'+String(x??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"';const data=[['documentId','顧客','売上日','請求日','請求額','入金済','未収'],...bizState.sales.map(s=>[s.documentId,s.customer,s.salesDate,s.invoiceDate,s.amount,bizPaid(s),bizOutstanding(s)])];download('\ufeff'+data.map(r=>r.map(q).join(',')).join('\r\n'),'sales.csv','text/csv;charset=utf-8');};
- el('cloudRetryQueue').onclick=()=>sync?.retryBlocked();el('cloudArchiveQueue').onclick=()=>{if(confirm('競合した未同期内容を端末に保管し、クラウドの正式データを優先します。保管内容はJSON出力で取得できます。')){const key=sync?.archiveBlocked();if(key)download(JSON.parse(localStorage.getItem(key)),'tsukinowa-conflict.json');sync?.flush();}};
+ el('cloudRetryQueue').onclick=()=>sync?.retryBlocked();el('cloudArchiveQueue').onclick=()=>{if(!sync?.canArchiveBlocked?.()){alert('現在のエラーは保管解除できません。未同期JSONを出力してください。');return;}if(confirm('競合した未同期内容を端末に保管し、クラウドの正式データを優先します。保管内容はJSON出力で取得できます。')){const key=sync?.archiveBlocked();if(key)download(JSON.parse(localStorage.getItem(key)),'tsukinowa-conflict.json');sync?.flush();}};
  window.addEventListener('online',()=>sync?.flush());window.addEventListener('offline',()=>sync?.flush());
 });
 })(window);
