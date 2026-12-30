@@ -2884,7 +2884,7 @@ function recalc() {
   if (cfg.showExpiry) {
     let expiryStr = '';
     if (cfg.expiryDays !== undefined) expiryStr = addDays(iso, cfg.expiryDays);
-    else if (cfg.expiryMonths !== undefined) expiryStr = addMonths(docType === 'onoda' ? document.getElementById('salesDate').value || iso : iso, cfg.expiryMonths);
+    else if (cfg.expiryMonths !== undefined) expiryStr = addMonths(iso, cfg.expiryMonths);
     const dExp = document.getElementById('dExpiry');
     if (dExp) dExp.textContent = expiryStr;
     const dExpTop = document.getElementById('dExpiryTop');
