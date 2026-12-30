@@ -18,6 +18,7 @@ const server=http.createServer((req,res)=>{try{const u=new URL(req.url,'http://l
  try{for(const width of [1280,390]){
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.dismiss());await p.route('https://**/*',r=>r.fulfill({body:''}));await p.goto('http://127.0.0.1:'+server.address().port);
  await p.locator('#cloudStatus').filter({hasText:'未ログイン'}).waitFor({state:'attached'});await p.locator('#bizCloudAccountButton').click();await p.locator('#cloudEmail').fill('admin@example.com');await p.locator('#cloudPassword').fill('test');await p.locator('#cloudLogin').click();await p.locator('#coreSyncStatus').filter({hasText:'クラウド同期済'}).waitFor({state:'attached'});await p.locator('#cloudDialog').press('Escape');
+ await p.clock.setFixedTime(new Date('2026-12-30T14:23:00Z'));
  for(const n of [24,25,35]){
  const result=await p.evaluate(async n=>{
   for(const key of [...testRecords.keys()])if(key.includes('/calendarLinks/'))testRecords.delete(key);const ev=(i,extra={})=>({id:'event'+i,googleEventId:'google'+i,date:'2026-09-30',start:'2026-09-30',updated:'2026-09-30T00:00:00Z',title:'小野田、施工'+i+'、1米',googleLatestTitle:i===n-1?'小野田，サンプルハイツ川崎サウスdue201，51.6米':'小野田、施工'+i+'、1米',googleOriginalDescription:'<p>TimeTree转录：截图未显示具体时间</p>',...extra});
@@ -28,8 +29,9 @@ const server=http.createServer((req,res)=>{try{const u=new URL(req.url,'http://l
   document.getElementById('carryoverMonth').value='8月分';document.getElementById('carryoverAmount').value=n===35?'9000':'0';recalc();
   const snapshot=collectFormState();togglePreview();if(n===35){if(document.getElementById('dCarryoverLabel').textContent!=='8月分繰越額')throw Error('carryover label');if(!document.getElementById('dCarryoverAmount').textContent.includes('9,000'))throw Error('carryover amount');if(document.getElementById('invItems').textContent.includes('未入金'))throw Error('carryover detail');if(document.getElementById('dGrandTotal').textContent!==fmtNum(bizCalcDocumentTotal(snapshot)+9000)+' 円')throw Error('payment total');}
   else if(!document.getElementById('dCarryoverRow').hidden)throw Error('zero carryover visible');
-  return {count:items.length,rows:document.querySelectorAll('#invItems tr:not(.empty)').length,last:items.find(x=>x.sourceEventId==='event'+(n-1)),total:bizCalcDocumentTotal(collectFormState()),multipage:document.querySelector('.invoice').classList.contains('multipage-onoda'),owner:document.getElementById('previewArea').parentElement.id,reads:testReads};
+  return {issueDate:snapshot.invoiceDate,saleDate:snapshot.salesDate,printedDate:document.getElementById('dDate').textContent,count:items.length,rows:document.querySelectorAll('#invItems tr:not(.empty)').length,last:items.find(x=>x.sourceEventId==='event'+(n-1)),total:bizCalcDocumentTotal(collectFormState()),multipage:document.querySelector('.invoice').classList.contains('multipage-onoda'),owner:document.getElementById('previewArea').parentElement.id,reads:testReads};
  },n);
+ assert.equal(result.issueDate,'2026-12-30');assert.equal(result.saleDate,'2026-09-30');assert.equal(result.printedDate,'2026年12月30日');
  assert.equal(result.count,n);assert.equal(result.rows,n);assert.equal(result.last.qty,51.6);assert.equal(result.total,Math.round((n-1+51.6)*1100));assert(result.multipage);assert.equal(result.owner,'pageChohyo');assert(result.reads>0);
  const pdf=await p.evaluate(async()=>{
   window.testPDF={pages:0};const api={internal:{getNumberOfPages:()=>1},deletePage:()=>{},addPage:()=>testPDF.pages++,addImage:()=>{},save:()=>testPDF.saved=true};
@@ -57,6 +59,7 @@ const server=http.createServer((req,res)=>{try{const u=new URL(req.url,'http://l
    const t=TsukinowaBusiness.onodaTotals(collectFormState());if(t.currentAmount!==844410||t.tax!==76700||t.paymentTotal!==844410+Number(amount))throw Error('financial totals changed');
   }
  });
- assert.deepEqual(errors,[]);console.log('PASS '+width+'px: 24/25/35 complete rows, latest server data, September 30 HTML, dedup/cancel/delete, all totals, PDF pages/save/revision, route preview and back/forward');await context.close();
+ const cachePreview=await p.evaluate(async()=>{const sync=TsukinowaBusinessUI.getSync(),old=sync.recoveryStatus;sync.recoveryStatus=()=>({mode:'quota',message:'Quota exceeded'});try{const before=sync.getQueue().length;await importOnodaFromCalendar({month:'2026-09'});const allowed=saveConfirmedHistory();await doPrint();return {cache:isOnodaPreviewOnly(),warning:!document.getElementById('onodaSyncPreviewWarning').hidden,blocked:allowed===false,before,after:sync.getQueue().length};}finally{sync.recoveryStatus=old;}});assert.equal(cachePreview.cache,true);assert(cachePreview.warning);assert(cachePreview.blocked);assert.equal(cachePreview.before,cachePreview.after);await p.evaluate(()=>importOnodaFromCalendar({month:'2026-09'}));assert.equal(await p.evaluate(()=>isOnodaPreviewOnly()),false);
+ assert.deepEqual(errors,[]);console.log('PASS '+width+'px: 24/25/35 complete rows, Tokyo generation date, September cutoff, quota cache preview cannot save or print, dedup/cancel/delete, all totals, PDF pages/save/revision, route preview and back/forward');await context.close();
  }}finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

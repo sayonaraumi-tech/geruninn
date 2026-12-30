@@ -1948,7 +1948,8 @@ body.dd .biz-btn.small{padding:5px 8px;font-size:11px;min-height:0}
   </div>
 
   <div class="editor-card">
-    <button id="onodaRegenerate" class="biz-btn" type="button" hidden onclick="importOnodaFromCalendar({month:document.getElementById('invoiceDate').value.slice(0,7)||currentMonthKey()})">最新日程で月次再生成</button>
+    <button id="onodaRegenerate" class="biz-btn" type="button" hidden onclick="importOnodaFromCalendar({month:TsukinowaBusiness.onodaBillingMonth(collectFormState())||currentMonthKey()})">最新日程で月次再生成</button>
+    <p id="onodaSyncPreviewWarning" class="biz-alert" hidden role="alert">端末キャッシュからの参考明細です。クラウド未確認のため正式保存・PDF出力はできません。同期確認後に再生成してください。</p>
     <button class="btn-preview" onclick="togglePreview()">プレビュー</button>
     <div class="biz-alert" id="companyProfileWarning" data-company-profile-missing hidden role="status"><span id="companyProfileWarningText">⚠ 発行元情報（印影・所在地・電話・振込先・メール）が未登録です。このままでは未登録の項目が空欄（印影なし）でPDFが作成されます。</span> <a href="#" onclick="bizSwitchPage('settings');return false;">設定で登録</a></div>
     <button class="btn-print" onclick="doPrint()">PDFをダウンロード（保存）</button>
@@ -2455,7 +2456,7 @@ function escapeHtml(s) { return htmlEscape(String(s)); }
 function setDocType(type) {
   if (!_simpleRestoring) bizClearDocLink();
   const oldType = docType;
-  if (oldType === 'onoda' && type !== 'onoda') saveOnodaDraft();
+  if (oldType === 'onoda' && type !== 'onoda') { saveOnodaDraft(); setOnodaPreviewMode(false); }
   if (!_simpleRestoring) registrationSnapshotLocked = false;
   docType = type;
   saveActiveTab(type);
@@ -2883,7 +2884,7 @@ function recalc() {
   if (cfg.showExpiry) {
     let expiryStr = '';
     if (cfg.expiryDays !== undefined) expiryStr = addDays(iso, cfg.expiryDays);
-    else if (cfg.expiryMonths !== undefined) expiryStr = addMonths(iso, cfg.expiryMonths);
+    else if (cfg.expiryMonths !== undefined) expiryStr = addMonths(docType === 'onoda' ? document.getElementById('salesDate').value || iso : iso, cfg.expiryMonths);
     const dExp = document.getElementById('dExpiry');
     if (dExp) dExp.textContent = expiryStr;
     const dExpTop = document.getElementById('dExpiryTop');
@@ -2985,6 +2986,7 @@ function buildPrintFilename() {
 }
 
 function systemPrint() {
+  if(isOnodaPreviewOnly())return alert('参考明細はPDF出力できません。同期確認後に再生成してください。');
   applyCompanyProfile();
   try {
     const {documentId, docType: type} = collectFormState();
@@ -3012,6 +3014,7 @@ function systemPrint() {
 }
 
 async function doPrint() {
+  if(isOnodaPreviewOnly())return alert('参考明細はPDF出力できません。同期確認後に再生成してください。');
   applyCompanyProfile();
   const btn = document.querySelector('.btn-print');
   const originalText = btn?.textContent;
@@ -3196,6 +3199,7 @@ function hasMeaningfulCurrentContent() {
   return !!customer || itemHas || !!remarks;
 }
 function saveConfirmedHistory(capturedState) {
+  if(isOnodaPreviewOnly())return alert('参考明細は正式保存できません。同期確認後に再生成してください。');
   if (_simpleArchiveMode || !hasMeaningfulCurrentContent()) return;
   const state = capturedState || collectFormState();
   const existing=loadConfirmedHistory().find(r=>r.documentId===state.documentId||state.historyId&&r.historyId===state.historyId);
@@ -3207,7 +3211,7 @@ function saveConfirmedHistory(capturedState) {
   document.getElementById('invoiceNo').value=state.invoiceNo;
   state.savedAt = new Date().toISOString();
   state.historyId = state.docType === 'onoda'
-    ? 'onoda_' + (state.invoiceDate || todayISO()).slice(0,7)
+    ? 'onoda_' + (TsukinowaBusiness.onodaBillingMonth(state) || currentMonthKey())
     : state.docType + '_' + (state.invoiceNo || '') + '_' + (state.invoiceDate || '');
   const rows = loadConfirmedHistory();
   const idx = rows.findIndex(r => r.historyId === state.historyId);
@@ -3220,7 +3224,7 @@ function saveConfirmedHistory(capturedState) {
 function historySummary(state) {
   if (state.docType === 'onoda') {
     const cnt = Array.isArray(state.items) ? state.items.filter(x => (x.content||'').trim()).length : 0;
-    return ((state.invoiceDate || '').slice(0,7) || '') + '月分 ・ ' + cnt + '件';
+    return TsukinowaBusiness.onodaBillingMonth(state) + '月分 ・ ' + cnt + '件';
   }
   if (state.docType === 'receipt') return '領収金額 ¥' + Number(state.receiptTotal || 0).toLocaleString('ja-JP');
   const cnt = Array.isArray(state.items) ? state.items.filter(x => (x.content||'').trim()).length : 0;
@@ -3267,8 +3271,7 @@ let _simpleArchiveMode = false;
 let _onodaLoadedMonth = '';
 
 function currentMonthKey() {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  return TsukinowaBusiness.jstDate().slice(0,7);
 }
 function onodaStorageKey(monthKey) {
   return KEY_ONODA_PREFIX + monthKey;
@@ -3297,7 +3300,7 @@ function collectFormState() {
     // Only a real discount is stored, so documents without 値引き keep exactly the previous snapshot shape.
     ...(docType === 'invoice' && Number(v('discountAmount')) > 0 ? { discountAmount: Number(v('discountAmount')) } : {}),
     items: JSON.parse(JSON.stringify(items || [])),
-    month: currentMonthKey(),
+    month: docType === 'onoda' ? TsukinowaBusiness.onodaBillingMonth({salesDate:v('salesDate'),invoiceDate:v('invoiceDate')}) || currentMonthKey() : currentMonthKey(),
     scrollY: window.scrollY || 0,
     savedAt: new Date().toISOString()
   };
@@ -3312,6 +3315,7 @@ document.getElementById('discountToggle')?.addEventListener('click', () => {
 
 function applyFormState(state, forceType) {
   if (!state) return;
+  setOnodaPreviewMode(false);
   _simpleRestoring = true;
   try {
     const targetType = state.docType || forceType || 'invoice';
@@ -3374,11 +3378,11 @@ function makeBlankOnodaMonth() {
   }
 }
 function saveOnodaDraft() {
-  if (_simpleArchiveMode || _simpleRestoring || docType !== 'onoda') return;
+  if (_simpleArchiveMode || _simpleRestoring || docType !== 'onoda' || isOnodaPreviewOnly()) return;
   try {
     const state = collectFormState();
     state.docType = 'onoda';
-    state.month = currentMonthKey();
+    state.month = TsukinowaBusiness.onodaBillingMonth(state) || currentMonthKey();
     localStorage.setItem(onodaStorageKey(state.month), JSON.stringify(state));
   } catch (e) { bizWarn('onoda-draft-save', e); }
 }
@@ -3524,7 +3528,7 @@ function bizPersist(){try{localStorage.setItem(BIZ_KEY,JSON.stringify(bizState))
 function bizAudit(action,detail){bizState.audit.unshift({id:bizId('log'),at:new Date().toISOString(),user:'local',action,detail});bizState.audit=bizState.audit.slice(0,1000)}
 function bizSwitchPage(page){document.querySelectorAll('.app-page').forEach(x=>x.classList.remove('active'));document.querySelectorAll('#bizNav button').forEach(x=>x.classList.toggle('active',x.dataset.page===page));const map={dashboard:'pageDashboard',calendar:'pageCalendar',estimates:'pageEstimates',chohyo:'pageChohyo',savedDocs:'pageSavedDocs',sales:'pageSales',expenses:'pageExpenses',bank:'pageBank',settings:'pageSettings'};document.getElementById(map[page]||'pageDashboard')?.classList.add('active');if(page==='chohyo')window.scrollTo({top:0});if(page==='calendar')bizCalendarCheckMonth();if(page==='settings'&&typeof fillCompanyProfileForm==='function')fillCompanyProfileForm();bizRefreshAll()}
 function bizCalcDocumentTotal(state){return TsukinowaBusiness.total(state)}
-function bizSummaryContent(state){if(state.docType==='onoda')return ((state.invoiceDate||'').slice(0,7)||'')+'月分 小野田月次施工';const xs=(state.items||[]).map(x=>x.content).filter(Boolean);return (state.bizJobMemo||xs.slice(0,2).join(' / ')||state.remarks||'工事').slice(0,120)}
+function bizSummaryContent(state){if(state.docType==='onoda')return TsukinowaBusiness.onodaBillingMonth(state)+'月分 小野田月次施工';const xs=(state.items||[]).map(x=>x.content).filter(Boolean);return (state.bizJobMemo||xs.slice(0,2).join(' / ')||state.remarks||'工事').slice(0,120)}
 function bizOnDocumentConfirmed(state){
   if(!state)return;
   if(state.docType==='invoice'||state.docType==='onoda'){
@@ -3623,21 +3627,28 @@ function parseOnodaEvent(ev){
   }
   return result;
 }
-let onodaGenerating=false;
+let onodaGenerating=false,onodaPreviewOnly=false;
+function setOnodaPreviewMode(active){onodaPreviewOnly=!!active;const el=document.getElementById('onodaSyncPreviewWarning');if(el)el.hidden=!active;}
+function isOnodaPreviewOnly(){return docType==='onoda'&&onodaPreviewOnly;}
 async function importOnodaFromCalendar(options={}){
   if(onodaGenerating)return;
   const month=options.month||document.getElementById('calendarMonth').value||bizNowMonth();
+  const issueDate=TsukinowaBusiness.jstDate(); //capture the date of generation, before asynchronous cloud reads
   onodaGenerating=true;
   try{
   const bridge=window.TsukinowaBusinessUI;
-  let calendar=bizState.calendar;
+  let calendar=bizState.calendar,cachedPreview=false;
   if(bridge?.isEnabled()){
     const client=bridge.getClient(),sync=bridge.getSync();
     if(client?.getState().phase!=='ready'||!sync)throw Error('クラウドアカウントにログインしてください。');
     const identity=client.getState().user.uid;
-    await sync.flush();
-    if(sync.getQueue().some(x=>x.command.type==='calendar'))throw Error('日程の同期が未完了です。同期エラーを解消してから再生成してください。');
-    calendar=(await client.listRecords('calendarLinks')).map(r=>({...r.payload,id:r.id}));
+    // A stale cached draft is useful for review, not issuance. Never silently replace an existing draft or bypass formal save.
+    const useCache=()=>{if(options.silent)return null;const cached=sync.getRows?.().calendarLinks||[];if(!cached.length)throw Error('クラウド未確認・端末キャッシュもありません。同期確認後に再生成してください。');cachedPreview=true;return cached.map(r=>({...r.payload,id:r.id}));};
+    const recovery=()=>sync.recoveryStatus?.().mode||'ready';
+    if(recovery()!=='ready'){calendar=useCache();if(!calendar)return;}
+    else{try{await sync.flush();if(recovery()!=='ready'){calendar=useCache();if(!calendar)return;}
+    else{if(sync.getQueue().some(x=>['calendar','calendarLocal','calendarDismiss','registerCalendarSale','calendarSaleChange'].includes(x.command.type)))throw Error('日程の同期が未完了です。同期エラーを解消してから再生成してください。');
+    calendar=(await client.listRecords('calendarLinks')).map(r=>({...r.payload,id:r.id}));}}catch(e){if(!window.TsukinowaSync?.isQuotaError(e))throw e;sync.noteQuotaError?.(e);calendar=useCache();if(!calendar)return;}}
     if(client.getState().phase!=='ready'||client.getState().user.uid!==identity)throw Error('アカウントが変更されました。');
     if(options.silent&&(docType!=='onoda'||!document.getElementById('pageChohyo').classList.contains('active')))return;
   }
@@ -3668,14 +3679,16 @@ async function importOnodaFromCalendar(options={}){
   parsed.sort((a,b)=>String(a.sourceDate||'').localeCompare(String(b.sourceDate||''))||(a.sourceOrder??0)-(b.sourceOrder??0));
   if(!parsed.length&&!options.silent)alert('対象月に有効な小野田施工明細はありません。');
   if(!options.silent)bizSwitchPage('chohyo');
-  if(bridge?.isEnabled())bridge.prepareOnodaDraft(month);
+  if(cachedPreview){applyFormState({docType:'onoda',customerName:'dynast合同会社',invoiceDate:issueDate,salesDate:TsukinowaBusiness.monthEnd(month),paymentMethod:'銀行振込',invoiceNo:'',items:parsed},'onoda');}
+  else if(bridge?.isEnabled())bridge.prepareOnodaDraft(month);
   else setDocType('onoda');
+  setOnodaPreviewMode(cachedPreview);
   bizClearDocLink();
-  document.getElementById('invoiceDate').value=month+'-'+String(new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate()).padStart(2,'0');
-  document.getElementById('salesDate').value=document.getElementById('invoiceDate').value;
-  items=parsed;renderItemEditor();recalc();saveOnodaDraft();
-  bizAudit('小野田ICS取込',`${month} ${parsed.length}行`);bizPersist();
-  if(!options.silent)alert(`${parsed.length}行を日付順で小野田請求に取り込みました。内容を確認してからPDFを確定してください。`);
+  document.getElementById('invoiceDate').value=issueDate;
+  document.getElementById('salesDate').value=TsukinowaBusiness.monthEnd(month);
+  items=parsed;renderItemEditor();recalc();
+  if(!cachedPreview){saveOnodaDraft();bizAudit('小野田ICS取込',`${month} ${parsed.length}行`);bizPersist();}
+  if(!options.silent)alert(cachedPreview?`${parsed.length}行の参考明細（端末キャッシュ）です。正式保存・PDF出力はできません。同期確認後に再生成してください。`:`${parsed.length}行を日付順で小野田請求に取り込みました。内容を確認してからPDFを確定してください。`);
   return parsed;
   }catch(e){alert('小野田月次の再生成に失敗しました：'+e.message);}
   finally{onodaGenerating=false;}
