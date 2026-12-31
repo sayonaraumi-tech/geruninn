@@ -32,3 +32,18 @@ test('a GMO CSV is recognized from the bank name in the preamble',()=>{
  assert.equal(A.isGmoBankCsv('GMOあおぞらネット銀行\n取引日,摘要,入金,出金,残高\n'),true);
  assert.equal(A.isGmoBankCsv('日付,摘要,入金,出金,残高\n2026-11-01,テスト,1,,1\n'),false);
 });
+
+test('repeated verified CSV row is skipped only with unique unchanged strong evidence',()=>{
+ const A=require('../js/accounting'),b={bankTxnId:'new',bankAccount:'GMOあおぞら',bankTransactionDate:'2026-12-01',description:'振込 A',incoming:1000,outgoing:0,externalId:'original',balance:2000};
+ const old={...b,id:'prior',bankTxnId:'prior',status:'照合済',matchType:'sale',matchId:'sale_1'};
+ assert.equal(A.verifiedBankImport(b,[old]),old);
+ assert.equal(A.verifiedBankImport(b,[old,{...old,id:'duplicate'}]),null);
+ assert.equal(A.verifiedBankImport({...b,bankTransactionDate:'2026-12-02'},[old]),null);
+ assert.equal(A.verifiedBankImport({...b,incoming:1001},[old]),null);
+ assert.equal(A.verifiedBankImport({...b,balance:3000},[old]),null);
+ assert.equal(A.verifiedBankImport({...b,description:'別の摘要'},[old]),null);
+ assert.equal(A.verifiedBankImport(b,[{...old,status:'未照合'}]),null);
+ assert.equal(A.verifiedBankImport(b,[{...old,matchId:''}]),null);
+ assert.equal(A.verifiedBankImport({...b,externalId:'',balance:''},[{...old,externalId:'',balance:''}]),null);
+ assert.equal(A.verifiedBankImport(b,[{...old,status:'除外',excludeReason:'確認済'}]).status,'除外');
+});

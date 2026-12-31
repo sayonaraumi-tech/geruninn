@@ -97,15 +97,19 @@ root.importBankCsv=guard(async()=>{
  const file=el('bankFile').files[0];if(!file)throw Error('CSVを選択してください。');
  importing=true;
  try{
-  const digest=B().getClient().digest,bytes=await file.arrayBuffer();let text;
+  const sync=B().getSync(),digest=B().getClient().digest,bytes=await file.arrayBuffer();let text;
   try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){text=new TextDecoder('shift_jis',{fatal:true}).decode(bytes);}
-  const records=await A.parseBank(text,value('bankAccountName'),digest),snapshot=data;
+  const records=await A.parseBank(text,value('bankAccountName'),digest);if(sync!==B().getSync())throw Error('ログイン状態が変更されました。');const snapshot=data;
+  // Do not trust an offline or partially loaded cache to decide a bank row is verified.
+  const verified=sync?.isReady()?records.filter(b=>A.verifiedBankImport(b,snapshot.bankTransactions,snapshot.settings)):[];
+  const skipped=new Set(verified);
   const existing=new Map((snapshot.bankTransactions||[]).filter(A.live).map(b=>[A.bankIdentity(b,snapshot.settings),b]));
-  const batch=await Promise.all(records.map(async bank=>{
+  const batch=await Promise.all(records.filter(b=>!skipped.has(b)).map(async bank=>{
    const identity=A.bankIdentity(bank,snapshot.settings),old=identity&&existing.get(identity);
    const id=old?.id||(identity?'bank_'+(await digest(identity)).slice(0,48):bank.bankTxnId);
    return {bank,row:old||{...bank,id,status:'未照合'},revision:old?rev('bankTransactions',id):1};
   }));
+  if(sync!==B().getSync())throw Error('ログイン状態が変更されました。');
   const candidates={...snapshot,bankTransactions:[...(snapshot.bankTransactions||[]),...batch.map(x=>x.row)]};
   const queued=new Set();
   for(const {bank} of batch)if(!send({type:'importBank',bank,recordedOnly:true}))throw Error('端末に同期キューを保存できませんでした。元CSVを保持して再試行してください。');
@@ -117,7 +121,7 @@ root.importBankCsv=guard(async()=>{
    if(!send({type:'confirmBankProposal',automatic:true,bankTxnId:row.id,expectedRevision:revision,token:target.token}))throw Error('照合を予約できませんでした。銀行照合で候補を確認してください。');
    queued.add(row.id);
   }
-  el('bankImportStatus').textContent=records.length+'件を確認しました。重複を除いて同期します。'+(queued.size?queued.size+'件の請求書を自動照合します。':'');
+  el('bankImportStatus').textContent=records.length+'件を確認しました。'+(skipped.size?skipped.size+'件は照合・除外済みのため変更せず省略しました。':'')+(batch.length?batch.length+'件を同期対象にします。':'新しい同期対象はありません。')+(queued.size?queued.size+'件の請求書を自動照合します。':'');
  }finally{importing=false;}
 });
 root.accountingConfirmBankProposal=guard(id=>{
