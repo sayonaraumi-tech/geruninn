@@ -12,8 +12,8 @@ const money=n=>n.toLocaleString('ja-JP'),A_key=v=>require('../js/accounting.js')
   const page=await h.login(1440);const sync=()=>page.evaluate(()=>TsukinowaBusinessUI.getSync().flush());
   const sales=()=>h.records(page,'sales'),payments=()=>h.records(page,'payments'),banks=()=>h.records(page,'bankTransactions');
   const outstanding=id=>page.evaluate(i=>{const s=bizState.sales.find(x=>x.id===i);return s?bizOutstanding(s):null;},id);
-  let lastImportLists=0;const until=async(fn,what)=>{for(let i=0;i<60;i++){const v=await fn();if(v)return v;await page.waitForTimeout(250);}throw Error('timeout: '+what);};
-  const importBank=async(csv,account='メイン口座')=>{const have=(await banks()).length,want=have+csv.trim().split('\n').length-1;await page.evaluate(()=>bizSwitchPage('settings'));await page.locator('[data-dd-import="bank"]').click();await page.locator('#bankAccountName').fill(account);await page.locator('#bankFile').setInputFiles({name:'bank.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});const c0=await page.evaluate(()=>window.__listCalls||0);await page.evaluate(()=>importBankCsv());await h.drain(page);lastImportLists=(await page.evaluate(()=>window.__listCalls||0))-c0;await until(async()=>(await banks()).length===want,'bank rows '+want);await page.evaluate(()=>document.getElementById('ddPark_bankCsv')?.close());};
+  let lastImportLists=0,lastImportQueries=0;const until=async(fn,what)=>{for(let i=0;i<60;i++){const v=await fn();if(v)return v;await page.waitForTimeout(250);}throw Error('timeout: '+what);};
+  const importBank=async(csv,account='メイン口座')=>{const have=(await banks()).length,want=have+csv.trim().split('\n').length-1;await page.evaluate(()=>bizSwitchPage('settings'));await page.locator('[data-dd-import="bank"]').click();await page.locator('#bankAccountName').fill(account);await page.locator('#bankFile').setInputFiles({name:'bank.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});const c0=await page.evaluate(()=>({l:window.__listCalls||0,q:window.__queryCalls||0}));await page.evaluate(()=>importBankCsv());await h.drain(page);const c1=await page.evaluate(()=>({l:window.__listCalls||0,q:window.__queryCalls||0}));lastImportLists=c1.l-c0.l;lastImportQueries=c1.q-c0.q;await until(async()=>(await banks()).length===want,'bank rows '+want);await page.evaluate(()=>document.getElementById('ddPark_bankCsv')?.close());};
   const agingOn=async id=>({home:await page.evaluate(i=>{bizSwitchPage('dashboard');renderDashboard();return document.querySelector('#ddHomeUnpaid [data-dd-unpaid="'+i+'"]')?.innerText.match(/経過\d+日(?:（[^）]*）)?/)?.[0]||''},id),
    list:await page.evaluate(i=>{bizSwitchPage('sales');renderSales();return document.querySelector('#ddSalesList [data-dd-sale-edit="'+i+'"]')?.closest('tr')?.querySelector('[data-dd-aging]')?.textContent||''},id)});
   // ---------- 1 日程 → 売上 → 一部入金 → 銀行 → 照合 → 入金済
@@ -31,7 +31,7 @@ const money=n=>n.toLocaleString('ja-JP'),A_key=v=>require('../js/accounting.js')
   const reads0=await page.evaluate(()=>({r:window.__reads||0,l:window.__listCalls||0}));
   await importBank('取引日,摘要,入金,出金,残高\n2026-11-29,振込 ｵｳ ﾃｽﾄ,40000,,1040000\n2026-11-30,振込 ｵｳ ﾃｽﾄ,60000,,1100000\n');
   const reads1=await page.evaluate(()=>({r:window.__reads||0,l:window.__listCalls||0}));
-  assert.equal(lastImportLists,2*2,'銀行CSV取込: 2 listings (settings, bankTransactions) per row, not 7');
+  assert.equal(lastImportLists,0,'銀行CSV取込: no unfiltered collection listing for ordinary rows');assert.equal(lastImportQueries,3*2,'two setting type filters and one bank date query per ordinary row');
   let bs=await banks();assert.equal(bs.length,2);assert.ok(bs.every(b=>b.status==='未照合'),'no reviewed alias: nothing is auto-matched, both stay 未照合');
   const ps=await payments();const pending=ps.find(p=>p.saleId===sale.id&&p.amount===40000);assert.ok(pending);
   const b40=bs.find(b=>b.incoming===40000),b60=bs.find(b=>b.incoming===60000);

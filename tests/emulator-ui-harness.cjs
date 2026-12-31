@@ -18,6 +18,7 @@ const driver=`window.createTsukinowaFirebaseDriver=async()=>{
   const snap=await f.getDocFromServer(f.doc(db,p));return snap.exists()?{id:snap.id,...snap.data()}:null;
  },
  list:async p=>{const r=(await f.getDocsFromServer(f.collection(db,p))).docs.map(d=>({id:d.id,...d.data()}));window.__listCalls=(window.__listCalls||0)+1;window.__reads=(window.__reads||0)+r.length;return r;},
+ query:async(p,field,value)=>{const r=(await f.getDocsFromServer(f.query(f.collection(db,p),f.where(field,'==',value)))).docs.map(d=>({id:d.id,...d.data()}));window.__queryCalls=(window.__queryCalls||0)+1;window.__reads=(window.__reads||0)+Math.max(1,r.length);return r;},
  transaction:fn=>f.runTransaction(db,async tx=>{window.__txCount=(window.__txCount||0)+1;if(window.__quota)throw Object.assign(Error('Quota exceeded.'),{code:'resource-exhausted'});return fn({get:async p=>{window.__reads=(window.__reads||0)+1;const s=await tx.get(f.doc(db,p));return s.exists()?s.data():null},set:(p,v)=>{window.__writes=(window.__writes||0)+1;tx.set(f.doc(db,p),v)}})}),timestamp:f.serverTimestamp,
  digest:async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')};};`;
 const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;try{

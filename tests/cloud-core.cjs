@@ -97,3 +97,12 @@ test('an outstanding server read cannot deliver rows after an account change', a
  finish([{id:'admin-only-row'}]);
  await assert.rejects(reading, /ログイン状態/);
 });
+
+test('server query filters are role-scoped, exact, and reject stale-account results',async()=>{
+ const h=await ready(),calls=[];h.driver.query=async(path,field,value)=>{calls.push([path,field,value]);return [{id:'matching',payload:{externalId:value}}]};
+ assert.equal((await h.client.queryRecords('bankTransactions','externalId','id-1'))[0].id,'matching');
+ assert.deepEqual(calls,[['companies/tsukinowa/bankTransactions','payload.externalId','id-1']]);
+ await assert.rejects(h.client.queryRecords('bankTransactions','private','x'),/Invalid record filter/);
+ let resolve;h.driver.query=()=>new Promise(r=>resolve=r);const inFlight=h.client.queryRecords('bankTransactions','bankTransactionDate','2026-12-30');await h.auth(user('staff'));resolve([]);await assert.rejects(inFlight,/ログイン状態/);
+ await assert.rejects(h.client.queryRecords('bankTransactions','externalId','id-1'),/管理者/);
+});

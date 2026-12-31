@@ -257,6 +257,19 @@ function bankCancellationReview(b,k,data){
  if(refs.length)reasons.push('取消対象への参照があります。');
  return {reasons,refs,evidence:key};
 }
+// Only skip a previously confirmed bank row with unique, exact source evidence.
+ // Unmatched rows, ambiguous identities, or changed date/amount/description stay in
+ // the existing transactional verification path. Never deduplicate by amount alone.
+function verifiedBankImport(b,rows,rules=[]){
+ const identity=bankIdentity(b,rules);if(!identity)return null;
+ const matches=(rows||[]).filter(r=>live(r)&&bankIdentity(r,rules)===identity);
+ if(matches.length!==1)return null;
+ const old=matches[0];
+ if(!((old.status==='照合済'&&old.matchType&&old.matchId)||(old.status==='除外'&&old.excludeReason)))return null;
+ if(old.bankTransactionDate!==b.bankTransactionDate||old.incoming!==b.incoming||old.outgoing!==b.outgoing||classificationKey(old.description)!==classificationKey(b.description))return null;
+ if(old.balance!==''&&old.balance!=null&&b.balance!==''&&b.balance!=null&&Number(old.balance)!==Number(b.balance))return null;
+ return old;
+}
 function bankDuplicate(b,rows,rules=[]){const key=bankIdentity(b,rules);return key?rows.filter(r=>live(r)&&(r.bankTxnId||r.id)!==(b.bankTxnId||b.id)&&bankIdentity(r,rules)===key):[];}
 function platformBank(b){return !!b.incoming&&/stripe|ストライプ|(?:くらし|暮らし)のマーケット/i.test(String(b.description||'').normalize('NFKC'));}
 function bankCashback(b){return !!b.incoming&&/(?:visa|デビット).*キャッシュバック/i.test(String(b.description||'').normalize('NFKC'));}
@@ -459,5 +472,5 @@ function bankEvidence(p,data){return (data.bankTransactions||[]).some(b=>live(b)
 const knownSupplierAdvance=b=>b?.bankTransactionDate==='2026-10-13'&&b.outgoing===1000000&&/東鵬/.test(b.description||'');
 function bankMatch(bank,data){if(!live(bank))return {status:'取消済',candidates:[]};if(['照合済','除外'].includes(bank.status))return {status:bank.status,candidates:[]};if(bank.outgoing)return expenseMatch(bank,data);const candidates=suggestions(bank,data);return {status:candidates.length?'要確認':'未一致',candidates};}
 function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
-return {FISCAL_YEAR,FISCAL_MONTHS,fiscalYearOf,fiscalMonthKey,expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankAccountLabel,isGmoAccountName,isGmoBankCsv,bankDisplayRows,bankIdentity,bankDuplicate,bankSpecial,autoBankTarget,bankReviewPlan,recordedInvoiceImportTarget,recordedCarryoverScope,bankReconcileKey,BANK_ROUTINE_KEY,routineBankClass,routineBankEnabled,routineBankImportAllowed,routineBankCandidate,autoReconcileStart,pendingBankCancellationEligible,bankExpenseRule,bankRuleWork,bankPaymentMethod,combinedInvoiceBank,combinedInvoicePayment,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
+return {FISCAL_YEAR,FISCAL_MONTHS,fiscalYearOf,fiscalMonthKey,expenseRegister,expenseExport,salesRegister,aging,AGING_WARN_DAYS,platformBank,bankCashback,platformPayments,knownSupplierAdvance,expenseBankEligible,bankCancellationReview,creditExpense,cardExpenses,bankAccountKey,bankAccountLabel,isGmoAccountName,isGmoBankCsv,bankDisplayRows,bankIdentity,verifiedBankImport,bankDuplicate,bankSpecial,autoBankTarget,bankReviewPlan,recordedInvoiceImportTarget,recordedCarryoverScope,bankReconcileKey,BANK_ROUTINE_KEY,routineBankClass,routineBankEnabled,routineBankImportAllowed,routineBankCandidate,autoReconcileStart,pendingBankCancellationEligible,bankExpenseRule,bankRuleWork,bankPaymentMethod,combinedInvoiceBank,combinedInvoicePayment,bankEvidence,expenseStatus,LEDGER_HEADERS,ledgerCells,classificationKey,classifyExpense,incomingScore,periodFilter,aggregate,ledgerRows,settlementExport,bankMatch,bankMatchScore,nameMatch,METHODS,expenseInput,expenseKey,expensePreview,bankExpense,cardSettlement,expenseMatch,COLLECTIONS,CATEGORIES,paymentChannel,paymentChannels,live,confirmed,unique,ledger,date,money,delta,cashRows,receivables,supplierBalance,monthly,parseCSV,parseBank,suggestions,csv};
 });

@@ -52,7 +52,12 @@ const {start,assert}=require('./emulator-ui-harness.cjs');
  const paidFee=posted.find(b=>b.externalId==='routine-target-fee');
  assert.equal((await h.records(page,'expenses')).filter(e=>e.bankTxnId===paidFee.id&&e.category==='支払手数料'&&e.amount===100).length,1);
 
+ await page.waitForFunction(()=>TsukinowaBusinessUI.getSync().isReady());
+ const repeatBefore=await page.evaluate(()=>({q:window.__queryCalls||0,l:window.__listCalls||0,w:window.__writes||0}));
  await page.evaluate(()=>importBankCsv());await h.drain(page);
+ const repeatAfter=await page.evaluate(()=>({q:window.__queryCalls||0,l:window.__listCalls||0,w:window.__writes||0}));
+ assert.deepEqual(repeatAfter,repeatBefore,'verified rows are not re-read, re-imported, or re-confirmed');
+ assert.match(await page.locator('#bankImportStatus').innerText(),/2件は照合・除外済み/);
  assert.equal((await h.records(page,'bankTransactions')).filter(b=>b.externalId==='routine-cashback').length,1);
  assert.equal((await h.records(page,'sales')).length,0);assert.equal((await h.records(page,'payments')).length,0);
  assert.equal((await h.records(page,'expenses')).filter(e=>e.bankTxnId===paidFee.id).length,1,'CSV replay does not duplicate the 100-yen fee');

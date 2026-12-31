@@ -50,7 +50,7 @@ root.bizConfirmCalendarSale=async function(event){
  calendarSaleSaving=true;el('eventSaleConfirm').disabled=true;refreshCalendarSale();
  const id=bizCurrentCalendarId,sale={salesDate:el('eventSaleDate').value,customer:el('eventSaleCustomer').value,content:el('eventSaleContent').value,amount:el('eventSaleAmount').value,paymentMethod:el('eventSaleMethod').value,memo:el('eventSaleMemo').value};
  el('eventSaleMessage').textContent='保存中…';
- try{const op=command({type:'registerCalendarSale',id,sale});if(!op)throw Error('保存できません。');await sync.flush();const pending=sync.getQueue().find(x=>x.command.operationId===op);if(pending)throw Error(pending.error||'未同期です。オンラインで同期完了を確認してください。');await sync.reload();el('eventSaleMessage').textContent='売上を登録しました。';}
+ try{const op=command({type:'registerCalendarSale',id,sale});if(!op)throw Error('保存できません。');await sync.flush();const pending=sync.getQueue().find(x=>x.command.operationId===op);if(pending)throw Error(pending.error||'未同期です。オンラインで同期完了を確認してください。');await sync.refreshCalendarSale();el('eventSaleMessage').textContent='売上を登録しました。';}
  catch(e){el('eventSaleMessage').textContent=e.message;}
  finally{calendarSaleSaving=false;el('eventSaleConfirm').disabled=false;refreshCalendarSale();}
 };
@@ -359,7 +359,7 @@ function chooseDuplicate(h,reason){
  const select=document.createElement('select');select.style.maxWidth='100%';select.setAttribute('aria-label','原帳票');for(const t of candidates)select.add(new Option('No.'+t.invoiceNo+' ｜ '+t.invoiceDate+' ｜ '+bizMoney(root.TsukinowaBusiness.total(t)),t.documentId));dialog.append(select);
  for(const [text,fn] of [['重複として無効',()=>{command({type:'documentStatus',documentId:h.documentId,status:'duplicate',reason,duplicateOfDocumentId:select.value,expectedRevision:h.cloudRevision});dialog.close();}],['取消',()=>dialog.close()]]){const b=document.createElement('button');b.textContent=text;b.onclick=fn;dialog.append(b);}dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
 }
-root.exportCloudDiagnostics=function(){if(ready())download({exportedAt:new Date().toISOString(),records:rows,pending:sync.getQueue(),archived:sync.archivedOperations(),recovery:sync.recoveryStatus()},'tsukinowa-cloud-diagnostics.json');};
+root.exportCloudDiagnostics=function(){if(ready())download({exportedAt:new Date().toISOString(),records:rows,pending:sync.getQueue(),archived:sync.archivedOperations(),recovery:sync.recoveryStatus(),auditLoadedAt:sync.auditLoadedAt(),auditRecordsMayBeCached:true},'tsukinowa-cloud-diagnostics.json');};
 root.manageFormalDocument=manageDocument;
 root.cleanConfirmedTestData=async function(){
  try{
@@ -447,7 +447,7 @@ function pendingMessage(op,fallback='未同期です。オンラインで同期�
 async function cloudCalendarCommand(cmd){
  if(!sync||client?.getState().phase!=='ready')throw Error('クラウドにログインしてから登録してください。');
  const op=command(cmd);if(!op)throw Error('保存できません。');await sync.flush();const pending=pendingMessage(op);
- if(pending)throw Error(pending);await sync.reload();
+ if(pending)throw Error(pending);await sync.refreshCalendarSale();
 }
 async function registerCalendarSaleFor(eventId,value){
  // Cloud: the command re-checks the event, admin role and existing sales inside the transaction (the listener may lag the save).
@@ -540,7 +540,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  const discard=document.createElement('button');discard.dataset.formalEdit='true';discard.type='button';discard.className='biz-btn';discard.textContent='下書きを破棄';discard.onclick=()=>{if(docRevision)return alert('正式帳票は削除できません。');const discardMonth=docType==='onoda'?root.TsukinowaBusiness.onodaBillingMonth(collectFormState())||currentMonthKey():'';revisionSource=null;setDocType(docType);resetNormalFormBlank();if(discardMonth)localStorage.removeItem(onodaStorageKey(discardMonth));for(const k of ['customerCompany','customerAddress'])el(k).value='';};el('pageChohyo').prepend(discard);
  const save=document.createElement('button');save.dataset.formalEdit='true';save.type='button';save.className='biz-btn primary';save.textContent='正式保存';save.onclick=()=>saveConfirmedHistory();el('pageChohyo').prepend(save);
  el('cloudMigrate').onclick=async()=>{if(!ready())return;el('cloudMigrate').disabled=true;try{await root.TsukinowaSync.migrateLegacy({client,storage:localStorage,onStatus:t=>el('cloudMigrationStatus').textContent=t});}catch(e){el('cloudMigrationStatus').textContent='移行失敗：'+e.message+'（元データ保持）';}finally{el('cloudMigrate').disabled=false;}};
- el('cloudExport').onclick=()=>{if(ready())download({exportedAt:new Date().toISOString(),records:rows,pending:sync.getQueue(),archived:sync.archivedOperations(),recovery:sync.recoveryStatus()},'tsukinowa-cloud-backup.json');};
+ el('cloudExport').onclick=()=>{if(ready())download({exportedAt:new Date().toISOString(),records:rows,pending:sync.getQueue(),archived:sync.archivedOperations(),recovery:sync.recoveryStatus(),auditLoadedAt:sync.auditLoadedAt(),auditRecordsMayBeCached:true},'tsukinowa-cloud-backup.json');};
  el('cloudCSV').onclick=()=>{if(!ready())return;const q=x=>'"'+String(x??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"';const data=[['documentId','顧客','売上日','請求日','請求額','入金済','未収'],...bizState.sales.map(s=>[s.documentId,s.customer,s.salesDate,s.invoiceDate,s.amount,bizPaid(s),bizOutstanding(s)])];download('\ufeff'+data.map(r=>r.map(q).join(',')).join('\r\n'),'sales.csv','text/csv;charset=utf-8');};
  el('cloudRetryQueue').onclick=()=>sync?.retryBlocked();el('cloudArchiveQueue').onclick=()=>{if(!sync?.canArchiveBlocked?.()){alert('現在のエラーは保管解除できません。未同期JSONを出力してください。');return;}if(confirm('競合した未同期内容を端末に保管し、クラウドの正式データを優先します。保管内容はJSON出力で取得できます。')){const key=sync?.archiveBlocked();if(key)download(JSON.parse(localStorage.getItem(key)),'tsukinowa-conflict.json');sync?.flush();}};
  window.addEventListener('online',()=>sync?.flush());window.addEventListener('offline',()=>sync?.flush());

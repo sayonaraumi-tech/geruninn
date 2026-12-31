@@ -23,13 +23,13 @@ function recoveryConflict(queue){const revisions=new Set(queue.filter(x=>x.comma
 const REVIEW_MESSAGE='復旧確認待ち：同じ原帳票の訂正版保存と状態変更が未同期です。未同期JSONを保管し、確認まで同期を停止します。';
 const supersededEdit=(command,message)=>command?.type==='calendarLocal'&&command.action!=='delete'&&SUPERSEDED.test(message||'')||command?.type==='calendarDismiss'&&DISMISS_REFUSED.test(message||'');
 function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStatus=()=>{},onCommitted=()=>{},onFailure=()=>{},onSuperseded=()=>{},onStorageError=()=>{},online=()=>true,now=()=>Date.now()}){
- const who=client.getState(),collections=domain.COLLECTIONS.filter(n=>who.role==='admin'||core.STAFF_READ.includes(n)),service=domain.createService(client),prefix=`tsukinowa_cloud_v2_${who.projectId}_${who.companyId}_${who.user.uid}_`,queueKey=prefix+'outbox';
- let stopped=false,running=null,error=null,reloading=false;const stops=[],rows={},serverSeen=new Set();let queue=[];
+ const who=client.getState(),available=domain.COLLECTIONS.filter(n=>who.role==='admin'||core.STAFF_READ.includes(n)),collections=available.filter(n=>n!=='auditLogs'),service=domain.createService(client),prefix=`tsukinowa_cloud_v2_${who.projectId}_${who.companyId}_${who.user.uid}_`,queueKey=prefix+'outbox';
+ let stopped=false,running=null,error=null;const stops=[],rows={},serverSeen=new Set(),versions=new Map();let queue=[],auditLoadedAt=null,auditRequest=null,started=false,listenersActive=false;
  function load(key,fallback){const raw=storage.getItem(key);if(!raw)return fallback;try{return JSON.parse(raw);}catch(e){throw Error('端末内の同期データを読み込めません。元データを保護して同期を停止しました。');}}
  queue=load(queueKey,[]);
  const quotaKey=prefix+'quota_pause';let quota=load(quotaKey,{until:0,error:''});
  function quotaActive(){return Number(quota?.until||0)>now();}
- function quotaWait(message){quota={until:now()+QUOTA_PAUSE_MS,error:String(message||'Quota exceeded')};try{storage.setItem(quotaKey,JSON.stringify(quota));}catch(e){storageFailed('quota-pause',e);}error=quota.error;}
+ function quotaWait(message){quota={until:now()+QUOTA_PAUSE_MS,error:String(message||'Quota exceeded')};try{storage.setItem(quotaKey,JSON.stringify(quota));}catch(e){storageFailed('quota-pause',e);}error=quota.error;if(started)pauseSubscriptions();}
  function clearQuota(){quota={until:0,error:''};try{storage.setItem(quotaKey,JSON.stringify(quota));}catch(e){storageFailed('quota-pause',e);}}
  function recoveryStatus(){if(recoveryConflict(queue))return {mode:'review',message:REVIEW_MESSAGE};if(quotaActive())return {mode:'quota',message:quota.error+'（自動再試行を一時停止・未同期データ保持）',until:quota.until};return {mode:'ready',message:''};}
  // Old versions may have incorrectly marked quota as a permanent conflict. Preserve the original entry before reclassifying.
@@ -45,9 +45,9 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
   if(item.blocked&&item.command?.type==='calendarLocal'&&SUPERSEDED.test(item.error||''))return {...item,blocked:false,error:null};
   return item;});
  if(JSON.stringify(repaired)!==JSON.stringify(queue)){storage.setItem(queueKey,JSON.stringify(repaired));queue=repaired;}
- for(const name of collections){const raw=snapshotStorage.getItem(prefix+name);rows[name]=raw?JSON.parse(raw):[];}
+ for(const name of available){const raw=snapshotStorage.getItem(prefix+name);rows[name]=raw?JSON.parse(raw):[];}
  // 'synced' is only reported with the data it describes: a coalesced delivery still waiting is handed over first.
- function status(){const recovery=recoveryStatus(),message=recovery.message||error;const state=message?'error':!online()?'offline':queue.length||serverSeen.size<collections.length?'syncing':'synced';if(state==='synced'&&dataTimer&&!stopped)deliver();onStatus({state,error:message,pending:queue.length,ready:serverSeen.size===collections.length,recovery:recovery.mode});}
+ function status(){const recovery=recoveryStatus(),message=recovery.message||error;const state=message?'error':!online()?'offline':queue.length||!collections.every(n=>serverSeen.has(n))?'syncing':'synced';if(state==='synced'&&dataTimer&&!stopped)deliver();onStatus({state,error:message,pending:queue.length,ready:collections.every(n=>serverSeen.has(n)),recovery:recovery.mode});}
  function saveQueue(){storage.setItem(queueKey,JSON.stringify(queue));}
  // Device storage failures are never silent: logged, and reported once to the UI (the command itself stays in memory and is retried).
  function storageFailed(context,e){console.warn('[TsukinowaSync] '+context+':',e);try{onStorageError(context,e);}catch(err){console.error('[TsukinowaSync] onStorageError:',err);}}
@@ -57,17 +57,45 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  const sameRows=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((r,i)=>r.id===b[i].id&&r.revision===b[i].revision&&JSON.stringify(r.payload)===JSON.stringify(b[i].payload));
  function deliver(){if(dataTimer){clearTimeout(dataTimer);dataTimer=null;}onData(rows);}
  function deliverSoon(){if(!dataTimer)dataTimer=setTimeout(()=>{dataTimer=null;if(!stopped)onData(rows);},16);}
- function start(){onData(rows);for(const name of collections)stops.push(client.listen(name,null,(value,meta)=>{
-   if(stopped||reloading)return;
-   if(!meta?.fromCache){serverSeen.add(name);const changed=!sameRows(rows[name],value);rows[name]=value;if(changed){try{snapshotStorage.setItem(prefix+name,JSON.stringify(value));}catch(e){error='キャッシュ保存に失敗しました。クラウドデータは保持されています。';}deliverSoon();}}
+ function pauseSubscriptions(){listenersActive=false;for(const off of stops.splice(0))off();serverSeen.clear();}
+ function attachSubscriptions(){
+  if(stopped||!started||listenersActive||quotaActive())return;
+  listenersActive=true;
+  for(const name of collections){
+   if(!listenersActive)break;
+   const off=client.listen(name,null,(value,meta)=>{
+   if(stopped||!listenersActive)return;
+   if(!meta?.fromCache){serverSeen.add(name);const changed=!sameRows(rows[name],value);rows[name]=value;if(changed){versions.set(name,(versions.get(name)||0)+1);try{snapshotStorage.setItem(prefix+name,JSON.stringify(value));}catch(e){error='キャッシュ保存に失敗しました。クラウドデータは保持されています。';}deliverSoon();}}
    // The app cache contains the last server-confirmed lifecycle state for these rows.
    else if(value.length&&!(['calendarLinks','documents'].includes(name)&&(serverSeen.has(name)||snapshotStorage.getItem(prefix+name)!==null))&&!sameRows(rows[name],value)){rows[name]=value;deliverSoon();}
    status();
- },e=>{if(!stopped){if(name==='receivables'&&String(e.code||'').includes('permission-denied')){rows[name]=[];serverSeen.add(name);onData(rows);status();return;}if(isQuotaError(e))quotaWait((e.code?'['+e.code+'] ':'')+e.message);else error=e.message;status();}}));status();flush();}
- async function reload(){
-  if(quotaActive())throw Error(quota.error);
-  reloading=true;try{const latest=await Promise.all(collections.map(async name=>[name,await client.listRecords(name)]));if(stopped)return;for(const [name,value] of latest){rows[name]=value;snapshotStorage.setItem(prefix+name,JSON.stringify(value));serverSeen.add(name);}deliver();}catch(e){if(isQuotaError(e))quotaWait((e.code?'['+e.code+'] ':'')+e.message);throw e;}finally{reloading=false;}
+ },e=>{if(!stopped&&listenersActive){if(name==='receivables'&&String(e.code||'').includes('permission-denied')){rows[name]=[];serverSeen.add(name);onData(rows);status();return;}if(isQuotaError(e))quotaWait((e.code?'['+e.code+'] ':'')+e.message);else error=e.message;status();}});
+   if(listenersActive)stops.push(off);else off();
+  }
  }
+ function start(){started=true;onData(rows);attachSubscriptions();flush();}
+ // Refresh only the collections affected by a committed operation. Audit is append-only
+ // and is fetched on demand, never a prerequisite for routine synchronization.
+ async function reload(names=collections){
+  if(quotaActive())throw Error(quota.error);
+  const requested=[...new Set(names)].filter(n=>available.includes(n));
+  const seen=new Map(requested.map(n=>[n,versions.get(n)||0]));
+  try{const latest=await Promise.all(requested.map(async name=>[name,await client.listRecords(name)]));if(stopped)return;
+   for(const [name,value] of latest){
+    // Do not discard unrelated or newer server listener events while reading.
+    if((versions.get(name)||0)!==seen.get(name))continue;
+    rows[name]=value;snapshotStorage.setItem(prefix+name,JSON.stringify(value));serverSeen.add(name);
+   }
+   deliver();
+  }catch(e){if(isQuotaError(e))quotaWait((e.code?'['+e.code+'] ':'')+e.message);throw e;}
+ }
+ async function refreshAudit(){
+  if(!available.includes('auditLogs'))throw Error('管理者のみ');
+  if(auditRequest)return auditRequest;
+  auditRequest=reload(['auditLogs']).then(()=>{if(stopped)throw Error('ログイン状態が変更されました。');auditLoadedAt=new Date().toISOString();return auditLoadedAt;}).finally(()=>{auditRequest=null;});
+  return auditRequest;
+ }
+ function refreshCalendarSale(){return reload(['calendarLinks','sales','receivables','payments','cashLedger']);}
  function enqueue(command){
    if(stopped)throw Error('ログイン状態が変更されました。');
    const serialized=core.canonical(core.normalizeDates(command));
@@ -108,7 +136,12 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  function holderFor(command){const h=holderOf({command},queue.length);return h?JSON.parse(JSON.stringify(h)):null;}
  function heldBy(operationId){const i=queue.findIndex(x=>x.command.operationId===operationId);if(i<0)return null;const h=holderOf(queue[i],i);return h&&h!==queue[i]?JSON.parse(JSON.stringify(h)):null;}
  function flush(){
-  if(running)return running;if(stopped||!online()||!queue.length||recoveryStatus().mode!=='ready'){status();return Promise.resolve();}
+  if(running)return running;if(stopped||!online()){status();return Promise.resolve();}
+  // An expired quota pause is not a permanent status. Reconnect once, without
+  // abandoning the durable queue; avoid eagerly opening listeners during a pause.
+  if(quota.until&&!quotaActive()){clearQuota();if(isQuotaError(error))error=null;}
+  attachSubscriptions();
+  if(!queue.length||recoveryStatus().mode!=='ready'){status();return Promise.resolve();}
   running=(async()=>{
    while(queue.length&&!stopped&&online()&&recoveryStatus().mode==='ready'){
     const index=queue.findIndex((x,i)=>!holderOf(x,i));
@@ -139,7 +172,7 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
     }
     if(stopped)return;
     try{
-      if(item.command.type==='payment')await reload();
+      if(item.command.type==='payment')await reload(['sales','receivables','payments','cashLedger']);
       if(stopped)return;
       // Keep the same operation in the outbox until removal is durable.
       const next=queue.filter(x=>x!==item);
@@ -171,7 +204,7 @@ function createSync({client,storage,snapshotStorage=storage,onData=()=>{},onStat
  function canArchiveBlocked(){const first=queue.find(x=>x.blocked);return !!first&&recoveryStatus().mode==='ready'&&!isQuotaError(first.error);}
  function archiveBlocked(){if(!canArchiveBlocked()){status();return;}const first=queue.findIndex(x=>x.blocked);if(first<0)return;const key=prefix+'conflicts_'+Date.now();storage.setItem(key,JSON.stringify(queue[first]));const next=queue.filter((_,i)=>i!==first);storage.setItem(queueKey,JSON.stringify(next));queue=next;error=next.find(x=>x.blocked)?.error||null;status();return key;}
  function archivedOperations(){const entries=[],unreadable=[];for(let i=0;i<(storage.length||0);i++){const key=storage.key(i);if(!key?.startsWith(prefix+'conflicts_')&&!key?.startsWith(prefix+'quota_legacy_'))continue;try{const item=JSON.parse(storage.getItem(key));if(item?.command?.operationId)entries.push(item);else unreadable.push(key.slice(prefix.length));}catch(_){unreadable.push(key.slice(prefix.length));}}return {entries,unreadable};}
- return {start,enqueue,flush,recoveryStatus,canArchiveBlocked,archivedOperations,noteQuotaError:e=>{if(isQuotaError(e)){quotaWait((e.code?'['+e.code+'] ':'')+(e.message||String(e)));status();}},hasServerData:()=>serverSeen.size===collections.length,reload,retryBlocked,archiveBlocked,heldBy,holderFor,isReady:()=>serverSeen.size===collections.length&&!error&&!queue.length&&recoveryStatus().mode==='ready',getRows:()=>rows,getQueue:()=>queue.map(x=>JSON.parse(JSON.stringify(x))),getRevision:(name,id)=>rows[name]?.find(r=>r.id===id)?.revision||0,stop:()=>{stopped=true;clearTimeout(dataTimer);for(const stop of stops)stop();},service};
+ return {start,enqueue,flush,recoveryStatus,canArchiveBlocked,archivedOperations,noteQuotaError:e=>{if(isQuotaError(e)){quotaWait((e.code?'['+e.code+'] ':'')+(e.message||String(e)));status();}},hasServerData:()=>collections.every(n=>serverSeen.has(n)),reload,refreshAudit,refreshCalendarSale,auditLoadedAt:()=>auditLoadedAt,retryBlocked,archiveBlocked,heldBy,holderFor,isReady:()=>collections.every(n=>serverSeen.has(n))&&!error&&!queue.length&&recoveryStatus().mode==='ready',getRows:()=>rows,getQueue:()=>queue.map(x=>JSON.parse(JSON.stringify(x))),getRevision:(name,id)=>rows[name]?.find(r=>r.id===id)?.revision||0,stop:()=>{stopped=true;clearTimeout(dataTimer);pauseSubscriptions();},service};
 }
 async function migrateLegacy({client,storage,onStatus=()=>{}}){
  if(client.getState().role!=='admin')throw Error('移行は管理者のみ実行できます。');

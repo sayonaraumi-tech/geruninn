@@ -231,7 +231,21 @@ function createService(client,{now=()=>new Date()}={}){
  // 銀行CSV取込 reads once per row, so it only lists what that row can use (quota): every row needs settings + bankTransactions (duplicates, aliases);
  // expenses only for a 支払手数料 row that has a reviewed bankSpecialPolicy. The result of the import is unchanged.
  const importBankSeed=async (bank,recordedOnly)=>{
-  const base=await readCollections(['settings','bankTransactions']),rules=(base.settings||[]).map(r=>({...r.payload,id:r.id}));
+  // A strong identity without an external ID must share the date. With an external ID,
+  // search that ID across dates too (a conflicting date must still be rejected).
+  // Routine reconciliation additionally needs every same-day candidate.
+  let base;
+  if(client.queryRecords&&typeof bank?.bankTransactionDate==='string'&&(!bank.externalId||['string','number'].includes(typeof bank.externalId))){
+   const queried=await Promise.all([
+    client.queryRecords('settings','type','bankAccountAlias'),
+    client.queryRecords('settings','type','bankSpecialPolicy'),
+    client.queryRecords('bankTransactions','bankTransactionDate',bank.bankTransactionDate),
+    ...(bank.externalId?[client.queryRecords('bankTransactions','externalId',bank.externalId)]:[])
+   ]);
+   const union=rs=>[...new Map(rs.flat().map(r=>[r.id,r])).values()].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+   base={settings:union(queried.slice(0,2)),bankTransactions:union(queried.slice(2))};
+  }else base=await readCollections(['settings','bankTransactions']);
+  const rules=(base.settings||[]).map(r=>({...r.payload,id:r.id}));
   const policy=bank?.outgoing>0&&A.routineBankImportAllowed(bank,rules,recordedOnly);
   return {...base,sales:[],receivables:[],payments:[],documents:[],expenses:[],...(policy?await readCollections(['expenses']):{})};
  };
