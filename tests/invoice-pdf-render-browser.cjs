@@ -35,7 +35,7 @@ const integrity='GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/
    assert.ok(m&&Math.abs(Number(m[2])/Number(m[1])-297/210)<.002,`normal A4 image aspect ratio ${m?.[1]}x${m?.[2]}`);
   }
   assert.equal(await page.locator('#dGrandTotal').textContent(),expectedTotal);
-  assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);
+  if(errors.length)console.error('PDF render diagnostic',await page.evaluate(()=>window.__pdfErrors));assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);
   await page.close();console.log(`PASS actual PDF ${width}px ${type} ${n} rows: ${count} A4 pages, correct proportions`);
  }
  }finally{await browser.close();server.close();}
