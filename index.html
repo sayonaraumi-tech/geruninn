@@ -3088,6 +3088,11 @@ async function doPrint() {
     document.body.append(stage);
     // Resolve the captured document's assets before measuring it at the export width.
     sourceInvoice.getBoundingClientRect();
+    // Unregistered seals have no source and are invisible. Do not give the raster
+    // renderer empty image nodes, which can reject image loading in the clone.
+    sourceInvoice.querySelectorAll('img:not([src]), img[src=""]').forEach(img=>{
+      if(getComputedStyle(img).visibility==='hidden'||getComputedStyle(img).display==='none')img.remove();
+    });
     await Promise.all([document.fonts?.ready, ...Array.from(sourceInvoice.querySelectorAll('img[src]'), img => img.decode())]); // 未登録の印影 (no src) has nothing to decode
     fitInvoiceToOnePage(sourceInvoice, type);
     // Export at normal A4 proportions, regardless of the number of rows.
