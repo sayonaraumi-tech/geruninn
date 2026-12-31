@@ -868,6 +868,31 @@ body {
 }
 
 
+
+@media print {
+  @page normalA4 {
+    size: A4 portrait; margin: 14mm 16mm 12mm;
+    @top-right { content: counter(page) " / " counter(pages); font-size: 9pt; color: #555; }
+  }
+  @page normalA4:first { @top-right { content: none; } }
+  html:has(body.normal-a4-print), body.normal-a4-print {
+    width: auto !important; height: auto !important; max-height: none !important; overflow: visible !important;
+  }
+  body.normal-a4-print #pageChohyo,
+  body.normal-a4-print .invoice-wrapper,
+  body.normal-a4-print .invoice-wrapper.show,
+  body.normal-a4-print .invoice:not(.receipt-mode) {
+    page: normalA4; width: auto !important; height: auto !important; min-height: 0 !important;
+    max-height: none !important; overflow: visible !important; break-inside:auto !important; padding:0 !important;
+    transform: none !important;
+  }
+  body.normal-a4-print .invoice .items-classic,
+  body.normal-a4-print .invoice .items-classic tbody { break-inside:auto !important; }
+  body.normal-a4-print .invoice .items-classic thead { display:table-header-group; }
+  body.normal-a4-print .invoice .items-classic tr,
+  body.normal-a4-print .invoice .bottom-classic { break-inside:avoid !important; }
+}
+
 /* ==================== 月輪 業務システム拡張 ==================== */
 :root{--biz-gold:#ad8b47;--biz-dark:#171717;--biz-bg:#f4f5f7;--biz-border:#e1e4e8;--biz-ok:#147d64;--biz-warn:#b7791f;--biz-bad:#c53030}
 body{padding-top:72px}
@@ -2993,7 +3018,13 @@ function systemPrint() {
     const area = document.getElementById('previewArea');
     const wasHidden = !area.classList.contains('show');
     if (wasHidden) area.classList.add('show');
-    fitInvoiceToOnePage(); // 印刷前に単ページへ自動フィット
+    fitInvoiceToOnePage();
+    const inv=area.querySelector('.invoice');
+    const prevDensity=inv.style.getPropertyValue('--dens');
+    if(type!=='receipt'){
+      inv.style.setProperty('--dens','1');
+      document.body.classList.add('normal-a4-print');
+    }
 
     const originalTitle = document.title;
     document.title = buildPrintFilename();
@@ -3005,12 +3036,34 @@ function systemPrint() {
       } catch (err) {
         alert('打印失败：' + err.message);
       }
+      document.body.classList.remove('normal-a4-print');
+      inv.style.setProperty('--dens',prevDensity);
       document.title = originalTitle;
       if (wasHidden) setTimeout(() => area.classList.remove('show'), 500);
     }, 200);
   } catch (e) {
     alert('错误：' + e.message);
   }
+}
+
+// Compute the raster page plan separately from rendering, using measured row edges.
+function invoicePagePlan({height,pageHeight,topMargin,bottomMargin,rowPixels,breaks,headerH}) {
+  const pages=[];
+  let start=0;
+  while(start<height){
+    const top=pages.length?topMargin:0;
+    const repeat=pages.length&&rowPixels.includes(start)?headerH:0;
+    const room=pageHeight-top-repeat;
+    let end=height;
+    if(end-start>room){
+      const limit=start+room-bottomMargin;
+      end=Math.max(start,...breaks.filter(n=>n>start&&n<=limit));
+      if(end===start)throw new Error('一つの明細または備考がA4一枚を超えています。内容を分割してください。');
+    }
+    pages.push({start,end,top,repeat});
+    start=end;
+  }
+  return pages;
 }
 
 async function doPrint() {
@@ -3024,8 +3077,7 @@ async function doPrint() {
   const filename = buildPrintFilename() + '.pdf';
   const widthMm = 210, heightMm = 297;
   const widthPx = Math.round(widthMm * 96 / 25.4);
-  const rowCount = sourceInvoice.querySelectorAll('#invItems tr:not(.empty)').length;
-  const allowMultiPage = type !== 'receipt' && (type !== 'onoda' || rowCount > 16);
+  const allowMultiPage = type !== 'receipt';
   const stage = document.createElement('div');
   stage.setAttribute('aria-hidden', 'true');
   stage.style.cssText = 'position:absolute;left:-10000px;top:0;width:210mm;pointer-events:none';
@@ -3036,10 +3088,33 @@ async function doPrint() {
     document.body.append(stage);
     // Resolve the captured document's assets before measuring it at the export width.
     sourceInvoice.getBoundingClientRect();
+    // Unregistered seals have no source and are invisible. Do not give the raster
+    // renderer empty image nodes, which can reject image loading in the clone.
+    sourceInvoice.querySelectorAll('img:not([src]), img[src=""]').forEach(img=>{
+      if(getComputedStyle(img).visibility==='hidden'||getComputedStyle(img).display==='none')img.remove();
+    });
     await Promise.all([document.fonts?.ready, ...Array.from(sourceInvoice.querySelectorAll('img[src]'), img => img.decode())]); // 未登録の印影 (no src) has nothing to decode
     fitInvoiceToOnePage(sourceInvoice, type);
+    // Export at normal A4 proportions, regardless of the number of rows.
+    // The live preview may use density fitting; the saved PDF must not.
+    if (allowMultiPage) {
+      sourceInvoice.style.setProperty('--dens', '1');
+      Object.assign(sourceInvoice.style,{height:'auto',minHeight:'297mm',maxHeight:'none',overflow:'visible'});
+    }
+    const sourceRect = sourceInvoice.getBoundingClientRect();
+    const y = e => e.getBoundingClientRect().top - sourceRect.top;
+    const header = sourceInvoice.querySelector('.items-classic thead');
+    const headerStart = header ? y(header) : 0;
+    const headerHeight = header ? header.getBoundingClientRect().height : 0;
+    const rowStarts = [...sourceInvoice.querySelectorAll('#invItems tr')].map(y);
+    const bottom = sourceInvoice.querySelector('.bottom-classic');
+    const bottomStart = bottom ? y(bottom) : sourceRect.height;
+    // Only cut before complete rows or the totals/remarks block.
+    const safeStarts = [...rowStarts,bottomStart].filter(n=>n>headerStart);
+
     const opt = {
       margin: 0,
+      pagebreak: {mode: []},
       filename: filename,
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: {
@@ -3132,34 +3207,35 @@ async function doPrint() {
       const imgData = canvas.toDataURL('image/jpeg', 0.98);
       pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidthMm, pdfHeightMm, undefined, 'FAST');
     } else {
-      // 多页：先判断是否真要多页
-      // 容差：内容超出最后一页不到 10mm 视为单页（吸收亚像素溢出）
-      const tolerancePx = 10 * canvasPxPerMm;
-      let effectiveHeight = canvas.height;
-      if (type !== 'onoda' && effectiveHeight - pagePxHeight < tolerancePx && effectiveHeight > pagePxHeight) {
-        effectiveHeight = pagePxHeight;  // 强制收回到一页
-      }
-      const pageCount = Math.max(1, Math.ceil(effectiveHeight / pagePxHeight));
-
-      for (let p = 0; p < pageCount; p++) {
-        if (p > 0) pdf.addPage(opt.jsPDF.format, opt.jsPDF.orientation);
-
-        const sourceY = p * pagePxHeight;
-        const sourceH = Math.min(pagePxHeight, effectiveHeight - sourceY);
-
-        // 切片到独立 canvas
+      // The canvas is the original aspect ratio. Choose real DOM row edges, never
+      // stretch or crop the last 10mm. Reserve normal margins on continuation pages.
+      const ratio = canvas.width / sourceRect.width;
+      const pageHeight = Math.ceil(pagePxHeight);
+      const topMargin = Math.round(14 * canvasPxPerMm);
+      const bottomMargin = Math.round(12 * canvasPxPerMm);
+      const rowPixels = rowStarts.map(n=>Math.round(n*ratio));
+      const breaks = safeStarts.map(n=>Math.round(n*ratio));
+      const headerY = Math.round(headerStart*ratio);
+      const headerH = Math.round(headerHeight*ratio);
+      const pages=invoicePagePlan({height:canvas.height,pageHeight,topMargin,bottomMargin,rowPixels,breaks,headerH});
+      for(const [page,{start,end,top,repeat}] of pages.entries()){
+        if(page)pdf.addPage(opt.jsPDF.format,opt.jsPDF.orientation);
         const pageCanvas = document.createElement('canvas');
         pageCanvas.width = canvas.width;
-        pageCanvas.height = sourceH;
+        pageCanvas.height = pageHeight;
         const ctx = pageCanvas.getContext('2d');
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-        ctx.drawImage(canvas, 0, sourceY, canvas.width, sourceH, 0, 0, canvas.width, sourceH);
-
-        const imgData = pageCanvas.toDataURL('image/jpeg', 0.98);
-        const outputHeightMm = (sourceH / canvasPxPerMm);
-        // 最后一页：按实际内容高度（不强制拉满），中间页：填满
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidthMm, outputHeightMm, undefined, 'FAST');
+        ctx.fillRect(0,0,pageCanvas.width,pageCanvas.height);
+        if (page) {
+          const no=sourceInvoice.querySelector('#dNo')?.textContent.trim()||'';
+          ctx.fillStyle='#555';
+          ctx.font=`${Math.round(3.2*canvasPxPerMm)}px serif`;
+          ctx.textAlign='right';
+          ctx.fillText(`No. ${no}   ${page+1} / ${pages.length}`,canvas.width-16*canvasPxPerMm,9*canvasPxPerMm);
+        }
+        if (repeat) ctx.drawImage(canvas,0,headerY,canvas.width,headerH,0,top,canvas.width,headerH);
+        ctx.drawImage(canvas,0,start,canvas.width,end-start,0,top+repeat,canvas.width,end-start);
+        pdf.addImage(pageCanvas.toDataURL('image/jpeg',0.98),'JPEG',0,0,pdfWidthMm,pdfHeightMm,undefined,'FAST');
       }
     }
 
