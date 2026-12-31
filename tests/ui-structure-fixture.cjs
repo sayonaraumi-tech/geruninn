@@ -18,7 +18,12 @@ function serve(root){return http.createServer((req,res)=>{try{const f=path.join(
 async function open(browser,port,{width=1440,height=900,theme='blue',page:target='dashboard',data=business,renderer=null}={}){
  const page=await browser.newPage({viewport:{width,height},serviceWorkers:'block',isMobile:width<=500,hasTouch:width<=500}),errors=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
- await page.route('https://**/*',r=>r.fulfill({body:''}));if(renderer)await page.route('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',r=>r.fulfill({contentType:'application/javascript',body:renderer,headers:{'access-control-allow-origin':'*'}}));await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
+ await page.route('https://**/*',r=>r.fulfill({body:''}));if(renderer)await page.addInitScript(()=>{
+  window.__pdfErrors=[];
+  const describe=(r)=>({type:r?.type,reason:String(r),stack:r?.stack,target:r?.target?.tagName,id:r?.target?.id,src:r?.target?.getAttribute?.('src')?.slice(0,150)});
+  window.addEventListener('unhandledrejection',e=>window.__pdfErrors.push({event:'unhandledrejection',...describe(e.reason)}));
+  window.addEventListener('error',e=>window.__pdfErrors.push({event:'error',...describe(e.error||e)}),true);
+ });if(renderer)await page.route('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',r=>r.fulfill({contentType:'application/javascript',body:renderer,headers:{'access-control-allow-origin':'*'}}));await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
  await page.clock.setFixedTime(new Date('2026-11-28T03:00:00Z'));
  await page.addInitScript(([b,h,t])=>{if(!localStorage.getItem('tsukinowa_business_v1')){localStorage.setItem('tsukinowa_business_v1',b);localStorage.setItem('tsukinowa_chohyo_confirmed_history_v1',h);localStorage.setItem('tsukinowa_preserved','yes');}localStorage.setItem('tsukinowa_ui_theme',t);},[JSON.stringify(data),JSON.stringify(history),theme]);
  await page.goto('http://127.0.0.1:'+port);await page.evaluate(p=>bizSwitchPage(p),target);
