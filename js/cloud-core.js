@@ -186,13 +186,23 @@
       const records=await driver.list(`companies/${who.companyId}/${name}`);
       assertCurrent(who);return records;
     }
+    // Exact server filters reduce reads; no access-scope expansion and no cache substitution.
+    async function queryRecords(name,field,value){
+      const who=readable(name,null);
+      const allowed={bankTransactions:['bankTransactionDate','externalId'],settings:['type']};
+      if(!allowed[name]?.includes(field)||!['string','number'].includes(typeof value))throw Error('Invalid record filter');
+      const path=`companies/${who.companyId}/${name}`;
+      const records=driver.query?await driver.query(path,'payload.'+field,value):
+        (await driver.list(path)).filter(r=>r.payload?.[field]===value);
+      assertCurrent(who);return records;
+    }
     async function put(name,id,payload,{operationId,expectedRevision=0}={}){
       if(identity().role!=='admin'||name==='auditLogs')throw Error('この操作は許可されていません。');
       return transact(operationId,{name,id,payload,expectedRevision},async({read,write})=>{
         const old=await read(name,id);const revision=await write(name,id,payload,undefined,expectedRevision);return {revision,replayed:!!old&&canonical(old.payload)===canonical(payload)};
       });
     }
-    return {start,signIn,signOut,listen,readCompanyProfile,listRecords,put,transact,isDocumentNumberReserved,digest:driver.digest,getState:()=>({...state}),dispose:()=>{stopAuth();config=null;state={phase:'unconfigured',user:null,role:null,companyId:null,error:null};}};
+    return {start,signIn,signOut,listen,readCompanyProfile,listRecords,queryRecords,put,transact,isDocumentNumberReserved,digest:driver.digest,getState:()=>({...state}),dispose:()=>{stopAuth();config=null;state={phase:'unconfigured',user:null,role:null,companyId:null,error:null};}};
   }
   return {COLLECTIONS,STAFF_READ,LOCAL_KEYS,validateConfig,readLegacy,backupLegacy,canonical,normalizeDates,displayTimestamp,createClient};
 });

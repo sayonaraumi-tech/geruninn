@@ -29,6 +29,7 @@
         return snap.exists()?{id:snap.id,...snap.data()}:null;
       },
       list:async path=>(await dbSDK.getDocsFromServer(dbSDK.collection(db,path))).docs.map(d=>({id:d.id,...d.data()})),
+      query:async(path,field,value)=>(await dbSDK.getDocsFromServer(dbSDK.query(dbSDK.collection(db,path),dbSDK.where(field,'==',value)))).docs.map(d=>({id:d.id,...d.data()})),
       transaction:fn=>dbSDK.runTransaction(db,tx=>fn({get:async path=>{const snap=await tx.get(dbSDK.doc(db,path));return snap.exists()?snap.data():null;},set:(path,value)=>tx.set(dbSDK.doc(db,path),value),delete:path=>tx.delete(dbSDK.doc(db,path))})),
       timestamp:()=>dbSDK.serverTimestamp(),
       async digest(value){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}

@@ -1,11 +1,12 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const C=require('../js/cloud-core'),B=require('../js/business-domain');
-async function harness(){
- const rows=new Map();let cb,retries=0;
- const driver={initialize:async()=>{},observeAuth:f=>(cb=f,()=>{}),claims:async u=>u.claims,digest:async s=>crypto.createHash('sha256').update(s).digest('hex'),timestamp:()=>123,list:async p=>[...rows].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>({id:k.split('/').at(-1),...v})),transaction:async f=>{for(;;){const reads=new Map(),writes=[];const result=await f({get:async p=>{const r=rows.get(p)||null;reads.set(p,r);return r;},set:(p,v)=>writes.push([p,v])});if([...reads].some(([p,v])=>(rows.get(p)||null)!==v)){retries++;continue;}for(const [p,v]of writes)rows.set(p,v);return result;}}};
+async function harness({filtered=false}={}){
+ const rows=new Map();let cb,retries=0;const metrics={lists:[],queries:[],docs:0};
+ const driver={initialize:async()=>{},observeAuth:f=>(cb=f,()=>{}),claims:async u=>u.claims,digest:async s=>crypto.createHash('sha256').update(s).digest('hex'),timestamp:()=>123,list:async p=>{const rs=[...rows].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>({id:k.split('/').at(-1),...v}));metrics.lists.push(p);metrics.docs+=Math.max(1,rs.length);return rs;},transaction:async f=>{for(;;){const reads=new Map(),writes=[];const result=await f({get:async p=>{const r=rows.get(p)||null;reads.set(p,r);metrics.docs++;return r;},set:(p,v)=>writes.push([p,v])});if([...reads].some(([p,v])=>(rows.get(p)||null)!==v)){retries++;continue;}for(const [p,v]of writes)rows.set(p,v);return result;}}};
+ if(filtered)driver.query=async(p,field,value)=>{const rs=[...rows].filter(([k,v])=>k.startsWith(p+'/')&&v.payload?.[field.split('.')[1]]===value).map(([k,v])=>({id:k.split('/').at(-1),...v}));metrics.queries.push({p,field,value});metrics.docs+=Math.max(1,rs.length);return rs;};
  const client=C.createClient(driver);await client.start({enabled:true,companyId:'tsukinowa',firebase:{apiKey:'x',authDomain:'x',projectId:'demo',appId:'x'}});await cb({uid:'admin',claims:{role:'admin',companyId:'tsukinowa'}});
  const service=B.createService(client),list=n=>[...rows].filter(([p])=>p.includes('/'+n+'/')).map(([p,r])=>({id:p.split('/').at(-1),...r}));
- const execute=cmd=>service.execute({...cmd,operationId:crypto.randomUUID()});return {client,rows,service,list,execute,retries:()=>retries};
+ const execute=cmd=>service.execute({...cmd,operationId:crypto.randomUUID()});return {client,rows,service,list,execute,metrics,retries:()=>retries};
 }
 
 const A=require('../js/accounting');
@@ -52,4 +53,25 @@ test('QXYZ September invoice resolves October receipt without a duplicate sale/p
 
 test('already confirmed platform receipts keep their business period and require exact retry allocation',async()=>{
  const h=await harness(),c=await platform(h,0,true);await h.execute(c);const d=data(h);assert.equal(A.monthly(d,'2026-09').income,62068);assert.equal(A.monthly(d,'2026-10').income,0);const before=JSON.stringify([...h.rows]);await assert.rejects(h.execute({...c,paymentIds:['pay_one']}),/照合済/);assert.equal(JSON.stringify([...h.rows]),before);
+});
+
+test('quota regression: exact server bank candidates avoid repeated full historical reads while preserving results and cross-date identity conflicts',async()=>{
+ const simulate=async filtered=>{
+  const h=await harness({filtered}),base='companies/tsukinowa/';if(!filtered)delete h.client.queryRecords; // emulate the old unfiltered two-list path
+  // Synthetic history only. Dates, IDs and amounts are deliberately unrelated to the new import.
+  for(let i=0;i<154;i++)h.rows.set(base+'bankTransactions/old-'+i,{revision:1,payload:{bankTxnId:'old-'+i,bankAccount:'GMO',bankTransactionDate:'2026-10-'+String(1+i%28).padStart(2,'0'),description:'old '+i,incoming:1000+i,outgoing:0,amount:1000+i,externalId:'old-'+i,status:'未照合'}});
+  for(let i=0;i<35;i++)h.rows.set(base+'settings/setting-'+i,{revision:1,payload:{type:'expenseCategoryRule',vendor:'irrelevant '+i}});
+  const bankRows=Array.from({length:53},(_,i)=>({bankTxnId:'new-'+i,bankAccount:'GMO',bankTransactionDate:'2026-12-'+String(1+i%28).padStart(2,'0'),description:'synthetic transfer '+i,incoming:10000+i,outgoing:0,amount:10000+i,externalId:'new-'+i}));
+  for(const b of bankRows)await h.execute({type:'importBank',bank:b,recordedOnly:true});
+  assert.equal(h.list('bankTransactions').length,207);
+  // Same external ID on a different day must still be seen and rejected.
+  await assert.rejects(h.execute({type:'importBank',bank:{...bankRows[0],bankTransactionDate:'2026-12-31'},recordedOnly:true}),/同一取引ID/);
+  const repeated=await h.execute({type:'importBank',bank:bankRows[0],recordedOnly:true});assert.equal(repeated.unchanged,true);
+  return {h,records:h.list('bankTransactions').map(r=>r.payload).sort((a,b)=>a.bankTxnId.localeCompare(b.bankTxnId))};
+ };
+ const baseline=await simulate(false),next=await simulate(true);
+ assert.deepEqual(next.records,baseline.records);
+ assert.equal(next.h.metrics.lists.length,0,'production query driver must not fall back to whole bank/settings listings');
+ assert.ok(next.h.metrics.docs<baseline.h.metrics.docs/10,'read cost must fall substantially: '+next.h.metrics.docs+' vs '+baseline.h.metrics.docs);
+ console.log('QUOTA FIXTURE 53 imports: baseline '+baseline.h.metrics.docs+' document reads; filtered '+next.h.metrics.docs+' (mock, counts empty queries as 1)');
 });

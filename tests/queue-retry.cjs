@@ -273,3 +273,34 @@ test('a pending revision and void of its original invoice freeze all replay with
  const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listRecords:async()=>[],transact:async id=>{attempts.push(id);return {id};}};
  const sync=createSync({client,storage});assert.equal(sync.recoveryStatus().mode,'review');await sync.flush();await sync.retryBlocked();assert.equal(sync.archiveBlocked(),undefined);assert.throws(()=>sync.enqueue({type:'test',operationId:'another'}),/復旧確認待ち/);assert.deepEqual(attempts,[]);assert.deepEqual(sync.getQueue(),queue);
 });
+
+test('quota regression: routine startup excludes audit history; audit explicitly refreshes and payment reads only its affected collections',async()=>{
+ const {COLLECTIONS}=require('../js/business-domain'),listeners=[],lists=[],values=new Map(),audit=Array.from({length:1119},(_,i)=>({id:'audit'+i,timestamp:i}));
+ const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),
+   listen:(name,_,next)=>{listeners.push(name);next([],{fromCache:false});return()=>{};},
+   listRecords:async n=>{lists.push(n);return n==='auditLogs'?audit:[];},
+   transact:async()=>({paymentId:'pay'})};
+ const sync=createSync({client,storage});sync.start();
+ assert.deepEqual(listeners,COLLECTIONS.filter(n=>n!=='auditLogs'));assert.equal(sync.isReady(),true);assert.equal(sync.auditLoadedAt(),null);
+ await sync.refreshAudit();assert.deepEqual(lists,['auditLogs']);assert.equal(sync.getRows().auditLogs.length,1119);assert.ok(sync.auditLoadedAt());assert.equal(sync.isReady(),true);
+ lists.length=0;
+ // The service layer's payment candidate scan is separate; here assert the post-commit refresh scope.
+ sync.service.execute=async()=>({paymentId:'pay'});
+ sync.enqueue({type:'payment',operationId:'op',paymentId:'pay'});await sync.flush();
+ assert.deepEqual(lists,['sales','receivables','payments','cashLedger']);assert.equal(sync.getQueue().length,0);
+ lists.length=0;await sync.refreshCalendarSale();assert.deepEqual(lists,['calendarLinks','sales','receivables','payments','cashLedger']);assert.equal(sync.getRows().auditLogs.length,1119);
+ sync.stop();
+});
+
+test('quota regression: existing pause avoids re-opening all listeners and clears only expired error, without touching outbox',async()=>{
+ let now=0;const prefix='tsukinowa_cloud_v2_demo_test_test_',values=new Map(),starts=[],stopped=[];
+ values.set(prefix+'quota_pause',JSON.stringify({until:100,error:'[resource-exhausted] Quota exceeded.'}));
+ const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};
+ const client={getState:()=>({role:'admin',projectId:'demo',companyId:'test',user:{uid:'test'}}),listen:(name,_,next)=>{starts.push(name);next([],{fromCache:false});return()=>stopped.push(name)},listRecords:async()=>[],transact:async()=>({})};
+ const sync=createSync({client,storage,now:()=>now});sync.start();await sync.flush();assert.deepEqual(starts,[]);assert.equal(sync.recoveryStatus().mode,'quota');
+ now=101;await sync.flush();assert.ok(starts.length>0);assert.equal(sync.isReady(),true);const k=starts.length;
+ await sync.flush();assert.equal(starts.length,k);assert.equal(sync.getQueue().length,0);
+ sync.noteQuotaError(Error('Quota exceeded'));assert.equal(stopped.length,k);await sync.flush();assert.equal(starts.length,k);
+ sync.stop();
+});
