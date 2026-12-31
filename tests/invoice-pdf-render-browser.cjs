@@ -9,8 +9,9 @@ const integrity='GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/
  const server=F.serve(path.resolve(__dirname,'..'));await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await F.chromium.launch({headless:true});
  try{
  for(const [width,type,n,minPages] of [[1280,'onoda',15,2],[390,'onoda',15,2],[1280,'invoice',1,1],[1280,'estimate',25,2]]){
-  const {page,errors,dialogs}=await F.open(browser,server.address().port,{width,height:900,page:'chohyo'});
-  await page.addScriptTag({content:bundle.toString('utf8')});
+  const {page,errors,dialogs}=await F.open(browser,server.address().port,{width,height:900,page:'chohyo',renderer:bundle});
+  assert.equal(await page.evaluate(()=>typeof html2pdf),'function');
+  page.on('pageerror',e=>console.error('PDF render pageerror',e.stack||e.message));
   await page.evaluate(({type,n})=>{setDocType(type);customerName.value='株式会社テスト';invoiceDate.value='2026-12-31';salesDate.value='2026-12-31';remarks.value='';items=Array.from({length:n},(_,i)=>({content:'12/'+(i+1)+' サンプル物件 クロス張替',qty:51.6,unit:'m',price:1000,taxable:i!==4}));renderItemEditor();recalc();},{type,n});
   const expectedTotal=await page.locator('#dGrandTotal').textContent();
   const downloadPromise=page.waitForEvent('download',{timeout:30000});await page.evaluate(async()=>await doPrint());const d=await downloadPromise;
