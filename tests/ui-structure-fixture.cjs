@@ -15,10 +15,10 @@ const history=[
  {historyId:'h3',docType:'estimate',customerName:'田中様',invoiceNo:'20261108-E01',invoiceDate:'2026-11-08',items:[{content:'クロス張替',qty:1,price:70000}],travelFee:0,savedAt:'2026-11-08T03:00:00.000Z'},
  {historyId:'h4',docType:'estimate',customerName:'株式会社サンプル',invoiceNo:'20261104-E01',invoiceDate:'2026-11-04',items:[{content:'原状回復',qty:1,price:120000}],travelFee:0,savedAt:'2026-11-04T03:00:00.000Z'}];
 function serve(root){return http.createServer((req,res)=>{try{const f=path.join(root,new URL(req.url,'http://x').pathname.replace(/^\/$/,'/index.html'));res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(f));}catch{res.statusCode=404;res.end();}});}
-async function open(browser,port,{width=1440,height=900,theme='blue',page:target='dashboard',data=business}={}){
+async function open(browser,port,{width=1440,height=900,theme='blue',page:target='dashboard',data=business,renderer=null}={}){
  const page=await browser.newPage({viewport:{width,height},serviceWorkers:'block',isMobile:width<=500,hasTouch:width<=500}),errors=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
- await page.route('https://**/*',r=>r.fulfill({body:''}));await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
+ await page.route('https://**/*',r=>r.fulfill({body:''}));if(renderer)await page.route('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',r=>r.fulfill({contentType:'application/javascript',body:renderer,headers:{'access-control-allow-origin':'*'}}));await page.route('**/firebase-config.json',r=>r.fulfill({json:{enabled:false}}));
  await page.clock.setFixedTime(new Date('2026-11-28T03:00:00Z'));
  await page.addInitScript(([b,h,t])=>{if(!localStorage.getItem('tsukinowa_business_v1')){localStorage.setItem('tsukinowa_business_v1',b);localStorage.setItem('tsukinowa_chohyo_confirmed_history_v1',h);localStorage.setItem('tsukinowa_preserved','yes');}localStorage.setItem('tsukinowa_ui_theme',t);},[JSON.stringify(data),JSON.stringify(history),theme]);
  await page.goto('http://127.0.0.1:'+port);await page.evaluate(p=>bizSwitchPage(p),target);
