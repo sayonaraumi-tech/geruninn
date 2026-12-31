@@ -870,7 +870,11 @@ body {
 
 
 @media print {
-  @page normalA4 { size: A4 portrait; margin: 14mm 16mm 12mm; }
+  @page normalA4 {
+    size: A4 portrait; margin: 14mm 16mm 12mm;
+    @top-right { content: counter(page) " / " counter(pages); font-size: 9pt; color: #555; }
+  }
+  @page normalA4:first { @top-right { content: none; } }
   html:has(body.normal-a4-print), body.normal-a4-print {
     width: auto !important; height: auto !important; max-height: none !important; overflow: visible !important;
   }
@@ -3217,6 +3221,13 @@ async function doPrint() {
         const ctx = pageCanvas.getContext('2d');
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0,0,pageCanvas.width,pageCanvas.height);
+        if (page) {
+          const no=sourceInvoice.querySelector('#dNo')?.textContent.trim()||'';
+          ctx.fillStyle='#555';
+          ctx.font=`${Math.round(3.2*canvasPxPerMm)}px serif`;
+          ctx.textAlign='right';
+          ctx.fillText(`No. ${no}   ${page+1} / ${pages.length}`,canvas.width-16*canvasPxPerMm,9*canvasPxPerMm);
+        }
         if (repeat) ctx.drawImage(canvas,0,headerY,canvas.width,headerH,0,top,canvas.width,headerH);
         ctx.drawImage(canvas,0,start,canvas.width,end-start,0,top+repeat,canvas.width,end-start);
         pdf.addImage(pageCanvas.toDataURL('image/jpeg',0.98),'JPEG',0,0,pdfWidthMm,pdfHeightMm,undefined,'FAST');
