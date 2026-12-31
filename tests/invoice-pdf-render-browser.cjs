@@ -1,5 +1,5 @@
 // Run the actual download entry point with the existing integrity-pinned renderer, synthetic documents only.
-const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path');
+const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),zlib=require('node:zlib'),path=require('node:path');
 const F=require('./ui-structure-fixture.cjs');
 const url='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
 const integrity='GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg==';
@@ -18,9 +18,21 @@ const integrity='GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/
   const count=Array.from(pdf.matchAll(/\/Type\s*\/Page\b/g)).length;
   assert.ok(count>=minPages,`${width} ${type} ${n}: ${count} pages`);
   if(n===1)assert.equal(count,1);
-  const images=Array.from(pdf.matchAll(/\/Subtype\s*\/Image\s*\/Width\s+(\d+)\s*\/Height\s+(\d+)/g));
-  assert.equal(images.length,count);
-  for(const m of images)assert.ok(Math.abs(Number(m[2])/Number(m[1])-297/210)<.002,`normal A4 image aspect ratio ${m[1]}x${m[2]}`);
+  // html2pdf initially creates automatic raster pages; deletePage does not purge
+  // their unused XObjects. Inspect only images actually painted by a page.
+  const objects=new Map([...pdf.matchAll(/(\d+) 0 obj\s*\n([\s\S]*?)\nendobj/g)].map(m=>[m[1],m[2]]));
+  const pageObjects=[...objects.values()].filter(t=>/\/Type\s*\/Page\b/.test(t));
+  assert.equal(pageObjects.length,count);
+  for(const p of pageObjects){
+   const content=objects.get(p.match(/\/Contents\s+(\d+) 0 R/)[1]);
+   const raw=Buffer.from(content.split('stream\n')[1].split('\nendstream')[0],'latin1');
+   const commands=(content.includes('/FlateDecode')?zlib.inflateSync(raw):raw).toString('latin1');
+   const painted=[...commands.matchAll(/\/(I\d+) Do/g)];assert.equal(painted.length,1);
+   const resources=objects.get(p.match(/\/Resources\s+(\d+) 0 R/)[1]);
+   const image=objects.get(resources.match(new RegExp('/'+painted[0][1]+' (\\d+) 0 R'))[1]);
+   const m=image.match(/\/Subtype\s*\/Image\s*\/Width\s+(\d+)\s*\/Height\s+(\d+)/);
+   assert.ok(m&&Math.abs(Number(m[2])/Number(m[1])-297/210)<.002,`normal A4 image aspect ratio ${m?.[1]}x${m?.[2]}`);
+  }
   assert.equal(await page.locator('#dGrandTotal').textContent(),expectedTotal);
   assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);
   await page.close();console.log(`PASS actual PDF ${width}px ${type} ${n} rows: ${count} A4 pages, correct proportions`);
